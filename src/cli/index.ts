@@ -18,6 +18,7 @@
  */
 
 import process from "node:process";
+import { COMMAND_FLAG_MATRIX } from "../constants/shared/commands.js";
 import { ExitCode } from "../constants/shared/exit-codes.js";
 import { parseFlags } from "../functions/shared/parse-flags.js";
 import { appendLog } from "../functions/commands/log.js";
@@ -85,8 +86,36 @@ async function main(): Promise<ExitCode> {
   }
 }
 
+/**
+ * One-line description per subcommand, keyed by `cli/commands/` file
+ * base name (the same names used in `COMMAND_FLAG_MATRIX.command`).
+ */
+const COMMAND_DESCRIPTIONS: Record<string, string> = {
+  "log": "Show recorded command history (see .zhi/log.json)",
+  "scan-file": "Scan for .ts/.tsx files (or --ext …) in the project",
+  "doctor": "Diagnose the environment (Node, build tooling, layout)",
+  "health": "Verify src/ structure against docs/id/src-structure.md",
+  "init": "Scaffold per-project zhi state (.zhi.json, .zhi/, .gitignore, CHANGELOG_FIXES.md)",
+  "audit-functions": "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi scan:file)",
+};
+
+function formatFlag(entry: (typeof COMMAND_FLAG_MATRIX)[number]["flags"][number]): string {
+  if (entry.flag === null) {
+    // Unavailable flag — bullet + note explaining why.
+    return `  – ${entry.note}`;
+  }
+  const label = `--${entry.flag}`;
+  const tail =
+    entry.comingFlag !== undefined
+      ? `[coming: ${entry.comingFlag}]`
+      : entry.note !== undefined
+        ? entry.note
+        : "";
+  return tail ? `  ${label}  ${tail}` : `  ${label}`;
+}
+
 function printHelp(): void {
-  const lines = [
+  const lines: string[] = [
     "zhi — Zhi System CLI",
     "",
     "Usage:",
@@ -96,24 +125,25 @@ function printHelp(): void {
     "  (none)        Show this help",
     "  help          Show this help",
     "  version       Show version",
-    "  log           Show recorded command history (see .zhi/log.json)",
-    "  scan:file     Scan for .ts/.tsx files (or --ext …) in the project",
-    "  doctor        Diagnose the environment (Node, build tooling, layout)",
-    "  health        Verify src/ structure against docs/id/src-structure.md",
-    "  init          Scaffold per-project zhi state (.zhi.json, .zhi/, .gitignore, CHANGELOG_FIXES.md)",
-    "  audit:functions  Audit src/functions/ against zhi conventions\n" +
-    "                   (input: .output/scan-file.json from zhi scan:file)",
-    "",
-    "Options:",
-    "  --dry-run     Preview actions without executing",
-    "  --force       Override safety guards",
-    "",
-    "Exit codes:",
-    "  0  OK         Operation succeeded",
-    "  1  FAIL       Operation failed",
-    "  2  USAGE      Invalid arguments",
-    "  3  ENV_GUARD  Environment preconditions not met",
   ];
+
+  for (const combo of COMMAND_FLAG_MATRIX) {
+    const displayKey =
+      combo.command === "audit-functions" ? "audit:functions"
+      : combo.command === "scan-file" ? "scan:file"
+      : combo.command;
+    const desc = COMMAND_DESCRIPTIONS[combo.command];
+    lines.push(`  ${displayKey.padEnd(16)} ${desc ?? ""}`);
+
+    const flags = combo.flags;
+    if (flags.length > 0) {
+      lines.push("");
+      for (const entry of flags) {
+        lines.push(formatFlag(entry));
+      }
+    }
+  }
+
   console.log(lines.join("\n"));
 }
 
