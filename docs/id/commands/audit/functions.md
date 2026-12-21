@@ -33,8 +33,13 @@ zhi audit:functions
     → baca .output/scan-file.json
     → validasi: semua entri harus flat (tanpa "/"); kalau tidak → exit 1
     → bangun path target = "src/functions/" + nama file
-    → apply aturan §3 pada setiap file
-    → report
+    → ekstrak daftar nama function per file (function declaration,
+      exported maupun non-exported)
+    → file TANPA function sama sekali → dikeluarkan dari daftar temuan
+      (bukan temuan, tidak dilaporkan, tidak memengaruhi exit code)
+    → apply aturan §3 per function (scope-nya per function, bukan per file
+      secara keseluruhan)
+    → report: satu baris per function (bukan per file)
 ```
 
 Ini membuat `scan:file` dan `audit:functions` saling terkait: `scan:file`
@@ -43,6 +48,23 @@ bertanggung jawab **menganalisa** (pure analysis). Jika `.output/scan-file.json`
 belum ada, `audit:functions` akan menampilkan instruksi untuk menjalankan
 `scan:file` terlebih dahulu dan exit 1 (bukan exit 0, karena tidak bisa
 melanjutkan tanpa data). Detail validasi input di §4 "Prasyarat: input JSON".
+
+**Granularitas: per-function, bukan per-file.** Unit audit adalah
+function-nya, bukan file-nya. Setiap function yang terdeteksi (function
+declaration `function nama(`, termasuk `export`/`async` dan function
+non-exported) dicatat dengan nama + path file-nya, dan aturan §3
+dievaluasi dalam scope function itu (baris dari deklarasi sampai akhir
+blok). Konsekuensi:
+
+- File dengan beberapa function → beberapa baris temuan (satu per
+  function), masing-masing dengan status/rule-nya sendiri.
+- Aturan berbasis file (mis. `file-kebab-case`, `import-extensions`)
+  diterapkan **sekali per file**, dilaporkan di baris function pertama
+  file tersebut (agar tidak diduplikasi di tiap function).
+- File **tanpa** function declaration (mis. hanya constant/interface/
+  re-ekspor) → **tidak muncul sama sekali** di daftar temuan: tidak
+  dilaporkan, tidak dihitung, tidak memengaruhi exit code. File seperti
+  itu tidak relevan bagi *function quality audit*.
 
 ## 1a. Inventaris Fungsi di `src/functions/`
 
@@ -86,7 +108,7 @@ yang tidak di-export (private tanpa `export`).
 |---|---|---|
 | 1 | Apakah `zhi audit:functions` mengubah state? | **Tidak** — pure read/analysis. Tidak menulis ke `src/`, tidak menjalankan build. (Sesuai pola `doctor`: meng-*amati*, bukan *berbuat*.) |
 | 2 | Apakah `zhi audit:functions` tercatat di `.zhi/log.json`? | **Ya** — ia tetap sebuah `zhi <command>`, jadi auto-append log berlaku seperti command lain (mekanisme global zhi, bukan efek dari audit). |
-| 3 | Output default? | **Teks** — satu baris per temuan (violation), prefix status, siap di-grep (lihat §4). |
+| 3 | Output default? | **Teks** — satu baris per **function** (unit audit-nya per-function, bukan per-file — lihat §1), prefix status, siap di-grep (lihat §4). File tanpa function declaration tidak masuk daftar sama sekali. |
 | 4 | Output `--print`? | **JSON** — array objek `AuditFinding[]` (lihat §4), konsisten dengan pola `--print` per-subcommand di `docs/id/flags/print.md`. |
 | 5 | `zhi audit:functions` dukung `--save`? | **Ya, v1** — hasil audit adalah *data* yang bermakna untuk disimpan (mirip `scan:file` & `doctor`), mengikuti aturan `docs/id/flags/save.md` → `.output/audit-functions.json`. |
 | 6 | Exit code `zhi audit:functions`? | **0** bila *tidak ada* temuan `error`. **1 (FAIL)** bila ada minimal 1 temuan `error`. Temuan `warn`/`info`/`ok` saja → exit 0. `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 #4 & `--save` §2 #5). |
@@ -193,22 +215,27 @@ Jika JSON berisi 0 entri → 0 file diaudit, exit 0, pesan stderr:
 
 ### Default (teks)
 
-Satu baris per temuan, format:
+Satu baris per **function** (unit audit, lihat §1), format:
 
 ```
-  [ok]    src/functions/doctor-checks.ts  import-extensions, no-any, no-ts-ignore, jsdoc
-  [warn]  src/functions/scan.ts           fs-read-only (readFileSync, statSync)
-  [error] src/functions/bad-module.ts     any-type: "x: any" at line 42
-  [info]  src/functions/empty.ts          no-rules-applied (empty file)
+  [ok]    src/functions/doctor-checks.ts · runDoctorChecks
+          import-extensions, no-any, no-ts-ignore, jsdoc
+  [warn]  src/functions/scan.ts · scanFiles
+          fs-read-only (readFileSync, statSync)
+  [error] src/functions/bad-module.ts · doThing
+          any-type: "x: any" at line 42
 ----------------------------------------
   12 ok · 3 warn · 1 error · 2 info
-zhi audit:functions: 1 violation found in 5 files.
+zhi audit:functions: 1 violation found in 8 functions across 5 files.
 ```
 
 - Prefix bracket 4 kolom rata (`[ok]`, `[warn]`, `[error]`, `[info]`) —
   siap di-grep dengan `^\s*\[error\]` untuk pelanggaran.
-- Baris kedua = nama file relatif (dari root project), baris ketiga =
-  daftar aturan yang dipicu (comma-separated, stable order).
+- Baris pertama per temuan = `path relatif file · nama function`
+  (dipisah `·`). Baris kedua = daftar aturan yang dipicu
+  (comma-separated, stable order).
+- File **tanpa function declaration tidak muncul** di daftar (lihat §1) —
+  konklusinya menghitung function, bukan file.
 - Baris ringkasan + konklusi di akhir.
 - **stdout** hanya berisi daftar temuan (bersih); pesan konklusi juga ke
   stdout, stderr untuk error fatal bila tak bisa mulai sama sekali.
@@ -259,21 +286,28 @@ global — perilaku yang sama seperti `--print` sejak Fix #1.
 
 ### `--print` (JSON)
 
-Array objek, bentuknya:
+Array objek, satu entri per **function**, bentuknya:
 
 ```json
 [
-  { "file": "src/functions/scan.ts", "status": "ok", "rules": ["import-extensions", "no-any", "no-ts-ignore"], "details": [] },
-  { "file": "src/functions/bad-module.ts", "status": "error", "rules": ["no-any"], "details": [{ "rule": "no-any", "line": 42, "snippet": "x: any" }] }
+  { "file": "src/functions/scan.ts", "function": "scanFiles", "status": "ok", "rules": ["import-extensions", "no-any", "no-ts-ignore"], "details": [] },
+  { "file": "src/functions/bad-module.ts", "function": "doThing", "status": "error", "rules": ["no-any"], "details": [{ "rule": "no-any", "line": 42, "snippet": "x: any" }] }
 ]
 ```
 
 | Field | Tipe | Keterangan |
 |---|---|---|
 | `file` | `string` | Path relatif file (dari root project) |
-| `status` | `"ok" \| "warn" \| "error" \| "info"` | Hasil audit file ini |
+| `function` | `string` | Nama function di file ini (unit audit). Ada minimal 1 entri per file yang punya function. |
+| `status` | `"ok" \| "warn" \| "error" \| "info"` | Hasil audit function ini |
 | `rules` | `string[]` | Daftar aturan yang dipicu (slug stabil, untuk diff oleh agen/CI) |
 | `details` | `Array<{ rule, line, snippet }>` | Detail per-temuan. Default `[]` (kosong bila status `ok` atau tidak ada detail). |
+
+**Aturan berbasis file** (mis. `file-kebab-case`, `import-extensions`)
+dilaporkan sekali per file — di entri function **pertama** file tersebut
+(order stabel = urutan deklarasi di source). Function lain di file yang
+sama tidak menduplikasi temuan aturan-file; mereka hanya membawa
+aturan yang relevan dengan scope-nya sendiri.
 
 JSON dicetak `JSON.stringify(data, null, 2)`, stdout 100% parseable
 (aturan `--print` §4 `print.md`).
@@ -287,9 +321,9 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/audit-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`) + `runAuditFunctions()` + `handleAuditFunctions(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts`. |
-| `src/types/audit.ts` (baru) | `type AuditStatus = "ok" \| "warn" \| "error" \| "info"`; `interface AuditFinding { file, status, rules, details }`; `interface AuditFunctionsFlags { print, save, unknown }`. `details` default `[]` (bukan optional). |
-| `src/functions/audit-rules.ts` (baru) | Kumpulan aturan sebagai fungsi pure-per-aturan yang menerima file path + isi file, mengembalikan `AuditFinding[]`. Masing-masing aturan terisolasi agar mudah diuji & ditambah. Aturan regex-based (v1), siap di-gantikan AST (v2). |
+| `src/cli/commands/audit-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`) + `runAuditFunctions()` + `handleAuditFunctions(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts`. Handler memuat loop per-function: untuk tiap target, panggil `extractFunctions(content)` → untuk tiap function yang ditemukan, buat satu `AuditFinding` (field `function` = nama-nya); aturan berbasis file ditempelkan ke temuan function pertama. |
+| `src/types/audit.ts` (baru) | `type AuditStatus = "ok" \| "warn" \| "error" \| "info"`; `interface AuditFinding { file, function, status, rules, details }`; `interface AuditFunctionsFlags { print, save, unknown }`. `details` default `[]` (bukan optional). Field `function` = nama function (unit audit, lihat §1). |
+| `src/functions/audit-rules.ts` (baru) | Kumpulan aturan sebagai fungsi pure-per-aturan. Dua scope: (a) **per-function** — menerima nama function + slice baris function-nya (baris deklarasi → akhir blok), dipakai aturan tipe/I/O/penamaan/dokumentasi/state; (b) **per-file** — menerima isi file utuh, dipakai aturan konvensi modul & konstanta. Masing-masing aturan terisolasi agar mudah diuji & ditambah. Aturan regex-based (v1), siap di-gantikan AST (v2). Fungsi helper `extractFunctions(content): Array<{ name, startLine, endLine, exported }>` memotong slice per-function untuk scope (a). |
 | `src/functions/audit-targets.ts` (baru) | Membaca `.output/scan-file.json`, memvalidasi tiap entri adalah nama file flat (tanpa `/`), lalu membangun path target `src/functions/<nama>`. Pengecualian: `log.ts` & `output-dir.ts` (I/O write, di-*skip* dari aturan I/O tapi tetap dilaporkan). Bila file tidak ada → return `{ status: "missing" }`; bila ada entri bersubsisi → return `{ status: "invalid", offending: string[] }`. Handler (`audit-functions.ts`) memetakan `missing`/`invalid` → exit 1 + pesan instruksi. |
 | `src/cli/index.ts` | Tambah `case "audit:functions"` → `handleAuditFunctions(subcommandArgs)`. |
 | `src/functions/output-dir.ts` | Dipakai untuk `--save` (sudah ada sejak Fix #2). |
@@ -320,6 +354,14 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
   regex; bisa false-positive di string literal atau komentar. AST parsing
   (pakai `typescript` yang sudah ada di `devDependencies`) adalah
   upgrade v2.
+- **Deteksi function via regex** — `extractFunctions()` (helper di
+  `audit-rules.ts`, §5) menemukan function declaration
+  (`function nama(`, termasuk `export`/`async`). Function expression
+  atau arrow function di level module (mis. `const f = () => …`)
+  **tidak** dihitung sebagai unit audit di v1 — file yang hanya berisi
+  bentuk seperti itu (tanpa satu pun `function` declaration) dianggap
+  "tanpa function" dan dikeluarkan dari daftar (lihat §1). AST (v2)
+  akan menangkap semua bentuk function.
 - **No cross-file analysis** — siklus import, dead code, function
   yang tidak digunakan di luar file-nya sendiri: belum bisa di v1.
 - **Tidak memeriksa `src/types/` atau `src/constants/`** — scope hanya
@@ -365,10 +407,14 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
   `scan:file --root .`) → exit 1, daftar entri bermasalah dicetak ke
   stderr.
 - `zhi audit:functions` (setelah `scan:file --save` dengan
-  `--root src/functions`) menjalankan seluruh aturan §3 terhadap
-  `src/functions/<nama>` untuk setiap entri valid di JSON,
-  cetak daftar teks dengan prefix status rata, baris ringkasan
+  `--root src/functions`) menjalankan seluruh aturan §3 per function
+  di setiap `src/functions/<nama>` yang valid di JSON (unit audit =
+  function; lihat §1), cetak daftar teks **satu baris per function**
+  dengan prefix status rata, baris ringkasan
   `N ok · N warn · N error · N info`, dan konklusi.
+- File yang tidak punya function declaration sama sekali **tidak
+  muncul** di daftar temuan (bukan temuan, tidak dilaporkan, tidak
+  memengaruhi exit code).
 - Exit code `0` bila `error`-nya = 0 (ada `warn`/`info` masih 0);
   exit `1` bila ada minimal 1 `error`.
 - `zhi audit:functions --print` menghasilkan array `AuditFinding[]`
@@ -379,8 +425,10 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
 - Tidak ada file di `src/` yang dibuat/diubah oleh `zhi audit:functions`
   (selain `.zhi/log.json` via mekanisme global log, dan
   `.output/audit-functions.json` bila `--save`).
-- File dengan `any` di `src/functions/` → 1 `error`, exit 1.
-  File dengan `readFileSync` (di luar `log.ts`/`output-dir.ts`) → 1 `warn`,
-  exit tetap 0.
-  File kosong → `info` (no-rules-applied), exit 0.
+- Function dengan `any` di `src/functions/` → 1 `error` pada entri
+  function itu, exit 1.
+  Function dengan `readFileSync` (di luar `log.ts`/`output-dir.ts`)
+  → 1 `warn`, exit tetap 0.
+  File kosong / file tanpa function declaration → tidak muncul di
+  daftar sama sekali, exit 0.
 - `tsc --noEmit` + `npm run build` (postbuild-check) tetap hijau.
