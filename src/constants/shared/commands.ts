@@ -1,0 +1,22 @@
+/**
+ * Single source of truth: the base names of every `zhi` subcommand
+ * whose logic lives in (or will live in) a commands/ module.
+ *
+ * Consumed by `zhi health --fix` (docs/id/flags/fix.md §4) to
+ * auto-create placeholder modules under `src/{functions,constants,
+ * types}/commands/`.
+ *
+ * Keep in sync with `src/cli/commands/` — every entry here must have
+ * a matching handler file there (rule 1:1, docs/id/src-structure.md
+ * §3). Adding a new subcommand = adding its base name here.
+ */
+export const COMMAND_BASE_NAMES = [
+  "audit-functions",
+  "doctor",
+  "health",
+  "init",
+  "log",
+  "scan-file",
+] as const;
+
+export type CommandBaseName = (typeof COMMAND_BASE_NAMES)[number];

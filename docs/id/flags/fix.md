@@ -104,6 +104,7 @@ export const COMMAND_BASE_NAMES = [
 
 ```ts
 export const FLAG_BASE_NAMES = [
+  "fix",
   "folder",
   "limit",
   "print",
