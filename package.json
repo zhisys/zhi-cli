@@ -9,11 +9,12 @@
   "bin": {
     "zhi": "./dist/cli/index.js"
   },
-  "main": "./dist/index.js",
+  "main": "./dist/cli/index.js",
+  "repository": "https://github.com/zhisys/zhi-cli",
   "exports": {
     ".": {
-      "types": "./dist/index.js",
-      "import": "./dist/index.js"
+      "types": "./dist/cli/index.js",
+      "import": "./dist/cli/index.js"
     }
   },
   "files": [

@@ -1,0 +1,32 @@
+# Normalise line endings at the git layer so that
+# `git status` / `git diff` stop flagging EOL-only churn.
+#
+# Without this: on a Windows host with core.autocrlf=true, files are stored
+# as CRLF in the index but checked out as LF, so `git status` reports every
+# LF file as modified while `git diff` shows nothing (noise).
+#
+# With this: git stores the canonical form (LF) in the repo and translates
+# to the host's native EOL (CRLF on Windows) at checkout. `git status` only
+# reports *content* changes.
+
+* text=auto eol=lf
+*.ts   text eol=lf
+*.js   text eol=lf
+*.mjs  text eol=lf
+*.cjs  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+
+# Binary / template data: never touch
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.pdf  binary
+*.zip  binary
+*.7z   binary
+*.woff binary
+*.woff2 binary
+*.ttf  binary
