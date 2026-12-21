@@ -20,13 +20,9 @@
 import process from "node:process";
 import { COMMAND_FLAG_MATRIX } from "../constants/shared/commands.js";
 import { ExitCode } from "../constants/shared/exit-codes.js";
+import { HANDLERS } from "../constants/shared/handlers.js";
 import { parseFlags } from "../functions/shared/parse-flags.js";
-import { appendLog, handleLog } from "../functions/commands/log.js";
-import { handleAuditFunctions } from "../functions/commands/ts-functions.js";
-import { handleDoctor } from "../functions/commands/doctor.js";
-import { handleHealth } from "../functions/commands/health.js";
-import { handleInit } from "../functions/commands/init.js";
-import { handleScanFile } from "../functions/commands/ts-scan.js";
+import { appendLog } from "../functions/commands/log.js";
 
 // ---------------------------------------------------------------------------
 // Main
@@ -69,21 +65,18 @@ async function main(): Promise<ExitCode> {
     case "--version":
       console.log("zhi-cli (development build)");
       return ExitCode.OK;
-    case "log":
-      return handleLog(subcommandArgs);
-    case "ts-scan":
-      return handleScanFile(subcommandArgs);
-    case "doctor":
-      return handleDoctor(subcommandArgs);
-    case "health":
-      return handleHealth(subcommandArgs);
-    case "init":
-      return handleInit(subcommandArgs);
-    case "ts-functions":
-      return handleAuditFunctions(subcommandArgs);
-    default:
-      console.error(`[zhi] Unknown command: "${subcommand}"`);
-      return ExitCode.USAGE;
+    default: {
+      if (subcommand === undefined) {
+        printHelp();
+        return ExitCode.OK;
+      }
+      const handler = (HANDLERS as Record<string, (a: readonly string[]) => Promise<ExitCode>>)[subcommand];
+      if (handler === undefined) {
+        console.error(`[zhi] Unknown command: "${subcommand}"`);
+        return ExitCode.USAGE;
+      }
+      return handler(subcommandArgs);
+    }
   }
 }
 
