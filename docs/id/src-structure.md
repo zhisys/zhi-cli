@@ -54,7 +54,7 @@ src/
 ├── functions/
 │   ├── shared/                           # utilitas bersama (dipakai ≥2 subcommand,
 │   │   │                                  # ATAU domain 1 command yang bukan file 1:1)
-│   │   ├── audit-rules.ts              # auditFile (logika domain audit:functions,
+│   │   ├── audit-rules.ts              # auditFile (logika domain ts-functions,
 │   │   │                                  # Fix #13 — dipindah dari commands/ karena
 │   │   │                                  # base name bukan 1:1 dengan cli/commands/)
 │   │   ├── audit-targets.ts            # resolveAuditTargets (penentuan target audit,
@@ -104,7 +104,7 @@ src/
 ```
 
 > **Catatan:** folder `commands/` kini berisi logika domain & tipe yang
-> memang spesifik untuk 1 command (audit:functions, doctor, scan:file),
+> memang spesifik untuk 1 command (ts-functions, doctor, ts-scan),
 > bukan lagi placeholder kosong. File placeholder yang tersisa (JSDoc
 > header only) adalah untuk command/flag yang belum punya modul terpisah.
 > Folder `flags/` masih berisi placeholder karena belum ada flag yang
@@ -116,9 +116,9 @@ src/
 
 | File lama | Tujuan final | Alasan |
 |---|---|---|
-| `functions/ensure-zhi-dir.ts` | `functions/shared/` | dipakai oleh `doctor`, `audit:functions`, `scan:file` → utilitas bersama |
+| `functions/ensure-zhi-dir.ts` | `functions/shared/` | dipakai oleh `doctor`, `ts-functions`, `ts-scan` → utilitas bersama |
 | `functions/output-dir.ts` | `functions/shared/` | dipakai oleh semua handler yang perlu `saveJsonFile` → utilitas bersama |
-| `functions/scan.ts` | `functions/shared/` | dipakai oleh `audit:functions` & `scan:file` → logika bersama |
+| `functions/scan.ts` | `functions/shared/` | dipakai oleh `ts-functions` & `ts-scan` → logika bersama |
 | `functions/log.ts` | `functions/shared/` | dipakai oleh `zhi log` + dipanggil dari `cli/index.ts` → logika bersama |
 | `functions/parse-flags.ts` | `functions/shared/` | parser global flag — dipakai semua subcommand |
 | `functions/audit-rules.ts` | `functions/shared/audit-rules.ts` (Fix #13) | base name bukan 1:1 dengan `cli/commands/` → `shared/` |
@@ -154,7 +154,7 @@ src/
 | `constants/exit-codes.ts` | `constants/shared/` | dipakai oleh semua handler (dispatch, error mapping) → konstanta bersama |
 | `constants/gitignore-entries.ts` | `constants/shared/` | dipakai oleh `constants/commands/ts-scan.ts` untuk filtering → konstanta bersama |
 | `constants/log-limits.ts` | `constants/commands/log.ts` | konstanta batas log yang hanya dipakai `zhi log` → konstanta spesifik log command |
-| `constants/scan.ts` | `constants/commands/ts-scan.ts` | konstanta default yang hanya dipakai oleh `scan:file` & `audit:functions` handler (keduanya terkait scan) |
+| `constants/scan.ts` | `constants/commands/ts-scan.ts` | konstanta default yang hanya dipakai oleh `ts-scan` & `ts-functions` handler (keduanya terkait scan) |
 
 ### `src/types/` (semua ke subfolder)
 
@@ -163,9 +163,9 @@ src/
 | `types/cli.ts` | `types/shared/` | `CliFlags` dipakai oleh `cli/index.ts` (dispatch) → tipe bersama |
 | `types/gitignore.ts` | `types/shared/` | `GitignoreSpec` dipakai oleh `constants/shared/gitignore-entries.ts` → tipe bersama |
 | `types/log.ts` | `types/commands/log.ts` | `LogEntry`/`LogSubFlags` hanya dipakai `zhi log` (functions/commands/log.ts + cli/commands/log.ts) → tipe spesifik log command |
-| `types/audit.ts` | `types/commands/ts-functions.ts` | tipe spesifik `audit:functions` — tidak dipakai command lain |
+| `types/audit.ts` | `types/commands/ts-functions.ts` | tipe spesifik `ts-functions` — tidak dipakai command lain |
 | `types/doctor.ts` | `types/commands/doctor.ts` | tipe spesifik `doctor` — tidak dipakai command lain |
-| `types/scan.ts` | `types/commands/ts-scan.ts` | tipe spesifik `scan:file` (shared dengan `audit:functions` lewat `constants/commands/ts-scan.ts`) |
+| `types/scan.ts` | `types/commands/ts-scan.ts` | tipe spesifik `ts-scan` (shared dengan `ts-functions` lewat `constants/commands/ts-scan.ts`) |
 
 > **Rule 1:1 di `types/`** — sama: file masuk `types/commands/` hanya jika
 > namanya persis sama dengan nama file di `cli/commands/`

@@ -1,5 +1,5 @@
 /**
- * File scanner for `zhi scan:file` — see docs/id/commands/ts/scan.md.
+ * File scanner for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
  *
  * Iterative DFS (no recursion), prunes ignored directories, matches
  * extensions case-insensitively, returns alphabetically-sorted relative
@@ -46,7 +46,7 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
   // --- --folder / --root mutual exclusion (docs/id/flags/folder.md §5.2) ---
   if (options.folder !== undefined && options.root !== undefined) {
     throw new Error(
-      "scan:file: --folder and --root are mutually exclusive",
+      "ts-scan: --folder and --root are mutually exclusive",
     );
   }
 
@@ -63,25 +63,25 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
       const projectRoot = findProjectRoot(process.cwd());
       if (projectRoot === undefined) {
         throw new Error(
-          "scan:file: no project root found; --folder requires a project root",
+          "ts-scan: no project root found; --folder requires a project root",
         );
       }
       const relFolder = path.relative(projectRoot, root);
       throw new Error(
-        `scan:file: folder does not exist or is not a directory: ${
+        `ts-scan: folder does not exist or is not a directory: ${
           relFolder === "" ? "." : relFolder
         }`,
       );
     }
-    throw new Error(`scan:file: root does not exist or is not accessible: ${root}`);
+    throw new Error(`ts-scan: root does not exist or is not accessible: ${root}`);
   }
   if (!rootStat.isDirectory()) {
     if (folder !== undefined) {
       throw new Error(
-        `scan:file: folder is not a directory: ${root}`,
+        `ts-scan: folder is not a directory: ${root}`,
       );
     }
-    throw new Error(`scan:file: root is not a directory: ${root}`);
+    throw new Error(`ts-scan: root is not a directory: ${root}`);
   }
 
   // Compute the path prefix used to re-base results onto the project root
@@ -93,7 +93,7 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
     const projectRoot = findProjectRoot(process.cwd());
     if (projectRoot === undefined) {
       throw new Error(
-        "scan:file: no project root found; --folder requires a project root",
+        "ts-scan: no project root found; --folder requires a project root",
       );
     }
     // Normalize backslashes (Windows) → forward slashes so the prefix

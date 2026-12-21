@@ -4,6 +4,22 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #18 — CLI subcommand renamed to match module base names (`ts-scan`, `ts-functions`)
+
+**Perubahan (2026-12-22):**
+- `zhi scan:file` → `zhi ts-scan` (handler `src/cli/commands/ts-scan.ts`)
+- `zhi audit:functions` → `zhi ts-functions` (handler `src/cli/commands/ts-functions.ts`)
+- `cli/index.ts`: `switch` case & `displayKey` disesuaikan; lama `scan:file`/`audit:functions` → "Unknown command" (USAGE 2)
+- Pesan stderr/usage di `ts-functions.ts` & `ts-scan.ts` pakai label baru
+- `COMMAND_FLAG_MATRIX` keys sudah `ts-functions`/`ts-scan` (Fix #17)
+- Docs `docs/id/commands/ts/*.md`, `src-structure.md`, `AGENTS.md` — semua referensi `scan:file`/`audit:functions` → `ts-scan`/`ts-functions`
+- Nama file `.output/*.json` (`scan-file*.json`, `audit-functions*.json`) TIDAK berubah
+- `zhi help` kini menampilkan `ts-scan` & `ts-functions` sebagai label command
+
+| Tanggal | File | Masalah | Akar | Fix | Verifikasi | Pelajaran | Log Keyword | Deploy |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-22 | `src/cli/index.ts`, `src/cli/commands/ts-{scan,functions}.ts`, 5 files docs | CLI subcommand masih pakai nama lama (`scan:file`, `audit:functions`) padahal module base name sudah `ts-scan`/`ts-functions` (Fix #17) — tidak konsisten antara nama CLI dan nama modul | naming divergen sejak Fix #17 rename modul | rename subcommand CLI ikut module base name; label lama jadi unknown command | `typecheck`+`build` hijau; `zhi ts-scan --paths` → exit 0; `zhi ts-functions --folder src/functions` → exit 1 (2 error health.ts, pre-existing); `zhi scan:file` → "Unknown command" (USAGE) | rename modul harus selalu diikuti rename CLI + docs dalam fix yang sama, bukan dibiarkan divergen | `ts-scan`, `ts-functions`, `scan:file`, `audit:functions` | PENDING verifikasi |
+
 ## Fix #16 — Migrasi docs ke `ts/` + hapus flag `--ext` (`scan:file` kini hardcode `{ts,tsx,mjs}`)
 
 **Migrasi dokumen (2026-12-22):**

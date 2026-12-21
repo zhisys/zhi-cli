@@ -1,5 +1,5 @@
 /**
- * Types for `zhi audit:functions` — function quality audit.
+ * Types for `zhi ts-functions` — function quality audit.
  * Type-only module: no runtime values.
  * See docs/id/commands/ts/functions.md §4 "--print (JSON)".
  */
@@ -61,7 +61,7 @@ export interface AuditFileReport {
   functions: AuditFunctionFinding[];
 }
 
-/** Parsed arguments for the `zhi audit:functions` subcommand. */
+/** Parsed arguments for the `zhi ts-functions` subcommand. */
 export interface AuditFunctionsFlags {
   print: boolean;
   save: boolean;
@@ -70,7 +70,7 @@ export interface AuditFunctionsFlags {
    * (docs/id/commands/ts/functions.md §4a).
    * `undefined` = flag not given → legacy `.output/scan-file.json` path.
    * `--folder` without a value defaults to `"src"` (DEFAULT_SCAN_FOLDER,
-   * same as scan:file §5.1 folder.md).
+   * same as ts-scan §5.1 folder.md).
    */
   folder: string | undefined;
   unknown: string[];

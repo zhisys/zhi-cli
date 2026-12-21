@@ -1,5 +1,5 @@
 /**
- * Handler for `zhi audit:functions` — function quality audit.
+ * Handler for `zhi ts-functions` — function quality audit.
  * See docs/id/commands/ts/functions.md for the full design.
  * `--folder` — see §4a (Fix #9).
  */
@@ -25,7 +25,7 @@ import type {
 } from "../../types/commands/ts-functions.js";
 
 /**
- * Parsed arguments specific to `zhi audit:functions`.
+ * Parsed arguments specific to `zhi ts-functions`.
  * `--print` and `--save` are subcommand-local (print.md §3 / save.md §3);
  * `--folder` auto-scans a subtree before auditing (§4a, Fix #9);
  * anything else lands in `unknown`.
@@ -162,8 +162,8 @@ export async function handleAuditFunctions(
 
   if (flags.unknown.length > 0) {
     console.error(
-      `[zhi audit:functions] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi audit:functions [--print] [--save] [--folder <dir>]`,
+      `[zhi ts-functions] Unknown option(s): ${flags.unknown.join(", ")}` +
+        `\n  Usage: zhi ts-functions [--print] [--save] [--folder <dir>]`,
     );
     return ExitCode.USAGE;
   }
@@ -177,7 +177,7 @@ export async function handleAuditFunctions(
     const projectRootFound = findProjectRoot(process.cwd());
     if (projectRootFound === undefined) {
       console.error(
-        "[zhi audit:functions] no project root found; --folder requires a project root.",
+        "[zhi ts-functions] no project root found; --folder requires a project root.",
       );
       return ExitCode.ENV_GUARD;
     }
@@ -189,13 +189,13 @@ export async function handleAuditFunctions(
       );
       if (targets.length === 0) {
         console.error(
-          `[zhi audit:functions] 0 files from --folder ${flags.folder} (nothing to audit).`,
+          `[zhi ts-functions] 0 files from --folder ${flags.folder} (nothing to audit).`,
         );
         return ExitCode.OK;
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`[zhi audit:functions] ${message}`);
+      console.error(`[zhi ts-functions] ${message}`);
       // Folder-related scan failures are environment problems → ENV_GUARD (3).
       if (/not a directory|does not exist|no project root/.test(message)) {
         return ExitCode.ENV_GUARD;
@@ -207,22 +207,22 @@ export async function handleAuditFunctions(
     const resolved = resolveAuditTargets();
     if (resolved.status === "missing") {
       console.error(
-        "[zhi audit:functions] .output/scan-file.json not found.\n" +
-          "  Run: zhi scan:file --ext ts --root src/functions --save\n" +
-          "  or use: zhi audit:functions --folder src/functions\n" +
-          "zhi audit:functions: cannot start — missing input data.",
+        "[zhi ts-functions] .output/scan-file.json not found.\n" +
+          "  Run: zhi ts-scan --root src/functions --save\n" +
+          "  or use: zhi ts-functions --folder src/functions\n" +
+          "zhi ts-functions: cannot start — missing input data.",
       );
       return ExitCode.FAIL;
     }
     if (resolved.status === "invalid") {
       console.error(
-        "[zhi audit:functions] .output/scan-file.json tidak sesuai harapan.\n" +
+        "[zhi ts-functions] .output/scan-file.json tidak sesuai harapan.\n" +
           `  Ditemukan path bersubsidi: ${resolved.offending
             .map((s) => `"${s}"`)
             .join(", ")}\n` +
           "  (expected flat file names from --root src/functions;\n" +
-          "   run: zhi scan:file --ext ts --root src/functions --save\n" +
-          "   or use: zhi audit:functions --folder src/functions)",
+          "   run: zhi ts-scan --ext ts --root src/functions --save\n" +
+          "   or use: zhi ts-functions --folder src/functions)",
       );
       return ExitCode.FAIL;
     }
@@ -230,7 +230,7 @@ export async function handleAuditFunctions(
     targets = resolved.targets;
     if (targets.length === 0) {
       console.error(
-        "[zhi audit:functions] 0 files from .output/scan-file.json (nothing to audit).",
+        "[zhi ts-functions] 0 files from .output/scan-file.json (nothing to audit).",
       );
       return ExitCode.OK;
     }
@@ -272,13 +272,13 @@ export async function handleAuditFunctions(
     );
     if (summary.error > 0) {
       console.log(
-        `zhi audit:functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
+        `zhi ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
       );
     } else {
       console.log(
         summary.warn > 0
-          ? `zhi audit:functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
-          : `zhi audit:functions: all ${total} functions passed.`,
+          ? `zhi ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
+          : `zhi ts-functions: all ${total} functions passed.`,
       );
     }
   }
@@ -289,15 +289,15 @@ export async function handleAuditFunctions(
       saved = saveJsonFile(auditSaveName(flags.folder), reports);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`[zhi audit:functions] could not save to .output/: ${message}`);
+      console.error(`[zhi ts-functions] could not save to .output/: ${message}`);
       return ExitCode.FAIL;
     }
     if (saved === undefined) {
-      console.error("[zhi audit:functions] no project root found; nothing saved to .output/");
+      console.error("[zhi ts-functions] no project root found; nothing saved to .output/");
       return ExitCode.FAIL;
     }
     console.error(
-      `[zhi audit:functions] saved ${saved} (${reports.length} reports)`,
+      `[zhi ts-functions] saved ${saved} (${reports.length} reports)`,
     );
   }
 

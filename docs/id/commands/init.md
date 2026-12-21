@@ -299,7 +299,7 @@ JSON dicetak `JSON.stringify(data, null, 2)`, stdout 100% parseable
 > akan dipakai ≥2 subcommand (`init` menuliskannya, sync/doctor
 > membacanya di masa depan) — sesuai rule "shared/ = module yang
 > diimport oleh ≥2 subcommand". `gitignore-entries` tetap di `shared/`
-> karena dipakai ≥2 subcommand (`init` + `scan:file` via
+> karena dipakai ≥2 subcommand (`init` + `ts-scan` via
 > `SCAN_ALWAYS_IGNORED`).
 
 ## 6. Keterbatasan v1

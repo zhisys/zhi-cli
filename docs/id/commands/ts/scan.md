@@ -1,13 +1,13 @@
-# Proposal: `zhi scan:file` — File Scanner & Symbol Inventory
+# Proposal: `zhi ts-scan` — File Scanner & Symbol Inventory
 
-> Status: **TERIMPLEMENTASI** — `zhi scan:file` (mode path list) live
+> Status: **TERIMPLEMENTASI** — `zhi ts-scan` (mode path list) live
 > sejak Fix #2; mode `--symbols` live sejak Fix #7; flag `--folder`
 > live sejak Fix #8; suffix nama file `--save` berdasarkan `--folder`
 > live sejak Fix #9.
 > Update 2026-12-22: **`--symbols` dihapus; detail symbol jadi default
 > output.** Flag `--symbols` tidak lagi tersedia — inventaris symbol
 > (function/type/constant per file) adalah bentuk output default
-> `scan:file`. Mode path list (hanya daftar path) tetap tersedia via
+> `ts-scan`. Mode path list (hanya daftar path) tetap tersedia via
 > flag `--paths` (opt-out ke bentuk ringkas).
 > Update 2026-12-22 (migrasi): dokumen pindah ke `docs/id/commands/ts/scan.md`;
 > scope fix `{ts,tsx,mjs}` — flag `--ext` **dihapus** (set extension
@@ -18,7 +18,7 @@
 
 ## 1. Ringkasan
 
-`zhi scan:file` memindai file-file yang sesuai pola di dalam project
+`zhi ts-scan` memindai file-file yang sesuai pola di dalam project
 berjalan dan menampilkan **inventaris symbol** per file (function,
 type, constant) sebagai output default. Extension yang dipindai
 dipatok `{ts, tsx, mjs}` — hardcode, **tanpa flag `--ext`** (flag ini
@@ -34,12 +34,12 @@ dihapus, update 2026-12-22). Hasil dapat ditampilkan sebagai teks
   (header path + `[fn]`/`[ty]`/`[ct]` + nama + range baris). Dipakai
   oleh `docs/id/commands/ts/functions.md` §1a sebagai data
   *independen* untuk menghitung call-site tiap function di seluruh
-  `src/`, tanpa bergantung `audit:functions` untuk mengisi angka itu
+  `src/`, tanpa bergantung `ts-functions` untuk mengisi angka itu
   (lihat §7 v2).
 
 - **Mode path list (opt-out, `--paths`)** — output: daftar path relatif
   string, satu per baris (teks) atau `string[]` (JSON `--print`).
-  Dipakai sebagai input pipeline `zhi audit:functions` jalur lama
+  Dipakai sebagai input pipeline `zhi ts-functions` jalur lama
   (audit.md §1, §4 Prasyarat). Flag `--paths` adalah *opt-out*:
   bila diberikan, output kembali ke bentuk ringkas path-list.
 
@@ -47,7 +47,7 @@ dihapus, update 2026-12-22). Hasil dapat ditampilkan sebagai teks
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Nama command | `scan:file` (nama command tunggal, bukan subcommand bertingkat) |
+| 1 | Nama command | `ts-scan` (nama command tunggal, bukan subcommand bertingkat) |
 | 2 | Extension | `.ts`, `.tsx`, `.mjs` — **di-hardcode** (`DEFAULT_SCAN_EXTS =
                   ["ts", "tsx", "mjs"]`), satu set untuk semua scan;
                   tidak ada flag untuk mengubahnya (update 2026-12-22). |
@@ -63,7 +63,7 @@ dihapus, update 2026-12-22). Hasil dapat ditampilkan sebagai teks
 | 5 | Output default | **Detail symbol** — teks blok per file (path header +
                   `[fn]`/`[ty]`/`[ct]` + nama + range `[startLine-endLine]`),
                   atau JSON `ScanFileJsonOutput` bila `--print`. Detail
-                  symbol adalah bentuk output utama `scan:file` sejak
+                  symbol adalah bentuk output utama `ts-scan` sejak
                   update 2026-12-22; flag `--symbols` dihapus karena
                   detail sudah jadi default. |
 | 6 | Output JSON | `--print`: objek `ScanFileJsonOutput` (envelope
@@ -82,7 +82,7 @@ dihapus, update 2026-12-22). Hasil dapat ditampilkan sebagai teks
 | 11 | Mode detail symbol (default) | Mengambil *nama & metadata*
                   function/type/constant per file (regex-based, v1) —
                   bukan call-site cross-file (itu tetap domain
-                  `audit:functions`, lihat §7 v2). Output shape:
+                  `ts-functions`, lihat §7 v2). Output shape:
                   `ScanFileJsonOutput` (envelope `root`/`ext`/`total`/
                   `truncated`/`files`), tiap `files[]` berisi
                   `ScannedFileSymbols` (§4.2). **Ini adalah bentuk
@@ -90,7 +90,7 @@ dihapus, update 2026-12-22). Hasil dapat ditampilkan sebagai teks
 | 12 | Mode path list (opt-out, `--paths`) | Flag `--paths`
                   mengembalikan output ke bentuk ringkas: daftar path
                   relatif string (teks) atau `string[]` (JSON `--print`).
-                  Dipakai oleh pipeline `audit:functions` jalur lama
+                  Dipakai oleh pipeline `ts-functions` jalur lama
                   (input `.output/scan-file.json`). Tidak memuat symbol
                   — hanya nama file. `--paths` + `--print` →
                   `string[]` JSON; `--paths` tanpa `--print` → teks
@@ -107,7 +107,7 @@ dihapus, update 2026-12-22). Hasil dapat ditampilkan sebagai teks
 ## 3. Interface CLI
 
 ```
-zhi scan:file [options]
+zhi ts-scan [options]
 
 Options:
   --folder <dir>  Batasi scan ke subtree folder (default `src` bila flag
@@ -138,7 +138,7 @@ diberikan → exit 2 (USAGE, flag tak dikenal).
 
 ```
 # Detail symbol (default) — teks blok per file:
-$ zhi scan:file
+$ zhi ts-scan
 src/cli/index.ts
   [fn]  * parseFlags          [5-22]
   [fn]  * dispatch            [24-68]
@@ -150,7 +150,7 @@ src/constants/core/exit-codes.ts
 ...
 
 # Detail symbol (default) — JSON envelope:
-$ zhi scan:file --print
+$ zhi ts-scan --print
 {
   "root": ".",
   "ext": ["ts", "tsx", "mjs"],
@@ -169,25 +169,25 @@ $ zhi scan:file --print
 }
 
 # Mode path list (opt-out) — hanya daftar path:
-$ zhi scan:file --paths
+$ zhi ts-scan --paths
 src/cli/index.ts
 src/cli/commands/ts-functions.ts
 src/constants/core/exit-codes.ts
 ...
 
 # Mode path list + JSON:
-$ zhi scan:file --paths --print
+$ zhi ts-scan --paths --print
 ["src/cli/index.ts", "src/cli/commands/ts-functions.ts", ...]
 
 # --folder batasi subtree + detail symbol:
-$ zhi scan:file --folder src/functions
+$ zhi ts-scan --folder src/functions
 src/functions/commands/audit-rules.ts
   [fn]  * auditFile         [55-140]
   [fn]  * extractFunctions  [106-130]
 ...
 
 # --folder default (src/) + --paths:
-$ zhi scan:file --folder --paths
+$ zhi ts-scan --folder --paths
 src/cli/index.ts
 src/functions/commands/ts-scan.ts
 ...
@@ -211,7 +211,7 @@ src/functions/commands/ts-scan.ts
    ```
    Pola yang dipakai = union `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED`
    (semua `pattern` yang diakhiri `/` atau `*`). Konsekuensi: kalau nanti
-   ada entri baru di `gitignore-entries.ts`, `scan:file` otomatis
+   ada entri baru di `gitignore-entries.ts`, `ts-scan` otomatis
    menghormatinya tanpa perlu diubah — satu sumber kebenaran.
    - Saat ini berarti: `node_modules/`, `dist/`, `.output/`, `.zhi/`,
      `.env`, `.env.*`, `*.log` otomatis di-exclude.
@@ -225,7 +225,7 @@ src/functions/commands/ts-scan.ts
 5. **File, bukan directory** — hanya entry yang `fs.statSync().isFile()`
    benar. Symlink ke file diikutkan; symlink ke directory tidak
    di-follow (lihat #9).
-6. **0 hasil = exit 0**, dengan pesan ke stderr: `[zhi scan:file] (no files matched)`.
+6. **0 hasil = exit 0**, dengan pesan ke stderr: `[zhi ts-scan] (no files matched)`.
    Ini penting: "tidak ada file" bukan kegagalan.
 7. **Root tidak valid** (tidak ada / bukan directory) → exit `3`
    (`ENV_GUARD`), pesan ke stderr.
@@ -244,7 +244,7 @@ src/functions/commands/ts-scan.ts
 
 Flag `--paths` mengembalikan output ke bentuk ringkas: path relatif
 satu per baris (teks) atau `string[]` (JSON `--print`). Dipakai
-sebagai input pipeline `zhi audit:functions` jalur lama
+sebagai input pipeline `zhi ts-functions` jalur lama
 (audit.md §4 Prasyarat) — input-nya adalah *nama file* flat,
 bukan symbol.
 
@@ -253,7 +253,7 @@ symbol (§4.2).
 
 ### 4.2 Mode detail symbol (default)
 
-Output default `scan:file` — ekstraksi symbol per file (regex, v1).
+Output default `ts-scan` — ekstraksi symbol per file (regex, v1).
 Output teks: blok per file (header path + `[fn]`/`[ty]`/`[ct]`
 + nama + range baris). Output JSON (`--print`): objek
 `ScanFileJsonOutput` — envelope berisi metadata scan
@@ -328,7 +328,7 @@ export interface ScannedFileSymbols {
 }
 
 /**
- * Top-level JSON envelope for `zhi scan:file --print`
+ * Top-level JSON envelope for `zhi ts-scan --print`
  * (default detail symbol mode).
  * Carries the scan context alongside the per-file symbol inventory so
  * consumers can verify the scan matched the parameters they requested.
@@ -452,7 +452,7 @@ atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
     `const nama = async (…) => …` / dengan `export` → `isArrow: true`.
     (Ini memperluas cakupan `extractFunctions()` di `audit-rules.ts`
     yang sengaja hanya declaration — lihat keterbatasan §6 dokumen
-    tersebut; `scan:file` (mode detail, default) boleh lebih luas karena tujuannya
+    tersebut; `ts-scan` (mode detail, default) boleh lebih luas karena tujuannya
     inventaris, bukan audit unit.)
 - `export type` / `export interface` dipecah sesuai `kind`; `export
   default` tidak masuk (aturan §3 `ts/functions.md`: tak ada default
@@ -473,11 +473,11 @@ atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
 | `src/types/core/scan.ts` | `interface ScanOptions { ext, root, folder, limit, print, paths }`; `type ScanResult = readonly string[]` (mode path list, `--paths`); tipe mode detail symbol (default): `SymbolKind`, `ScannedSymbolBase`, `ScannedFunction`, `ScannedType`, `ScannedConstant`, `ScannedFileSymbols`, `ScanFileJsonOutput` (§4.2). `symbols` diganti `paths` — `paths: boolean` (default `false` = detail symbol). |
 | `src/constants/commands/ts-scan.ts` | `DEFAULT_SCAN_EXTS = ["ts", "tsx", "mjs"]` — set extension hardcode (update 2026-12-22: `--ext` dihapus, set tidak dapat diubah dari CLI); `DEFAULT_SCAN_FOLDER = "src"` (default nilai `--folder` tanpa argumen — `docs/id/flags/folder.md` §5.1); `SCAN_ALWAYS_IGNORED = new Set([".git"])` — satu-satunya pengecualian di luar `gitignore-entries.ts` (git menangani sendiri, tidak perlu di-gitignore oleh project) |
 | `src/functions/commands/ts-scan.ts` | `scanFiles(options): Promise<string[]>` — DFS iteratif (bukan rekursif, hindari stack overflow di tree dalam), filter extension + pola dari `gitignore-entries.ts` + `SCAN_ALWAYS_IGNORED`, sort, limit. Membangun `Set<string>` pola dari `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED` + `SCAN_ALWAYS_IGNORED` sekali saat modul dimuat (bukan per-panggilan), lalu matching per-segment path (pola berakhir `/` = cocok di level directory mana pun di bawah root; pola `*` = glob sederhana). Helper `extractSymbols(content): ScannedFileSymbols \| null` (mode symbol, §4.2): regex top-level (kolom-0) untuk — (a) function declaration (`^export\s+(async\s+)?function\s+NAMA`), (b) arrow constant (`^export\s+const\s+NAMA\s*=\s*(async\s*)?\(`) → masuk `functions[]` dengan `isArrow: true` (`isAsync: true` bila ada `async`), (c) type alias (`^export\s+type\s+NAMA`), (d) interface (`^export\s+interface\s+NAMA`), (e) constant top-level lain (`^export\s+const\s+NAMA\s*(?::\s*(.+?))?\s*=` yang **bukan** arrow function → masuk `constants[]`). Anchor kolom-0, konsisten dengan `extractFunctions()` di `audit-rules.ts` (Fix #5), tetapi lebih luas: ikut menangkap arrow constant. Setiap match mengisi `ScannedSymbolBase` (`startLine` = baris match; `endLine` via brace-walking, best-effort v1). Handler (mode detail, default) merangkai semua `ScannedFileSymbols[]` + `root`/`ext`/`total`/`truncated` (dari `--limit` vs. jumlah file cocok) menjadi satu objek `ScanFileJsonOutput` sebelum `JSON.stringify` (mode `--print`) atau menulis `.output/scan-file.json` (bila `--save`, mengikuti pola `save.md` §4; dengan `--folder` → `.output/scan-file_<folder>.json`). |
-| `src/cli/commands/ts-scan.ts` | Handler: parse arg khusus `scan:file` (`--root`, `--folder` (default `src`, saling eksklusif dengan `--root`), `--limit`, `--paths`, `--print`, `--save`; argumen `--ext` → exit 2, flag dihapus 2026-12-22), panggil `scanFiles` (+ `extractSymbols` selalu, kecuali `--paths`), output teks/JSON, kembalikan `ExitCode`. Helper `scanSaveName(mode, folder)`: `mode` = `"detail"` (default) atau `"paths"` (`--paths`) — bila `--save` + `--folder` aktif, nama file di-suffix: detail → `scan-file${folderSuffix}.json`, paths → `scan-file-paths${folderSuffix}.json` (`docs/id/flags/save.md` §4a); tanpa `--folder` → `scan-file.json` / `scan-file-paths.json` |
-| `src/cli/index.ts` | Dispatch `scan:file` (dicatat sebagai satu string, bukan dua arg) |
+| `src/cli/commands/ts-scan.ts` | Handler: parse arg khusus `ts-scan` (`--root`, `--folder` (default `src`, saling eksklusif dengan `--root`), `--limit`, `--paths`, `--print`, `--save`; argumen `--ext` → exit 2, flag dihapus 2026-12-22), panggil `scanFiles` (+ `extractSymbols` selalu, kecuali `--paths`), output teks/JSON, kembalikan `ExitCode`. Helper `scanSaveName(mode, folder)`: `mode` = `"detail"` (default) atau `"paths"` (`--paths`) — bila `--save` + `--folder` aktif, nama file di-suffix: detail → `scan-file${folderSuffix}.json`, paths → `scan-file-paths${folderSuffix}.json` (`docs/id/flags/save.md` §4a); tanpa `--folder` → `scan-file.json` / `scan-file-paths.json` |
+| `src/cli/index.ts` | Dispatch `ts-scan` (dicatat sebagai satu string, bukan dua arg) |
 
 ### Parser subcommand
-Beda dari `parse-flags.ts` global, handler `scan:file` menulis parser
+Beda dari `parse-flags.ts` global, handler `ts-scan` menulis parser
 sendiri untuk argumen subcommand — konsisten dengan pola yang sudah
 dibangun di `docs/id/commands/log.md` (setiap subcommand mem-parse
 argumennya sendiri, flag global tetap diverifikasi terpisah di
@@ -520,12 +520,12 @@ lagi kebutuhan parser nilai + repeatable di subcommand ini.
   pakai `typescript` API yang sudah ada di devDependencies). Upgrade ini
   juga menangkap nested function/arrow, dan mengisi `inferredType`
   melalui type-checker (bukan hanya annotation eksplisit).
-- **Call-site analysis** — `scan:file` (mode detail, default) saat ini
+- **Call-site analysis** — `ts-scan` (mode detail, default) saat ini
   hanya inventaris *nama & metadata*; menghitung call-site tiap
   function di seluruh `src/` (angka kolom "Dipakai di" di
   `docs/id/commands/ts/functions.md` §1a) masih dilakukan oleh
-  `zhi audit:functions` (v1, grep-based, §7 v2 di audit.md). Target
-  v2: `scan:file` mengambil alih itu, dan `audit:functions` hanya
+  `zhi ts-functions` (v1, grep-based, §7 v2 di audit.md). Target
+  v2: `ts-scan` mengambil alih itu, dan `ts-functions` hanya
   mengonsumsi `ScannedFileSymbols[]` (satu sumber kebenaran, tanpa
   duplikasi regex di dua command).
 - Integrasi dengan `zhi vcs`: `zhi vcs` bisa memakai `scanFiles()` untuk
@@ -535,40 +535,40 @@ lagi kebutuhan parser nilai + repeatable di subcommand ini.
 
 ### Mode detail symbol (default, tanpa flag)
 
-- `zhi scan:file` (tanpa arg) menampilkan inventaris symbol per file —
+- `zhi ts-scan` (tanpa arg) menampilkan inventaris symbol per file —
   blok teks (header path + `[fn]`/`[ty]`/`[ct]` + nama + range),
   terurut alfabetis, exit 0. File tanpa symbol sama sekali tidak muncul.
-- `zhi scan:file --ext js` → exit 2 (USAGE) — flag `--ext` dihapus
+- `zhi ts-scan --ext js` → exit 2 (USAGE) — flag `--ext` dihapus
   (update 2026-12-22); set extension `{ts,tsx,mjs}` hardcode. File
   `.mjs` ikut dipindai secara otomatis (mis. `scripts/*.mjs`).
-- `zhi scan:file --print` menghasilkan objek `ScanFileJsonOutput`
+- `zhi ts-scan --print` menghasilkan objek `ScanFileJsonOutput`
   valid `JSON.parse()` — envelope `root`/`ext`/`total`/`truncated`/
   `files[]`, stdout 100% JSON.
-- `zhi scan:file --limit 3` menghasilkan ≤ 3 file di output
+- `zhi ts-scan --limit 3` menghasilkan ≤ 3 file di output
   (mode detail: `ScanFileJsonOutput` tidak berlaku di mode teks;
   teks hanya menampilkan 3 blok file pertama).
-- `zhi scan:file --folder src/functions` menghasilkan blok teks per
+- `zhi ts-scan --folder src/functions` menghasilkan blok teks per
   file di subtree `src/functions/`, envelope `root` = `src/functions`
   (bila `--print`).
-- `zhi scan:file --folder` (default `src`) → path bersubsidi
+- `zhi ts-scan --folder` (default `src`) → path bersubsidi
   `src/...` di blok teks, exit 0.
 - Semua pola di `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED`
   (`node_modules/`, `dist/`, `.output/`, `.zhi/`, `.env`, `.env.*`,
   `*.log`) serta `.git/` tidak pernah muncul di hasil.
-- `zhi scan:file --folder src/nonexistent` → exit 3 (ENV_GUARD).
-- `zhi scan:file --root /nonexistent` → exit 3 (jalur lama, masih valid).
-- `zhi scan:file --folder --root x` → exit 2 (USAGE, saling eksklusif).
-- `zhi scan:file --folder src/functions --save` →
+- `zhi ts-scan --folder src/nonexistent` → exit 3 (ENV_GUARD).
+- `zhi ts-scan --root /nonexistent` → exit 3 (jalur lama, masih valid).
+- `zhi ts-scan --folder --root x` → exit 2 (USAGE, saling eksklusif).
+- `zhi ts-scan --folder src/functions --save` →
   `.output/scan-file_src_functions.json` berisi `ScanFileJsonOutput`
   (Fix #9, nama base detail = `scan-file`).
-- `zhi scan:file --folder --save` → `.output/scan-file_src.json`
+- `zhi ts-scan --folder --save` → `.output/scan-file_src.json`
   (default `src`).
-- `zhi scan:file --save` (tanpa `--folder`) →
+- `zhi ts-scan --save` (tanpa `--folder`) →
   `.output/scan-file.json` berisi `ScanFileJsonOutput`.
-- `zhi scan:file --ext x` → exit 2 (USAGE) — flag tak dikenal sejak
+- `zhi ts-scan --ext x` → exit 2 (USAGE) — flag tak dikenal sejak
   update 2026-12-22 (`--ext` dihapus; extension `{ts,tsx,mjs}`
   hardcode).
-- `zhi scan:file --symbols` → exit 2 (USAGE) — `--symbols` tidak
+- `zhi ts-scan --symbols` → exit 2 (USAGE) — `--symbols` tidak
   dikenali sejak update 2026-12-22 (flag dihapus; detail sudah default).
 - Arrow constant top-level (mis. `export const f = () => …`) **harus**
   muncul di `functions[]` dengan `isArrow: true`
@@ -580,19 +580,19 @@ lagi kebutuhan parser nilai + repeatable di subcommand ini.
 
 ### Mode path list (opt-out, `--paths`)
 
-- `zhi scan:file --paths` menampilkan daftar path relatif, satu per
+- `zhi ts-scan --paths` menampilkan daftar path relatif, satu per
   baris, exit 0 — bentuk lama (sebelum update 2026-12-22).
-- `zhi scan:file --paths --print` menghasilkan JSON array `string[]`
+- `zhi ts-scan --paths --print` menghasilkan JSON array `string[]`
   valid `JSON.parse()`.
-- `zhi scan:file --paths --save` → `.output/scan-file-paths.json`
+- `zhi ts-scan --paths --save` → `.output/scan-file-paths.json`
   (base `scan-file-paths`, bukan `scan-file`).
-- `zhi scan:file --paths --folder src/functions --save` →
+- `zhi ts-scan --paths --folder src/functions --save` →
   `.output/scan-file-paths_src_functions.json`.
-- `zhi scan:file --paths --folder --save` →
+- `zhi ts-scan --paths --folder --save` →
   `.output/scan-file-paths_src.json` (default `src`).
-- `zhi scan:file --paths --ext zzz` → exit 2 (USAGE) — flag `--ext`
+- `zhi ts-scan --paths --ext zzz` → exit 2 (USAGE) — flag `--ext`
   tak dikenal sejak update 2026-12-22 (extension `{ts,tsx,mjs}`
   hardcode).
-- `zhi scan:file --paths` dengan 0 file `.ts/.tsx/.mjs` yang cocok →
-  exit 0, pesan stderr `[zhi scan:file] (no files matched)`
+- `zhi ts-scan --paths` dengan 0 file `.ts/.tsx/.mjs` yang cocok →
+  exit 0, pesan stderr `[zhi ts-scan] (no files matched)`
   (0 hasil tetap OK).

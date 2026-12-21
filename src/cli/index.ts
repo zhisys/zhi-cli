@@ -72,7 +72,7 @@ async function main(): Promise<ExitCode> {
       return ExitCode.OK;
     case "log":
       return handleLog(subcommandArgs);
-    case "scan:file":
+    case "ts-scan":
       return handleScanFile(subcommandArgs);
     case "doctor":
       return handleDoctor(subcommandArgs);
@@ -80,7 +80,7 @@ async function main(): Promise<ExitCode> {
       return handleHealth(subcommandArgs);
     case "init":
       return handleInit(subcommandArgs);
-    case "audit:functions":
+    case "ts-functions":
       return handleAuditFunctions(subcommandArgs);
     default:
       console.error(`[zhi] Unknown command: "${subcommand}"`);
@@ -148,9 +148,12 @@ function printHelp(command?: string): void {
   console.log(lines.join("\n"));
 }
 
+/**
+ * Pass through the subcommand name for help output. Since Fix #18,
+ * the CLI subcommand name matches the module base name directly
+ * (`ts-scan`, `ts-functions`) — no mapping needed.
+ */
 function displayKey(command: string): string {
-  if (command === "ts-functions") return "audit:functions";
-  if (command === "ts-scan") return "scan:file";
   return command;
 }
 

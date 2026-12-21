@@ -1,5 +1,5 @@
 /**
- * Types for `zhi scan:file` — see docs/id/commands/ts/scan.md.
+ * Types for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
  * Type-only module: no runtime values.
  */
 
@@ -92,7 +92,7 @@ export interface ScannedFileSymbols {
 }
 
 /**
- * Top-level JSON envelope for `zhi scan:file --print`
+ * Top-level JSON envelope for `zhi ts-scan --print`
  * (detail symbol mode, default). Carries the scan context alongside
  * the per-file symbol inventory so consumers can verify the scan
  * matched the parameters they requested.

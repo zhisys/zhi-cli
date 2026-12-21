@@ -285,7 +285,7 @@ ber-prefix `_` tidak di-rename ulang.
     `constants/commands/`).
   - `types/commands/ts-functions.ts` **sudah ada** (JSDoc:
     "Type-only module: no runtime values" — sejak implementasi
-    `audit:functions` v1, Fix #4); `--fix` tidak menyentuh,
+    `ts-functions` v1, Fix #4); `--fix` tidak menyentuh,
     `[skip]` di output.
   - `--fix` tidak membuat modul `*/flags/` untuk flag tanpa
     proposal (mis. `ext`, `force`, `paths`, `root`, `since`) —
@@ -301,7 +301,7 @@ ber-prefix `_` tidak di-rename ulang.
   `constants/commands/`; gap-fill `constants/commands/` tidak
   mengubah status `cmd-orphan`. `warn` hilang saat
   `functions/commands/ts-functions.ts` dibuat sebagai bagian
-  dari domain `audit:functions` v2.
+  dari domain `ts-functions` v2.
 - Re-run `zhi health --fix` → byte identik (idempoten), exit 0.
 - `zhi health --fix --save` → `.output/health.json` berisi hasil
   pasca-fix: 31 `ok` + 1 `warn` (`cmd-orphan`, lihat di atas) +

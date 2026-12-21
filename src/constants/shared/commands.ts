@@ -71,13 +71,13 @@ export interface CommandFlagCombination {
  *
  * This is the single source of truth for
  * `zhi health`'s flag-combination checks (`--only`, `--skip` v2) and
- * for `zhi audit:functions`'s `unknown-flag` detection.
+ * for `zhi ts-functions`'s `unknown-flag` detection.
  */
 export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "ts-functions",
     description:
-      "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi scan:file)",
+      "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi ts-scan)",
     flags: [
       { flag: "folder" },
       { flag: "print" },

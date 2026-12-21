@@ -8,7 +8,7 @@
 `--print` saat ini (sejak bootstrap) adalah flag *global* yang di-parse oleh
 `src/functions/core/parse-flags.ts` dan dicatat di `CliFlags.print`, tetapi
 **belum memiliki perilaku terdefinisi** — ia hanya dikenali, tidak
-dilakukan apa-apa. Dua subcommand (`zhi log`, `zhi scan:file`) sudah
+dilakukan apa-apa. Dua subcommand (`zhi log`, `zhi ts-scan`) sudah
 mengimplementasikan `--print` secara *lokal* di parser-nya masing-masing
 (§5 `docs/id/commands/log.md`, §5 `docs/id/commands/ts/scan.md`), tanpa
 mengacu ke flag global — sehingga perilaku `--print` saat ini **berbeda-beda
@@ -27,7 +27,7 @@ keduanya.
 | 3 | Output `--print` dalam format apa? | **JSON** (bukan YAML, bukan TSV) — konsisten dengan `zod` yang sudah menjadi dependensi, dan mudah di-parse di Node tanpa dependensi baru. JSON hanya muncul saat `--print` eksplisit; tidak pernah jadi default. |
 | 4 | Apakah `--print` mengubah exit code? | **Tidak** — `--print` hanya mengubah *format keluaran*, bukan keberhasilan/kegagalan operasi. Exit code tetap mengikuti aturan normal (`OK`/`FAIL`/`USAGE`/`ENV_GUARD`). |
 | 5 | Apakah `--print` perlu validasi skema output (zod)? | **Tidak di v1** — output JSON diserialisasi langsung dari tipe TypeScript yang sudah terdefinisi; validasi skema adalah item v2 (lihat §7). |
-| 6 | Perintah apa saja yang memakai `--print` di v1? | `zhi log`, `zhi scan:file`, dan `zhi doctor` — ketiganya menghasilkan *data*. Subcommand efek-samping murni (`help`, `version`, `zhi log clear`) tidak butuh `--print`. |
+| 6 | Perintah apa saja yang memakai `--print` di v1? | `zhi log`, `zhi ts-scan`, dan `zhi doctor` — ketiganya menghasilkan *data*. Subcommand efek-samping murni (`help`, `version`, `zhi log clear`) tidak butuh `--print`. |
 
 ## 3. Kenapa Per-Subcommand, Bukan Global
 
@@ -40,7 +40,7 @@ Flag global `--print` (yang dicatat di `CliFlags.print` oleh
    membuat flag ini tidak berarti untuk subcommand semacam itu, dan
    menyesatkan user yang mengira flag-nya berfungsi di mana saja.
 2. **Kontrak output berbeda-beda.** `zhi log --print` menghasilkan
-   *array* entri; `zhi scan:file --print` menghasilkan *array* path;
+   *array* entri; `zhi ts-scan --print` menghasilkan *array* path;
    subcommand lain akan menghasilkan bentuk lain. Satu flag global tidak
    bisa menjanjikan bentuk keluaran yang sama untuk semua — lebih jujur
    mendokumentasikan bentuk JSON per-subcommand.
@@ -53,7 +53,7 @@ Flag global `--print` (yang dicatat di `CliFlags.print` oleh
 **dihapus** di v1 (lihat §5), karena tidak ada lagi yang mengonsumsinya di
 tingkat global. Subcommand yang butuh `--print` mendefinisikan flag itu
 sendiri di parser-nya (persis pola yang sudah dipakai `log` dan
-`scan:file`).
+`ts-scan`).
 
 ## 4. Bentuk Output (per subcommand)
 
@@ -66,9 +66,9 @@ ke `head`/`wc -l`.
 | Subcommand | Default (teks) | `--print` (JSON) |
 |---|---|---|
 | `zhi log` | ` 2026-12-21 08:15:00  exit=0   zhi log --limit 50` (satu entri per baris) | `LogEntry[]` (sesuai `src/types/commands/log.ts`) |
-| `zhi scan:file` | `src/cli/index.ts` (satu path per baris) | `string[]` (path relatif, sesuai `src/types/core/scan.ts`) |
+| `zhi ts-scan` | `src/cli/index.ts` (satu path per baris) | `string[]` (path relatif, sesuai `src/types/core/scan.ts`) |
 | `zhi doctor` | ` [ok]  Node version  24.14.0 (need >= 22)` (satu cek per baris) | `DoctorCheck[]` (sesuai `src/types/core/doctor.ts`) |
-| `zhi audit:functions` | `  [warn]  src/functions/commands/ts-scan.ts  fs-read-only, jsdoc-tags` (satu temuan per baris) | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
+| `zhi ts-functions` | `  [warn]  src/functions/commands/ts-scan.ts  fs-read-only, jsdoc-tags` (satu temuan per baris) | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
 | `zhi init` | `  [created] .zhi.json  (manifest v1, kind=cli)` (satu langkah per baris) | `InitStep[]` (sesuai `src/types/commands/init.ts`) |
 | `zhi health` | `  [ok]  cmd-1to1-fn  7 file(s) valid (1:1 or allow-listed)` (satu cek per baris) | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
 
@@ -81,7 +81,7 @@ Aturan umum:
 - Saat `--print` aktif, stdout harus 100% bisa di-parse `JSON.parse()` —
   tidak boleh ada prefix `[zhi]` atau baris lain yang tercampur.
 - Saat default (teks), boleh ada pesan ke stderr (mis.
-  `[zhi scan:file] (no files matched)`), stdout tetap bersih baris-per-item.
+  `[zhi ts-scan] (no files matched)`), stdout tetap bersih baris-per-item.
 
 ## 5. Dampak terhadap Kode yang Sudah Ada
 
@@ -123,9 +123,9 @@ error (flag tidak dikenal di level global), yang *tepat*, karena
   `src/functions/core/parse-flags.ts`; `zhi --print` (tanpa subcommand)
   menghasilkan exit code 2 (`USAGE`) dengan pesan flag tidak dikenal.
 - Default output (tanpa flag) semua subcommand tetap **teks**:
-  `zhi log` → baris per entri, `zhi scan:file` → baris per path,
+  `zhi log` → baris per entri, `zhi ts-scan` → baris per path,
   `zhi doctor` → baris per cek.
-- `zhi log --print`, `zhi scan:file --print`, dan `zhi doctor --print`
+- `zhi log --print`, `zhi ts-scan --print`, dan `zhi doctor --print`
   berperilaku sesuai aturan §4 (bentuk JSON per subcommand), dan output
   stdout-nya 100% `JSON.parse()`-able.
 - Setiap subcommand baru yang punya `--print` mengikuti aturan §4

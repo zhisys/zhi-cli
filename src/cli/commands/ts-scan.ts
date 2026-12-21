@@ -1,5 +1,5 @@
 /**
- * Handler for `zhi scan:file` — see docs/id/commands/ts/scan.md.
+ * Handler for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
  * `--folder` — see docs/id/flags/folder.md.
  * `--paths` — opt-out to path-list mode (default is detail symbol mode).
  */
@@ -22,7 +22,7 @@ import type {
 } from "../../types/commands/ts-scan.js";
 
 /**
- * Parsed arguments specific to `zhi scan:file`.
+ * Parsed arguments specific to `zhi ts-scan`.
  * `--ext` was removed on 2026-12-22 (extension set `{ts,tsx,mjs}` is
  * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/commands/ts/scan.md §2
  * decision #2–3); any `--ext` occurrence is an unknown flag → USAGE.
@@ -190,7 +190,7 @@ function mapScanError(message: string): ExitCode {
 }
 
 /**
- * Builds the `.output/` file name for `--save` on `zhi scan:file`
+ * Builds the `.output/` file name for `--save` on `zhi ts-scan`
  * (docs/id/flags/save.md §4a):
  *   detail mode (default), no `--folder`       → `scan-file.json`
  *   detail mode, `--folder src/functions`       → `scan-file_src_functions.json`
@@ -212,8 +212,8 @@ export async function handleScanFile(
 
   if (flags.unknown.length > 0) {
     console.error(
-      `[zhi scan:file] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi scan:file [--root <path>] [--folder <dir>] [--limit <n>] [--paths] [--print] [--save]` +
+      `[zhi ts-scan] Unknown option(s): ${flags.unknown.join(", ")}` +
+        `\n  Usage: zhi ts-scan [--root <path>] [--folder <dir>] [--limit <n>] [--paths] [--print] [--save]` +
         `\n  Note: --folder and --root are mutually exclusive (docs/id/flags/folder.md §4).`,
     );
     return ExitCode.USAGE;
@@ -223,7 +223,7 @@ export async function handleScanFile(
   // The default "src" counts as an active --folder, even without a value.
   if (flags.folder !== undefined && flags.root !== undefined) {
     console.error(
-      "[zhi scan:file] --folder and --root are mutually exclusive",
+      "[zhi ts-scan] --folder and --root are mutually exclusive",
     );
     return ExitCode.USAGE;
   }
@@ -240,7 +240,7 @@ export async function handleScanFile(
     result = await scanFiles(options);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    console.error(`[zhi scan:file] ${message}`);
+    console.error(`[zhi ts-scan] ${message}`);
     return mapScanError(message);
   }
 
@@ -302,7 +302,7 @@ export async function handleScanFile(
     };
 
     if (result.length === 0 && !flags.save) {
-      console.error("[zhi scan:file] (no files matched)");
+      console.error("[zhi ts-scan] (no files matched)");
       return ExitCode.OK;
     }
 
@@ -342,15 +342,15 @@ export async function handleScanFile(
         saved = saveJsonFile(scanSaveName("detail", flags.folder), output);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        console.error(`[zhi scan:file] could not save to .output/: ${message}`);
+        console.error(`[zhi ts-scan] could not save to .output/: ${message}`);
         return ExitCode.FAIL;
       }
       if (saved === undefined) {
-        console.error("[zhi scan:file] no project root found; nothing saved to .output/");
+        console.error("[zhi ts-scan] no project root found; nothing saved to .output/");
         return ExitCode.FAIL;
       }
       console.error(
-        `[zhi scan:file] saved ${saved} (${preLimitTotal} files, ${files.length} with symbols)`,
+        `[zhi ts-scan] saved ${saved} (${preLimitTotal} files, ${files.length} with symbols)`,
       );
     }
 
@@ -359,7 +359,7 @@ export async function handleScanFile(
 
   // --- Path-list mode (opt-out via --paths, §4.1) ---
   if (result.length === 0 && !flags.save) {
-    console.error("[zhi scan:file] (no files matched)");
+    console.error("[zhi ts-scan] (no files matched)");
     return ExitCode.OK;
   }
 
@@ -377,15 +377,15 @@ export async function handleScanFile(
       saved = saveJsonFile(scanSaveName("paths", flags.folder), [...result]);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`[zhi scan:file] could not save to .output/: ${message}`);
+      console.error(`[zhi ts-scan] could not save to .output/: ${message}`);
       return ExitCode.FAIL;
     }
     if (saved === undefined) {
-      console.error("[zhi scan:file] no project root found; nothing saved to .output/");
+      console.error("[zhi ts-scan] no project root found; nothing saved to .output/");
       return ExitCode.FAIL;
     }
     console.error(
-      `[zhi scan:file] saved ${saved} (${result.length} files` +
+      `[zhi ts-scan] saved ${saved} (${result.length} files` +
         `${result.length === 0 ? ", none matched" : ""})`,
     );
   }

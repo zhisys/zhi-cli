@@ -47,7 +47,7 @@ src/constants/      — constants, subfolders:
                       flags/     flag config (folder, limit, print, save — placeholders)
 src/types/          — type-only modules, subfolders:
                       shared/    cross-command (cli, gitignore)
-                      commands/  single-command (audit-functions, doctor, log, scan-file)
+                      commands/  single-command (ts-functions, doctor, log, ts-scan)
                       flags/     flag types (folder, limit, print, save — placeholders)
 scripts/            — build guards (postbuild-check.mjs)
 templates/          — copy-only data templates
@@ -62,7 +62,7 @@ dist/               — tsc output (gitignored)
   `functions/commands/doctor.ts` ↔ `cli/commands/doctor.ts`). Modules whose
   base name is NOT 1:1 with any `cli/commands/` file go in `shared/` instead
   (e.g. `functions/shared/audit-rules.ts` + `audit-targets.ts` belong to
-  `zhi audit:functions` but are not named `audit-functions`, so they live in
+  `zhi audit:functions` but are not named `ts-functions`, so they live in
   `shared/` per Fix #13).
 - `flags/` — modules that implement behaviour owned by a **flag**, one file
   per flag proposal in `docs/id/flags/<base-name>.md` (e.g. `functions/flags/save.ts`

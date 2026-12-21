@@ -44,7 +44,7 @@ menambah grup ke-4 di `doctor.ts`:
    Mencampur keduanya membuat exit code `doctor` tidak bisa
    dibaca lagi sebagai "lingkungan tidak sehat".
 
-**Mengapa bukan `zhi audit:functions`?** `audit:functions`
+**Mengapa bukan `zhi ts-functions`?** `ts-functions`
 memeriksa *isi* modul (aturan per-function/per-file, regex v1)
 di satu folder (`--folder`); `zhi health` memeriksa *penempatan &
 dependensi antar modul* di seluruh `src/` + `docs/id/flags/`
@@ -52,7 +52,7 @@ dependensi antar modul* di seluruh `src/` + `docs/id/flags/`
 aturan `file-kebab-case` di `audit-rules.ts` §(a) — sengaja
 dipertahankan di `health` agar cek struktur tetap self-contained
 (tanpa bergantung pada `--folder`), duplikasi dihapus v2 (§7)
-bila `audit:functions` v2 memakai AST yang sama.
+bila `ts-functions` v2 memakai AST yang sama.
 
 Sebagai perbandingan:
 
@@ -71,7 +71,7 @@ menjawab satu pertanyaan: **"apakah `src/` mematuhi
 
 Pemeriksaan v1 **statis**: `node:fs` (readdir, readFile) + regex
 terhadap import statement + parse `tsconfig.json`. Tanpa parsing AST,
-tanpa eksekusi `tsc` — pola sama dengan `audit:functions` v1
+tanpa eksekusi `tsc` — pola sama dengan `ts-functions` v1
 (§1 `docs/id/commands/ts/functions.md`).
 
 ## 2. Keputusan Desain
@@ -85,7 +85,7 @@ tanpa eksekusi `tsc` — pola sama dengan `audit:functions` v1
 | 5 | Cek apa saja? | 6 kelompok di §3: (a) struktur folder, (b) rule 1:1 commands, (c) rule 1:1 flags, (d) dependensi import, (e) kepatuhan `tsconfig`/`package.json`, (f) hygiene nama file. |
 | 6 | Apakah ada flag selektif (`--only`, `--skip`)? | **Tidak di v1** — semua aturan dijalankan sekaligus. Masuk v2 (§7). |
 | 7 | Apakah `zhi health` perlu `--fix`? | **Ya, v1 (coming flag)** — `--fix` otomatis membuat file placeholder di `src/{functions,constants,types}/commands/` berdasarkan `COMMAND_BASE_NAMES` (`src/constants/shared/commands.ts`), dan di `src/{functions,constants,types}/flags/` berdasarkan `COMING_FLAGS` (`src/constants/shared/flags.ts` — flag yang masih proposal, modul placeholder-nya dibuat). File yang sudah berisi logika nyata tidak di-*overwrite* (`[skip]`). Idempoten; exit code tidak berubah. Detail: `docs/id/flags/fix.md`. `error` tetap manual (memerlukan keputusan arsitektur). |
-| 8 | Apakah rule 1:1 commands punya pengecualian? | **Tidak** — `COMMAND_DOMAIN_ALLOWLIST = []` (kosong). `audit-rules.ts` & `audit-targets.ts` (domain `audit:functions`) sudah dipindah ke `functions/shared/` (Fix #13) karena bukan 1:1 nama dengan `cli/commands/` — sesuai rule `src-structure.md` §5.2: modul bukan command → masuk `shared/`. |
+| 8 | Apakah rule 1:1 commands punya pengecualian? | **Tidak** — `COMMAND_DOMAIN_ALLOWLIST = []` (kosong). `audit-rules.ts` & `audit-targets.ts` (domain `ts-functions`) sudah dipindah ke `functions/shared/` (Fix #13) karena bukan 1:1 nama dengan `cli/commands/` — sesuai rule `src-structure.md` §5.2: modul bukan command → masuk `shared/`. |
 | 9 | Allow-list di mana? | Hardcoded di `src/functions/commands/health.ts` sebagai `const COMMAND_DOMAIN_ALLOWLIST: readonly string[] = []` (kosong sejak Fix #13) — keputusan arsitektur, bukan deteksi otomatis. Mekanisme tetap ada untuk exception di masa depan. |
 | 10 | Apakah `zhi health` perlu `skip` di exit code? | **Tidak di v1** — `skip` hanya untuk cek yang tak relevan di lingkungan ini (mis. folder `templates/` tak ada di `src/`). Exit code tetap 0/1/2 (USAGE) sesuai `AGENTS.md` table. |
 
@@ -122,7 +122,7 @@ hanya sah bila base name-nya **persis sama** dengan file di
 | Cek id | Cek | `error` |
 |---|---|---|
 | `cmd-1to1-fn` | tiap file di `functions/commands/` → ada di `cli/commands/` **atau** di allow-list | base name `X` tak ada di `cli/commands/` dan tak di allow-list → `error` |
-| `cmd-1to1-const` | tiap file di `constants/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` (tidak ada allow-list di `constants/` — konstanta domain `audit:functions` saat ini di `constants/commands/ts-scan.ts`, nama sah 1:1 dengan `cli/commands/ts-scan.ts`) |
+| `cmd-1to1-const` | tiap file di `constants/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` (tidak ada allow-list di `constants/` — konstanta domain `ts-functions` saat ini di `constants/commands/ts-scan.ts`, nama sah 1:1 dengan `cli/commands/ts-scan.ts`) |
 | `cmd-1to1-types` | tiap file di `types/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` |
 | `cmd-orphan` | file di `cli/commands/` tanpa counter-pair di `functions/commands/` | ada `cli/commands/X.ts` tapi tidak ada `functions/commands/X.ts` → `warn` (bukan `error`: handler boleh self-contained; `src-structure.md` §2 mengharuskan modul placeholder — jadi `warn` mengingatkan untuk menambah placeholder. `audit-functions` kini sudah punya placeholder, jadi `warn` hilang) |
 | `cmd-excess` | file di `functions/commands/` yang base name-nya **bukan** anggota `COMMAND_BASE_NAMES` (`src/constants/shared/commands.ts`) | file `X` ada di `functions/commands/` tapi `X` tidak ada di `COMMAND_BASE_NAMES` → `error` (memasuki folder `commands/` harus didaftarkan di `shared/commands.ts` — mencegah file liar tanpa deklarasi) |
@@ -339,7 +339,7 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
 > terpenuhi (`cli/commands/health.ts` ada). Tidak ada modul
 > `shared/` baru yang dibutuhkan; regex deteksi import & util
 > readdir di-embed di `functions/commands/health.ts` (v1). Bila di
-> masa depan `audit:functions` v2 (parsing AST) juga perlu regex
+> masa depan `ts-functions` v2 (parsing AST) juga perlu regex
 > serupa, saat itulah modul itu dipromosikan ke `shared/` — bukan
 > sekarang.
 
@@ -348,7 +348,7 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
 - Deteksi import berbasis **regex, bukan AST** — tidak menangkap
   `export * from`, re-export via alias, atau import dinamis
   `import()` yang di-*stringify*. (Target v2: `typescript` compiler
-  API, pola sama dengan `audit:functions` v2 §7.)
+  API, pola sama dengan `ts-functions` v2 §7.)
 - `COMMAND_DOMAIN_ALLOWLIST` hardcoded — menambah modul domain baru
   (mis. `doctor-checks.ts` yang dipecah ulang) butuh edit kode,
   bukan konfigurasi.

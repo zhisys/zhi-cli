@@ -1,5 +1,5 @@
 /**
- * Constants for `zhi scan:file` — see docs/id/commands/ts/scan.md.
+ * Constants for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
  */
 
 import {
@@ -8,7 +8,7 @@ import {
 } from "../shared/gitignore-entries.js";
 
 /**
- * Fixed set of extensions scanned by `zhi scan:file`
+ * Fixed set of extensions scanned by `zhi ts-scan`
  * (docs/id/commands/ts/scan.md §2 decision #2). The `--ext` flag was
  * removed on 2026-12-22 — the set is hardcoded and cannot be changed
  * from the CLI.

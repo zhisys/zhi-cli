@@ -1,12 +1,12 @@
 # Proposal: `--save` — Simpan Hasil Command ke `.output/`
 
-> Status: **TERIMPLEMENTASI** (v1, 2026-12-21) — `log` & `scan:file` + helper `output-dir.ts`.
+> Status: **TERIMPLEMENTASI** (v1, 2026-12-21) — `log` & `ts-scan` + helper `output-dir.ts`.
 > §4a (suffix nama file berdasarkan `--folder`): **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
 > Dibuat: 2026-12-21. Diupdate: 2026-12-22 (§4a implemented).
 
 ## 1. Konteks
 
-`zhi log` dan `zhi scan:file` saat ini hanya bisa mengeluarkan data ke
+`zhi log` dan `zhi ts-scan` saat ini hanya bisa mengeluarkan data ke
 **stdout** — teks (default) atau JSON (dengan `--print`, lihat
 `docs/id/flags/print.md`). Ini cocok untuk pipe (`| head`, `| wc -l`), tapi
 tidak ada cara bawaan untuk **menyimpan** hasil sebagai artefak file.
@@ -26,14 +26,14 @@ perlu menangkap stdout.
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Apakah `--save` flag **global** atau **per-subcommand**? | **Per-subcommand** (bukan global), sama persis dengan `--print`. Alasan di §3. |
-| 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi scan:file --save` → `string[]`, `zhi doctor --save` → `DoctorCheck[]`. Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print`*. |
+| 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi ts-scan --save` → `string[]`, `zhi doctor --save` → `DoctorCheck[]`. Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print`*. |
 | 3 | Nama file tujuan? | **Nama tetap per-subcommand**: `.output/log.json`, `.output/scan-file.json` (nama subcommand, `:` diganti `-` agar legal di Windows/NTFS). Ditulis ulang (overwrite) setiap kali dijalankan. **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan folder: `--folder src` → `.output/scan-file_src.json`; `--folder src/functions` → `.output/scan-file_src_functions.json` (slash diganti underscore; lihat §4a). |
 | 4 | Apakah `--save` mengubah keluaran **stdout**? | **Tidak** — stdout tetap perilaku default (teks) atau `--print` (JSON) seperti biasa. `--save` adalah *efek samping tambahan*, bukan pengganti. |
 | 5 | Apakah `--save` mengubah exit code? | **Tidak** untuk keberhasilan normal — tetap `OK`. Kegagalan penulisan file (mis. izin filesystem) → `FAIL` (1), bukan `USAGE`. |
-| 6 | Bagaimana jika tidak ada data (mis. `scan:file` tanpa kecocokan)? | **File tetap ditulis** berisi `[]` (array kosong), exit tetap `OK` — konsumen boleh mengandalkan file-nya pasti ada setelah command sukses. |
+| 6 | Bagaimana jika tidak ada data (mis. `ts-scan` tanpa kecocokan)? | **File tetap ditulis** berisi `[]` (array kosong), exit tetap `OK` — konsumen boleh mengandalkan file-nya pasti ada setelah command sukses. |
 | 7 | Pesan sukses disimpan di mana? | **stderr** satu baris, mis. `[zhi log] saved .output/log.json (13 entries)` — stdout tetap 100% bersih (teks-nya atau JSON-nya), konsisten dengan aturan `--print` §4 `print.md`. |
 | 8 | Apakah `--save` bisa digabung dengan `--print`? | **Ya** — keduanya independen: `--print` mengontrol stdout, `--save` mengontrol file. `zhi log --print --save` = JSON ke stdout **dan** JSON ke file (identik). |
-| 9 | Subcommand apa yang punya `--save` di v1? | `zhi log` (mode list, bukan `clear`), `zhi scan:file`, `zhi doctor`, dan `zhi audit:functions` — sama dengan cakupan `--print`. |
+| 9 | Subcommand apa yang punya `--save` di v1? | `zhi log` (mode list, bukan `clear`), `zhi ts-scan`, `zhi doctor`, dan `zhi ts-functions` — sama dengan cakupan `--print`. |
 | 10 | Apakah `zhi log clear --save` valid? | **Tidak** — `clear` adalah efek-samping, bukan data. `--save` di mode `clear` ditolak eksplisit dengan pesan "[zhi log] --save is not valid with clear" → `USAGE` (2). |
 
 ## 3. Kenapa Per-Subcommand, Bukan Global
@@ -47,7 +47,7 @@ spesifik:
 2. **Nama file tujuan berbeda-beda per subcommand** (`log.json` vs
    `scan-file.json`) — satu flag global tidak bisa menjanjikan nama file
    yang sama; lebih jujur mendokumentasikan per-subcommand.
-3. **Konsisten dengan pola yang sudah ada** — `log` dan `scan:file` sudah
+3. **Konsisten dengan pola yang sudah ada** — `log` dan `ts-scan` sudah
    mendefinisikan `--print` di parser lokal mereka; `--save` mengikuti
    pola yang sama persis (satu flag, satu subcommand, satu tempat
    didokumentasikan).
@@ -62,10 +62,10 @@ perilaku semua command tidak berubah.
 | Subcommand | File | Isi (JSON) |
 |---|---|---|
 | `zhi log` | `.output/log.json` | `LogEntry[]` (sesuai `src/types/commands/log.ts`) |
-| `zhi scan:file` (detail, default) | `.output/scan-file.json` | `ScanFileJsonOutput` (envelope; sesuai `src/types/core/scan.ts`) |
-| `zhi scan:file --paths` | `.output/scan-file-paths.json` | `string[]` (path relatif; sesuai `src/types/core/scan.ts`) |
+| `zhi ts-scan` (detail, default) | `.output/scan-file.json` | `ScanFileJsonOutput` (envelope; sesuai `src/types/core/scan.ts`) |
+| `zhi ts-scan --paths` | `.output/scan-file-paths.json` | `string[]` (path relatif; sesuai `src/types/core/scan.ts`) |
 | `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/core/doctor.ts`) |
-| `zhi audit:functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
+| `zhi ts-functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
 | `zhi health` | `.output/health.json` | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
 
 **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan nilai
@@ -84,10 +84,10 @@ penamaan:
 
 | Subcommand + flag | File |
 |---|---|
-| `zhi scan:file --save` (tanpa `--folder`) | `.output/scan-file.json` |
-| `zhi scan:file --folder --save` | `.output/scan-file_src.json` |
-| `zhi scan:file --folder src/functions --save` | `.output/scan-file_src_functions.json` |
-| `zhi scan:file --folder src/cli --paths --save` | `.output/scan-file-paths_src_cli.json` |
+| `zhi ts-scan --save` (tanpa `--folder`) | `.output/scan-file.json` |
+| `zhi ts-scan --folder --save` | `.output/scan-file_src.json` |
+| `zhi ts-scan --folder src/functions --save` | `.output/scan-file_src_functions.json` |
+| `zhi ts-scan --folder src/cli --paths --save` | `.output/scan-file-paths_src_cli.json` |
 
 Aturan umum:
 
@@ -107,13 +107,13 @@ Aturan umum:
 ## 4a. Suffix Nama File Berdasarkan `--folder` (Fix #9)
 
 > Status: **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
-> Bergantung pada `--folder` di `scan:file` (Fix #8, `docs/id/flags/folder.md`).
+> Bergantung pada `--folder` di `ts-scan` (Fix #8, `docs/id/flags/folder.md`).
 
 ### Masalah yang Diatasi
 
 Tanpa `--folder`, satu file `.output/scan-file.json` dipakai untuk semua
 scan — hasil scan `--root src/functions` dan scan CWD tidak bisa
-dibedakan, dan pipeline `audit:functions` hanya bisa membaca salah satu.
+dibedakan, dan pipeline `ts-functions` hanya bisa membaca salah satu.
 Dengan `--folder`, hasil scan subtree yang berbeda (mis. `src/functions`
 vs. `src/cli`) harus bisa disimpan **separuh** agar konsumen tidak
 menggunakan input yang salah.
@@ -121,7 +121,7 @@ menggunakan input yang salah.
 ### Aturan Penamaan
 
 - Basis nama = nama subcommand (satu-satunya yang mendukung `--folder`
-  di v1 = `scan:file`):
+  di v1 = `ts-scan`):
   - mode detail symbol (default): `scan-file`
   - mode `--paths` (path list, opt-out): `scan-file-paths`
 - Suffix = nilai efektif `--folder` (default `src` bila flag tanpa
@@ -145,33 +145,33 @@ menggunakan input yang salah.
 - File dengan suffix **tidak saling menimpa** antar nilai `--folder`
   yang berbeda; tapi nilai sama (mis. `--folder` dan `--folder src`)
   menimpa file yang sama — overwrite, konsisten aturan §4.
-- **Konsekuensi untuk `audit:functions` (§4a `ts/functions.md`):**
+- **Konsekuensi untuk `ts-functions` (§4a `ts/functions.md`):**
   pipeline baru dengan `--folder`:
   ```
-  zhi scan:file --folder src/functions --save
+  zhi ts-scan --folder src/functions --save
       → .output/scan-file_src_functions.json
       (path bersubsidi, relatif terhadap project root)
 
-  zhi audit:functions --folder src/functions
+  zhi ts-functions --folder src/functions
       → auto-scan in-memory, bypass .output/scan-file.json
       → audit jalan, exit code sesuai temuan
   ```
   File `.output/scan-file_src_functions.json` bisa dikonsumsi manual
-  atau oleh pipeline lain; `audit:functions --folder` tidak
+  atau oleh pipeline lain; `ts-functions --folder` tidak
   membacanya (scan in-memory, bukan dari file).
 
-### Aturan `--save` untuk `audit:functions --folder`
+### Aturan `--save` untuk `ts-functions --folder`
 
-`zhi audit:functions --folder src/functions --save` →
+`zhi ts-functions --folder src/functions --save` →
 `.output/audit-functions_src_functions.json` (suffix sama, basis
 `audit-functions`). File tanpa `--folder` tetap
 `.output/audit-functions.json`.
 
 | Command + flag | File |
 |---|---|
-| `zhi audit:functions --save` | `.output/audit-functions.json` |
-| `zhi audit:functions --folder --save` | `.output/audit-functions_src.json` |
-| `zhi audit:functions --folder src/functions --save` | `.output/audit-functions_src_functions.json` |
+| `zhi ts-functions --save` | `.output/audit-functions.json` |
+| `zhi ts-functions --folder --save` | `.output/audit-functions_src.json` |
+| `zhi ts-functions --folder src/functions --save` | `.output/audit-functions_src_functions.json` |
 
 ### Dampak Implementasi
 
@@ -193,7 +193,7 @@ menggunakan input yang salah.
 
 ## 6. Keterbatasan v1
 
-- Hanya tiga subcommand (`log`, `scan:file`, `doctor`) — subcommand baru
+- Hanya tiga subcommand (`log`, `ts-scan`, `doctor`) — subcommand baru
   wajib memutuskan sendiri apakah perlu `--save`, dan bila ya, mengikuti
   aturan §4 (JSON = bentuk `--print`, overwrite, stderr, exit code).
 - Tidak ada opsi nama file (`--save <path>`) — nama tetap, overwrite.
@@ -219,20 +219,20 @@ menggunakan input yang salah.
   (identik dengan `zhi log --print`), exit `OK`, satu baris
   `[zhi log] saved .output/log.json (n entries)` di stderr, stdout tidak
   berubah (teks default / JSON bila `--print`).
-- `zhi scan:file --save` menulis `.output/scan-file.json` berisi
+- `zhi ts-scan --save` menulis `.output/scan-file.json` berisi
   `string[]`; kasus tanpa kecocokan menulis `[]`, exit `OK`.
 
 **`--folder` + `--save` (§4a — PROPOSAL, Fix #9):**
-- `zhi scan:file --folder --save` menulis
+- `zhi ts-scan --folder --save` menulis
   `.output/scan-file_src.json` (default folder = `src`).
-- `zhi scan:file --folder src/functions --save` menulis
+- `zhi ts-scan --folder src/functions --save` menulis
   `.output/scan-file_src_functions.json`.
-- `zhi scan:file --folder src/cli --paths --save` menulis
+- `zhi ts-scan --folder src/cli --paths --save` menulis
   `.output/scan-file-paths_src_cli.json`.
 - File tanpa suffix (`.output/scan-file.json` /
   `.output/scan-file-paths.json`) tetap dibuat bila
   `--folder` tidak diberikan — tidak ada perubahan perilaku lama.
-- `zhi audit:functions --folder src/functions --save` menulis
+- `zhi ts-functions --folder src/functions --save` menulis
   `.output/audit-functions_src_functions.json`.
 - `zhi log clear --save` → exit `USAGE` (2), flag tak dikenal.
 - `.output/` tetap gitignored; tidak ada file lain yang dibuat/diubah

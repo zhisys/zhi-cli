@@ -1,9 +1,9 @@
 /**
- * Target resolution for `zhi audit:functions` — see
+ * Target resolution for `zhi ts-functions` — see
  * docs/id/commands/ts/functions.md §4 (Prasyarat: input JSON).
  *
  * Reads `.output/scan-file.json` (produced by
- * `zhi scan:file --ext ts --root src/functions --save`) and turns its
+ * `zhi ts-scan --ext ts --root src/functions --save`) and turns its
  * flat file names into absolute target paths under `src/functions/`.
  *
  * I/O here is read-only (readFileSync + readDir of the project root),
@@ -27,7 +27,7 @@ export type AuditTargetsResult =
  * Resolves audit targets from `.output/scan-file.json`.
  *
  * Every entry must be a flat file name (no `/`) — the input is expected
- * to come from `scan:file --root src/functions`. Entries containing
+ * to come from `ts-scan --root src/functions`. Entries containing
  * `/` indicate the JSON was generated with a different root; they are
  * rejected.
  *
