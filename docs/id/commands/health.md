@@ -9,11 +9,11 @@
 > Seluruh aturan §3 `src-structure.md` terpenuhi di `src/`:
 > 10 subfolder ada, rule 1:1 `commands/` & `flags/` bersih, dependensi
 > import sesuai graf §4, `tsconfig.json` & `package.json` sesuai
-> `AGENTS.md`. `zhi health` di commit ini → 30 cek `ok` + 0 `warn` +
-> 1 `skip` (`dep-cli-any`), exit 0 (verifikasi `cmd-orphan`: 5 file
-> `cli/commands/` semua punya counter-pair di `functions/commands/`).
-> Setelah implementasi: 33 entri (31 `ok` + 1 `warn` `cmd-orphan`
-> untuk `audit-functions` + 1 `skip`), exit 0.
+> `AGENTS.md`, 5 file `cli/commands/` semua punya counter-pair di
+> `functions/commands/`. `zhi health` di commit ini → 31 entri
+> (30 `ok` + 0 `warn` + 1 `skip` `dep-cli-any`), exit 0.
+> Setelah implementasi (Fix #11): 33 entri (31 `ok` + 1 `warn`
+> `cmd-orphan` untuk `audit-functions` + 1 `skip`), exit 0.
 > (Lihat DoD §8 baris pertama.)
 
 ## 1. Ringkasan
@@ -220,8 +220,8 @@ Satu baris per cek, format:
 ```
   [ok]    layout-cli              cli/index.ts + cli/commands/ present
   [ok]    layout-func             functions/{shared,commands,flags} present
-  [ok]    flag-1to1-fn            4/4 files have proposals in docs/id/flags/
-  [ok]    dep-shared-no-cmd       0 violations
+  [ok]    flag-1to1-fn            4 file(s) in functions/flags/ have proposals in docs/id/flags/
+  [ok]    dep-shared-no-cmd       0 violations (functions/shared → functions/commands)
   [warn]  cmd-orphan              cli/commands/audit-functions.ts has no functions/commands/audit-functions.ts
   [skip]  dep-cli-any             not checked (cli/ may import anything)
   [ok]    ts-strict               strict: true
@@ -382,10 +382,11 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
   ada, rule 1:1 `commands/`/`flags/` bersih, graf dependensi §4
   tak dilanggar, `tsconfig.json`/`package.json` sesuai
   `AGENTS.md`, 5 file `cli/commands/` semua punya counter-pair di
-  `functions/commands/`) → 30 cek `ok` + 0 `warn` + 1 `skip`
-  (`dep-cli-any`), exit 0. Setelah implementasi `health` sendiri
-  (commit Fix #11): 31 `ok` + 1 `warn` (`cmd-orphan`:
-  `audit-functions`) + 1 `skip`, exit 0.
+  `functions/commands/`) → 31 entri (30 `ok` + 0 `warn` +
+  1 `skip` `dep-cli-any`), exit 0. Setelah implementasi `health`
+  sendiri (commit Fix #11, menambah `health.ts` ke 3 kategori):
+  33 entri (31 `ok` + 1 `warn` `cmd-orphan`: `audit-functions` +
+  1 `skip`), exit 0.
 - Cek `ts-*` & `pkg-esm` tidak tumpang-tindih *gagagalan* dengan
   `zhi doctor`: `doctor.checkTsConfig` hanya memeriksa
   *keberadaan* file (status `warn` bila hilang), `zhi health`
