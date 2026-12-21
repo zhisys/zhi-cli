@@ -136,7 +136,8 @@ src/
 > **hanya** jika base name-nya persis sama dengan file di `cli/commands/`,
 > ATAU nama file-nya sudah jelas spesifik ke 1 command (logika domain
 > yang tidak dipakai command lain). Nama command saat ini:
-> `audit-functions`, `doctor`, `log`, `scan-file`.
+> `ts-functions`, `doctor`, `log`, `ts-scan` (renamed Fix #17/#18;
+> nama lama `audit-functions`/`scan-file` tak dipakai lagi).
 > Module `audit-rules.ts` & `audit-targets.ts` kini masuk `functions/shared/`
 > (Fix #13, 2026-12-22): base name-nya tidak 1:1 dengan
 > `cli/commands/ts-functions.ts` — sesuai rule §5.2, modul yang
@@ -222,7 +223,9 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
 2. **Rule 1:1 untuk `commands/`** — file masuk
    `{functions|constants|types}/commands/` **hanya** jika base name-nya
    (tanpa `.ts`) **persis sama** dengan nama file di `cli/commands/`.
-   - Nama command saat ini: `audit-functions`, `doctor`, `log`, `scan-file`
+   - Nama command saat ini: `ts-functions`, `doctor`, `log`, `ts-scan`
+     (renamed Fix #17/#18; nama lama `audit-functions`/`scan-file` tak
+     dipakai lagi)
    - Jadi `functions/commands/ts-scan.ts` valid, tapi
      `functions/commands/scan.ts` **tidak valid** (bukan 1:1) → masuk `shared/`
    - Jika satu command di masa depan butuh modul domain terpisah, beri

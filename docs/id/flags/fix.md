@@ -239,7 +239,7 @@ ber-prefix `_` tidak di-rename ulang.
 |---|---|
 | `src/constants/shared/commands.ts` | Sudah berisi `COMMAND_BASE_NAMES` (Fix #11, 2026-12-22) — `--fix` hanya membaca, tidak menulis. |
 | `src/constants/shared/flags.ts` | Sudah berisi `IMPLEMENTED_FLAGS` & `COMING_FLAGS` (Fix #11, 2026-12-22) — `--fix` hanya membaca, tidak menulis. |
-| `src/cli/commands/health.ts` | Tambah `fix: boolean` di `HealthFlags`; `parseHealthArgs` mengenali `--fix`; setelah `runHealthChecks()`, panggil `runFix(root, flags.fix)` bila `flags.fix === true`; hasil fix di-campur ke daftar `HealthCheck[]` sebelum output. |
+| `src/functions/commands/health.ts` | Tambah `fix: boolean` di `HealthFlags`; `parseHealthArgs` mengenali `--fix`; setelah `runHealthChecks()`, panggil `runFix(root, flags.fix)` bila `flags.fix === true`; hasil fix di-campur ke daftar `HealthCheck[]` sebelum output. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) |
 | `src/functions/commands/health.ts` | Tambah `runFix(root: string, baseNames: …): HealthCheck[]` — fungsi per-file yang membaca daftar, menulis placeholder bila kosong, `[skip]` bila sudah berisi. I/O `fs.writeFileSync` terbatas di fungsi ini (modul domain boleh menulis — aturan §4 `src-structure.md` hanya melarang *import dari* `flags/`, bukan I/O tulis). |
 | `src/types/commands/health.ts` | Tambah `fix: boolean` di `HealthFlags`. |
 | `docs/id/commands/health.md` | Tambah `--fix` ke tabel §2 keputusan #7 (ubah jadi "Ya, v1"); §4 matriks flag; §5 dampak kode; §8 DoD. |

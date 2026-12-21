@@ -102,11 +102,11 @@ $ zhi log --limit 5
 
 | File | Isi |
 |---|---|
-| `src/functions/core/ensure-zhi-dir.ts` | Deteksi root project + buat `.zhi/` bila perlu (pure-ish: I/O terbatas fs) |
+| `src/functions/shared/ensure-zhi-dir.ts` | Deteksi root project + buat `.zhi/` bila perlu (pure-ish: I/O terbatas fs) — sebelumnya `src/functions/core/ensure-zhi-dir.ts` |
 | `src/functions/commands/log.ts` | `appendLog(entry)`, `readLog(limit?, since?)`, `clearLog()` — satu-satunya tempat menulis/membaca `.zhi/log.json` |
 | `src/types/commands/log.ts` | `interface LogEntry { cmd, args, ts, exit }` |
 | `src/cli/index.ts` | Panggil `appendLog` setelah `main()` selesai; dispatch `log` ke handler baru |
-| `src/cli/commands/log.ts` | Handler subcommand `zhi log` (tampil/clear/since) |
+| `src/functions/commands/log.ts` | Handler subcommand `zhi log` (tampil/clear/since) (sejak Fix #19 handler di `functions/`, bukan `cli/`) |
 | `.gitignore` | Tambah `.zhi/` |
 | `AGENTS.md` | Tambah entri tentang `.zhi/` + aturan "log bersifat privat, jangan commit" |
 

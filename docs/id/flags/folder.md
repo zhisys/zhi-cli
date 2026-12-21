@@ -60,8 +60,8 @@ audit-targets.ts
 # --folder membatasi cakupan tapi path tetap relatif terhadap project root:
 $ zhi ts-scan --folder src/functions
 src/functions/commands/ts-scan.ts
-src/functions/core/audit-rules.ts
-src/functions/core/audit-targets.ts
+src/functions/shared/audit-rules.ts
+src/functions/shared/audit-targets.ts
 # (path tetap relatif terhadap project root — konvensi standard)
 
 # --folder tanpa nilai = default "src":
@@ -139,7 +139,7 @@ bersubsidi adalah item v2 (§7).
 ### 5.1 Parser
 
 Tambah `folder: string | undefined` ke `ScanFileFlags` di
-`src/cli/commands/ts-scan.ts`:
+`src/functions/commands/ts-scan.ts`:
 
 ```ts
 export interface ScanFileFlags {
@@ -205,9 +205,10 @@ value di tipe.
 ### 5.3 Implementasi di `scanFiles()`
 
 Konstanta `DEFAULT_SCAN_FOLDER = "src"` ditambahkan di
-`src/constants/core/scan.ts` (di samping `DEFAULT_SCAN_EXTS`).
+`src/constants/commands/ts-scan.ts` (di samping `DEFAULT_SCAN_EXTS`;
+sebelumnya `src/constants/core/scan.ts`).
 
-`ScanOptions` di `src/types/core/scan.ts` tambah field:
+`ScanOptions` di `src/types/commands/ts-scan.ts` tambah field:
 
 ```ts
 export interface ScanOptions {
@@ -264,48 +265,45 @@ yang sudah di-prefix.
 # Default --folder (tanpa nilai) = subtree src/ :
 $ zhi ts-scan --folder
 src/cli/index.ts
-src/cli/commands/ts-functions.ts
-src/cli/commands/doctor.ts
-src/cli/commands/log.ts
-src/cli/commands/ts-scan.ts
-src/constants/core/exit-codes.ts
-src/functions/core/audit-rules.ts
-src/functions/core/audit-targets.ts
+src/constants/shared/exit-codes.ts
 src/functions/commands/doctor.ts
+src/functions/commands/log.ts
+src/functions/commands/ts-functions.ts
+src/functions/commands/ts-scan.ts
+src/functions/shared/audit-rules.ts
+src/functions/shared/audit-targets.ts
 ...
 # (path relatif terhadap project root, semua di-prefix "src/")
 
 # --folder eksplisit ke subtree tertentu:
 $ zhi ts-scan --folder src/functions
-src/functions/core/audit-rules.ts
-src/functions/core/audit-targets.ts
 src/functions/commands/doctor.ts
-src/functions/core/ensure-zhi-dir.ts
 src/functions/commands/log.ts
-src/functions/flags/save.ts
-src/functions/core/parse-flags.ts
+src/functions/commands/ts-functions.ts
 src/functions/commands/ts-scan.ts
+src/functions/shared/audit-rules.ts
+src/functions/shared/audit-targets.ts
+src/functions/shared/ensure-zhi-dir.ts
+src/functions/flags/save.ts
 
 # Mode detail symbol (default) + --folder:
 $ zhi ts-scan --folder src/functions
-src/functions/core/audit-rules.ts
-  [fn]  * auditFile         [55-140]
-  [fn]  * extractFunctions  [106-130]
-src/functions/commands/ts-scan.ts
-  [ty]  * ScanOptions       [12-14]
-  [fn]  *~ scanFiles        [22-58]
+src/functions/commands/doctor.ts
+  [fn]  * runDoctorChecks   [473-513]
+  [fn]  *~ handleDoctor     [590-643]
+  [ty]  * DoctorContext     [22-27]
 ...
 
 # Mode detail symbol + --folder eksplisit + --print:
 $ zhi ts-scan --folder src/functions --print
 {
   "root": "src/functions",
-  "ext": ["ts", "tsx"],
-  "total": 8,
+  "ext": ["ts", "tsx", "mjs"],
+  "total": 15,
   "truncated": false,
   "files": [
     {
-      "path": "src/functions/commands/ts-scan.ts",
+      "path": "src/functions/commands/doctor.ts",
       ...
     }
   ]
@@ -313,7 +311,7 @@ $ zhi ts-scan --folder src/functions --print
 
 # Mode --paths (path list, opt-out) + --folder:
 $ zhi ts-scan --folder src/functions --paths
-src/functions/core/audit-rules.ts
+src/functions/commands/doctor.ts
 src/functions/commands/ts-scan.ts
 ...
 ```
@@ -322,10 +320,10 @@ src/functions/commands/ts-scan.ts
 
 | File | Aksi |
 |---|---|
-| `src/types/core/scan.ts` | Tambah `folder?: string` ke `ScanOptions` |
+| `src/types/commands/ts-scan.ts` | Tambah `folder?: string` ke `ScanOptions` |
 | `src/functions/commands/ts-scan.ts` | `scanFiles()`: handle `options.folder` — resolve folder sebagai akar I/O, prefix hasil dengan path relatif project root. Bila `--folder` + `--root` bersamaan → throw (handler tangkap → `USAGE`) |
-| `src/cli/commands/ts-scan.ts` | Tambah `folder` ke `ScanFileFlags` + parser. Validasi eksklusivitas `--folder`/`--root`. Update usage string: `[--folder <dir>] [--root <path>]` (catatan: hanya satu boleh diberikan) |
-| `src/cli/commands/ts-functions.ts` | **Tidak berubah di v1** — `resolveAuditTargets()` tetap menolak path bersubsidi (keputusan #4 §4); update untuk handle `--folder` output adalah item v2 |
+| `src/functions/commands/ts-scan.ts` | Tambah `folder` ke `ScanFileFlags` + parser (di `functions/` sejak Fix #19; handler sudah pindah dari `cli/`). Validasi eksklusivitas `--folder`/`--root`. Update usage string: `[--folder <dir>] [--root <path>]` (catatan: hanya satu boleh diberikan) |
+| `src/functions/commands/ts-functions.ts` | **Tidak berubah di v1** — `resolveAuditTargets()` tetap menolak path bersubsidi (keputusan #4 §4); update untuk handle `--folder` output adalah item v2 |
 | `src/cli/index.ts` | **Tidak berubah** — `--folder` tidak global |
 | `docs/id/commands/ts/scan.md` | Update §3 Interface CLI (tambah `--folder`), §4 Aturan (tambah rule 10 untuk `--folder`), §4.1 (path bersubsidi saat `--folder`), §5 (update `ScanOptions` + `scanFiles()`) |
 
@@ -376,7 +374,7 @@ src/functions/commands/ts-scan.ts
 
 **`--folder` dengan nilai eksplisit:**
 - `zhi ts-scan --folder src/functions` menghasilkan path bersubsidi
-  (`src/functions/core/audit-rules.ts`, dst.), exit 0, terurut alfabetis.
+  (`src/functions/shared/audit-rules.ts`, dst.), exit 0, terurut alfabetis.
 - `zhi ts-scan --folder src/nonexistent` → exit 3 (`ENV_GUARD`),
   pesan: `[zhi ts-scan] folder does not exist or is not a directory: src/nonexistent`
 - `zhi ts-scan --folder ""` → exit 2 (`USAGE`).

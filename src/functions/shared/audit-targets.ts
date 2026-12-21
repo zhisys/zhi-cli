@@ -3,11 +3,14 @@
  * docs/id/commands/ts/functions.md §4 (Prasyarat: input JSON).
  *
  * Reads `.output/scan-file.json` (produced by
- * `zhi ts-scan --ext ts --root src/functions --save`) and turns its
- * flat file names into absolute target paths under `src/functions/`.
+ * `zhi ts-scan --root src/functions --save` — `--ext` was removed
+ * 2026-12-22; extension set `{ts,tsx,mjs}` is hardcoded in
+ * `DEFAULT_SCAN_EXTS`, docs/id/commands/ts/scan.md §2 #2) and turns
+ * its flat file names into absolute target paths under `src/functions/`.
  *
  * I/O here is read-only (readFileSync + readDir of the project root),
- * same pattern as `scan.ts` & `doctor-checks.ts`.
+ * same pattern as `ts-scan.ts` & `doctor.ts` (handlers now live in
+ * `functions/commands/`).
  */
 
 import fs from "node:fs";

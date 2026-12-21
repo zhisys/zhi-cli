@@ -26,7 +26,7 @@ perlu menangkap stdout.
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Apakah `--save` flag **global** atau **per-subcommand**? | **Per-subcommand** (bukan global), sama persis dengan `--print`. Alasan di §3. |
-| 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi ts-scan --save` → `string[]`, `zhi doctor --save` → `DoctorCheck[]`. Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print`*. |
+| 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi ts-scan --save` (default detail symbol) → `ScanFileJsonOutput`; `zhi ts-scan --paths --save` → `string[]`; `zhi doctor --save` → `DoctorCheck[]`. Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print` pada mode yang sama* (detail symbol vs `--paths`). |
 | 3 | Nama file tujuan? | **Nama tetap per-subcommand**: `.output/log.json`, `.output/scan-file.json` (nama subcommand, `:` diganti `-` agar legal di Windows/NTFS). Ditulis ulang (overwrite) setiap kali dijalankan. **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan folder: `--folder src` → `.output/scan-file_src.json`; `--folder src/functions` → `.output/scan-file_src_functions.json` (slash diganti underscore; lihat §4a). |
 | 4 | Apakah `--save` mengubah keluaran **stdout**? | **Tidak** — stdout tetap perilaku default (teks) atau `--print` (JSON) seperti biasa. `--save` adalah *efek samping tambahan*, bukan pengganti. |
 | 5 | Apakah `--save` mengubah exit code? | **Tidak** untuk keberhasilan normal — tetap `OK`. Kegagalan penulisan file (mis. izin filesystem) → `FAIL` (1), bukan `USAGE`. |
@@ -62,10 +62,10 @@ perilaku semua command tidak berubah.
 | Subcommand | File | Isi (JSON) |
 |---|---|---|
 | `zhi log` | `.output/log.json` | `LogEntry[]` (sesuai `src/types/commands/log.ts`) |
-| `zhi ts-scan` (detail, default) | `.output/scan-file.json` | `ScanFileJsonOutput` (envelope; sesuai `src/types/core/scan.ts`) |
-| `zhi ts-scan --paths` | `.output/scan-file-paths.json` | `string[]` (path relatif; sesuai `src/types/core/scan.ts`) |
-| `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/core/doctor.ts`) |
-| `zhi ts-functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
+| `zhi ts-scan` (detail, default) | `.output/scan-file.json` | `ScanFileJsonOutput` (envelope; sesuai `src/types/commands/ts-scan.ts`) |
+| `zhi ts-scan --paths` | `.output/scan-file-paths.json` | `string[]` (path relatif; sesuai `src/types/commands/ts-scan.ts`) |
+| `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/commands/doctor.ts`) |
+| `zhi ts-functions` | `.output/audit-functions.json` | `AuditFileReport[]` (sesuai `src/types/commands/ts-functions.ts`) |
 | `zhi health` | `.output/health.json` | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
 
 **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan nilai
@@ -177,19 +177,19 @@ menggunakan input yang salah.
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/ts-scan.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = basis + suffix. Basis: mode detail (default) = `scan-file`, mode `--paths` = `scan-file-paths`. Helper `folderSuffix(folder)`: `folder.replace(/[\\/]/g, "_")`. Contoh: `--folder src/functions` (mode detail) → `scan-file_src_functions.json`; `--folder src/functions --paths` → `scan-file-paths_src_functions.json`. |
-| `src/cli/commands/ts-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `audit-functions${suffix}.json`. |
+| `src/functions/commands/ts-scan.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = basis + suffix. Basis: mode detail (default) = `scan-file`, mode `--paths` = `scan-file-paths`. Helper `scanSaveName(mode, folder)`: basis + `_${folder.split(/[\\/]/).join("_")}` bila `--folder` aktif. Contoh: `--folder src/functions` (mode detail) → `scan-file_src_functions.json`; `--folder src/functions --paths` → `scan-file-paths_src_functions.json`. |
+| `src/functions/commands/ts-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `audit-functions${suffix}.json`. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) |
 | `src/functions/flags/save.ts` | Tidak berubah — `saveJsonFile(name, data)` sudah menerima nama dinamis. |
 
 ## 5. Dampak terhadap Kode yang Sudah Ada
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/log.ts` | Tambah `save: boolean` di `LogSubFlags` + parser; cabang output: tulis `.output/log.json` bila `flags.save`. Tidak menyentuh path `clear` (keputusan #10). |
-| `src/cli/commands/ts-scan.ts` | Tambah `save: boolean` di `ScanFileFlags` + parser; tulis `.output/scan-file.json` bila `flags.save`. |
+| `src/functions/commands/log.ts` | Tambah `save: boolean` di `LogSubFlags` + parser; cabang output: tulis `.output/log.json` bila `flags.save`. Tidak menyentuh path `clear` (keputusan #10). (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) |
+| `src/functions/commands/ts-scan.ts` | Tambah `save: boolean` di `ScanFileFlags` + parser; tulis `.output/scan-file.json` bila `flags.save` (Fix #19: handler sudah di `functions/`, bukan `cli/`). |
 | `src/types/commands/log.ts` | Tambah `save: boolean` di `LogSubFlags`. |
 | File baru (usulan) | `src/functions/flags/save.ts` (atau serupa) — helper `saveJsonFile(name, data)`: bikin `.output/` bila perlu, tulis file, kembalikan error. Dipakai dua command; mencegah duplikasi. |
-| `src/cli/index.ts`, `src/functions/core/parse-flags.ts` | **Tidak berubah** — `--save` tidak global (lihat §3). |
+| `src/cli/index.ts`, `src/functions/shared/parse-flags.ts` | **Tidak berubah** — `--save` tidak global (lihat §3). |
 
 ## 6. Keterbatasan v1
 

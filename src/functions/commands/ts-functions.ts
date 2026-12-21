@@ -221,8 +221,10 @@ export async function handleAuditFunctions(
             .map((s) => `"${s}"`)
             .join(", ")}\n` +
           "  (expected flat file names from --root src/functions;\n" +
-          "   run: zhi ts-scan --ext ts --root src/functions --save\n" +
-          "   or use: zhi ts-functions --folder src/functions)",
+          "   run: zhi ts-scan --root src/functions --save\n" +
+          "   (extension set {ts,tsx,mjs} is hardcoded since the --ext\n" +
+          "   flag was removed; docs/id/commands/ts/scan.md §2 #2) or\n" +
+          "   use: zhi ts-functions --folder src/functions)",
       );
       return ExitCode.FAIL;
     }

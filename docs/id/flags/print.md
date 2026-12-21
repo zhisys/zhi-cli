@@ -6,7 +6,7 @@
 ## 1. Konteks
 
 `--print` saat ini (sejak bootstrap) adalah flag *global* yang di-parse oleh
-`src/functions/core/parse-flags.ts` dan dicatat di `CliFlags.print`, tetapi
+`src/functions/shared/parse-flags.ts` dan dicatat di `CliFlags.print`, tetapi
 **belum memiliki perilaku terdefinisi** — ia hanya dikenali, tidak
 dilakukan apa-apa. Dua subcommand (`zhi log`, `zhi ts-scan`) sudah
 mengimplementasikan `--print` secara *lokal* di parser-nya masing-masing
@@ -49,7 +49,7 @@ Flag global `--print` (yang dicatat di `CliFlags.print` oleh
    "subcommand args" (diberikan utuh ke handler masing-masing). Memindahkan
    `--print` ke tingkat global berarti mematahkan pemisahan itu.
 
-**Konsekuensi:** `CliFlags.print` di `src/types/core/cli.ts` akan
+**Konsekuensi:** `CliFlags.print` di `src/types/shared/cli.ts` akan
 **dihapus** di v1 (lihat §5), karena tidak ada lagi yang mengonsumsinya di
 tingkat global. Subcommand yang butuh `--print` mendefinisikan flag itu
 sendiri di parser-nya (persis pola yang sudah dipakai `log` dan
@@ -66,9 +66,9 @@ ke `head`/`wc -l`.
 | Subcommand | Default (teks) | `--print` (JSON) |
 |---|---|---|
 | `zhi log` | ` 2026-12-21 08:15:00  exit=0   zhi log --limit 50` (satu entri per baris) | `LogEntry[]` (sesuai `src/types/commands/log.ts`) |
-| `zhi ts-scan` | `src/cli/index.ts` (satu path per baris) | `string[]` (path relatif, sesuai `src/types/core/scan.ts`) |
-| `zhi doctor` | ` [ok]  Node version  24.14.0 (need >= 22)` (satu cek per baris) | `DoctorCheck[]` (sesuai `src/types/core/doctor.ts`) |
-| `zhi ts-functions` | `  [warn]  src/functions/commands/ts-scan.ts  fs-read-only, jsdoc-tags` (satu temuan per baris) | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
+| `zhi ts-scan` | blok teks per file (header path + `[fn]`/`[ty]`/`[ct]` + nama + range, default detail symbol) — atau `string[]` bila `--paths` | `ScanFileJsonOutput` (envelope, default) — atau `string[]` bila `--paths` (sesuai `src/types/commands/ts-scan.ts`) |
+| `zhi doctor` | ` [ok]  Node version  24.14.0 (need >= 22)` (satu cek per baris) | `DoctorCheck[]` (sesuai `src/types/commands/doctor.ts`) |
+| `zhi ts-functions` | `  [warn]  src/functions/commands/ts-scan.ts  fs-read-only, jsdoc-tags` (satu temuan per baris) | `AuditFileReport[]` (sesuai `src/types/commands/ts-functions.ts`) |
 | `zhi init` | `  [created] .zhi.json  (manifest v1, kind=cli)` (satu langkah per baris) | `InitStep[]` (sesuai `src/types/commands/init.ts`) |
 | `zhi health` | `  [ok]  cmd-1to1-fn  7 file(s) valid (1:1 or allow-listed)` (satu cek per baris) | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
 
@@ -87,10 +87,10 @@ Aturan umum:
 
 | File | Aksi |
 |---|---|
-| `src/types/core/cli.ts` | Hapus field `print: boolean` dari `CliFlags` (tidak ada konsumen global lagi) |
-| `src/functions/core/parse-flags.ts` | Hapus penanganan `--print` (flag itu kini milik subcommand, bukan global) |
-| `src/cli/commands/log.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
-| `src/cli/commands/ts-scan.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
+| `src/types/shared/cli.ts` | Hapus field `print: boolean` dari `CliFlags` (tidak ada konsumen global lagi) |
+| `src/functions/shared/parse-flags.ts` | Hapus penanganan `--print` (flag itu kini milik subcommand, bukan global) |
+| `src/functions/commands/log.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
+| `src/functions/commands/ts-scan.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
 | Subcommand baru | Wajib mendefinisikan `--print` sendiri di parser-nya, default tetap teks, dan mengikuti aturan §4 |
 
 Catatan: menghapus `--print` dari *global* flag **tidak** berarti user
@@ -119,8 +119,8 @@ error (flag tidak dikenal di level global), yang *tepat*, karena
 
 ## 8. Definition of Done
 
-- `CliFlags.print` dihapus dari `src/types/core/cli.ts` dan
-  `src/functions/core/parse-flags.ts`; `zhi --print` (tanpa subcommand)
+- `CliFlags.print` dihapus dari `src/types/shared/cli.ts` dan
+  `src/functions/shared/parse-flags.ts`; `zhi --print` (tanpa subcommand)
   menghasilkan exit code 2 (`USAGE`) dengan pesan flag tidak dikenal.
 - Default output (tanpa flag) semua subcommand tetap **teks**:
   `zhi log` → baris per entri, `zhi ts-scan` → baris per path,

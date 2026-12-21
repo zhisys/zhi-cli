@@ -73,7 +73,8 @@ Argumentasi sama dengan `--folder` (§3 `folder.md`) dan `--print`
 ### 4.1 Parser
 
 Tambah `limit: number | undefined` ke `ScanFileFlags` di
-`src/cli/commands/ts-scan.ts`:
+`src/functions/commands/ts-scan.ts` (sejak Fix #19 handler di `functions/`,
+bukan `cli/`):
 
 ```ts
 export interface ScanFileFlags {
@@ -153,18 +154,18 @@ Contoh:
 ```json
 {
   "root": "src/functions",
-  "ext": ["ts"],
-  "total": 8,
+  "ext": ["ts", "tsx", "mjs"],
+  "total": 15,
   "truncated": true,
   "files": [
-    { "path": "src/functions/commands/audit-rules.ts", "functions": [...] },
-    { "path": "src/functions/commands/audit-targets.ts", "functions": [...] }
+    { "path": "src/functions/shared/audit-rules.ts", "functions": [...] },
+    { "path": "src/functions/shared/audit-targets.ts", "functions": [...] }
   ]
 }
 ```
 
 (Di atas: `zhi ts-scan --limit 2 --folder src/functions --print`;
-8 file cocok, hanya 2 yang ditampilkan, `truncated: true`.)
+15 file cocok, hanya 2 yang ditampilkan, `truncated: true`.)
 
 ### 4.4 Mode `--paths` (path list) + `--limit`
 
@@ -187,9 +188,9 @@ entri setelah limit (bukan total pre-limit).
 
 | File | Aksi |
 |---|---|
-| `src/types/core/scan.ts` | Tambah `limit?: number` ke `ScanOptions` (sudah ada sejak awal, tapi perlu dikonfirmasi bahwa `scanFiles()` meneruskannya ke potongan hasil). Tambah `truncated?: boolean` ke `ScanFileJsonOutput` bila belum ada. |
+| `src/types/commands/ts-scan.ts` | Tambah `limit?: number` ke `ScanOptions` (sudah ada sejak awal, tapi perlu dikonfirmasi bahwa `scanFiles()` meneruskannya ke potongan hasil). Tambah `truncated?: boolean` ke `ScanFileJsonOutput` bila belum ada. |
 | `src/functions/commands/ts-scan.ts` | `scanFiles()`: setelah filter + sort, bila `options.limit !== undefined` → potong `result` ke `options.limit` entri pertama. Return `ScanResult` (mode `--paths`) atau `ScanFileJsonOutput` (mode detail, default). Di mode detail: set `total` = pre-limit count, `truncated` = `(limit !== undefined && total > limit)`. |
-| `src/cli/commands/ts-scan.ts` | Tambah `limit: number | undefined` ke `ScanFileFlags` + parser (validasi integer ≥ 1). Teruskan ke `ScanOptions`. Update usage string: `[--limit <n>]`. |
+| `src/functions/commands/ts-scan.ts` | Tambah `limit: number | undefined` ke `ScanFileFlags` + parser (validasi integer ≥ 1). Teruskan ke `ScanOptions`. Update usage string: `[--limit <n>]`. (Sejak Fix #19: handler di `functions/`, bukan `cli/`.) |
 | `src/cli/index.ts` | **Tidak berubah** — `--limit` tidak global. |
 | `docs/id/commands/ts/scan.md` | Update §3 (tambah `--limit` di Options), §2 (keputusan #7 sudah ada), §4.2 (tambah `truncated` di `ScanFileJsonOutput` bila belum), §8 DoD. |
 

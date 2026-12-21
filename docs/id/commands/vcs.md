@@ -215,7 +215,7 @@ $ zhi vcs status
   M  src/cli/index.ts            (konten)
   M  AGENTS.md                   (konten)
   M  CONTEXT.md                  (konten)
-  R  src/cli/exit-codes.ts → src/constants/core/exit-codes.ts
+  R  src/cli/exit-codes.ts → src/constants/shared/exit-codes.ts
 
 ○ Hanya EOL (1) — tidak akan di-commit:
   ?  .gitignore                  (CRLF→LF)
@@ -228,7 +228,7 @@ Draft commit berikutnya: refactor: move exit-codes to src/constants/
 {
   "changed": [
     { "path": "src/cli/index.ts", "status": "modified", "hasRealChange": true, "staged": false },
-    { "path": "src/cli/exit-codes.ts", "status": "renamed", "to": "src/constants/core/exit-codes.ts", "hasRealChange": true, "staged": false }
+    { "path": "src/cli/exit-codes.ts", "status": "renamed", "to": "src/constants/shared/exit-codes.ts", "hasRealChange": true, "staged": false }
   ],
   "crlfOnly": [ { "path": ".gitignore" } ],
   "suggestedType": "refactor",
@@ -244,7 +244,7 @@ Konten JSON ini adalah **kontrak** yang bisa dibaca agen tanpa parsing teks.
 ## 7. Integrasi dengan `zhi-cli`
 
 - Subcommand diregistrasi di `src/cli/index.ts` (dispatch `zhi vcs …` → `src/vcs/index.ts`).
-- Exit code mengikuti `src/constants/core/exit-codes.ts`:
+- Exit code mengikuti `src/constants/shared/exit-codes.ts`:
   - `0` sukses
   - `1` FAIL (commit gagal, dsb.)
   - `2` USAGE (argumen salah)

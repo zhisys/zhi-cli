@@ -127,14 +127,14 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 | `log.ts` | `logFilePath` | `export function` | 20–24 | 3 — `log.ts` (internal: `readLog`, `appendLog`, `clearLog`) |
 | `log.ts` | `readLog` | `export function` | 31–67 | 3 — `log.ts` (internal: `appendLog`, `readLast`, `readSince`) |
 | `log.ts` | `appendLog` | `export function` | 76–86 | 1 — `cli/index.ts` |
-| `log.ts` | `readLast` | `export function` | 89–91 | 1 — `cli/commands/log.ts` |
-| `log.ts` | `readSince` | `export function` | 94–100 | 1 — `cli/commands/log.ts` |
-| `log.ts` | `clearLog` | `export function` | 103–109 | 1 — `cli/commands/log.ts` |
-| `output-dir.ts` | `ensureOutputDir` | `export function` | 24–32 | 1 — `output-dir.ts` (internal: `saveJsonFile`) |
-| `output-dir.ts` | `saveJsonFile` | `export function` | 43–53 | 4 — `cli/commands/{doctor,log,scan-file,audit-functions}.ts` |
+| `log.ts` | `readLast` | `export function` | 89–91 | 1 — `functions/commands/log.ts` (sejak Fix #19) |
+| `log.ts` | `readSince` | `export function` | 94–100 | 1 — `functions/commands/log.ts` (sejak Fix #19) |
+| `log.ts` | `clearLog` | `export function` | 103–109 | 1 — `functions/commands/log.ts` (sejak Fix #19) |
+| `flags/save.ts` | `ensureOutputDir` | `export function` | 24–32 | 1 — `flags/save.ts` (internal: `saveJsonFile`) |
+| `flags/save.ts` | `saveJsonFile` | `export function` | 43–53 | 4 — `functions/commands/{doctor,log,ts-scan,ts-functions}.ts` (sejak Fix #19; nama modul lama `output-dir.ts`/`scan-file`/`audit-functions` tak dipakai lagi) |
 | `parse-flags.ts` | `parseFlags` | `export function` | 31–75 | 1 — `cli/index.ts` |
-| `scan.ts` | `scanFiles` | `export async function` | 33–95 | 2 — `cli/commands/ts-scan.ts` (dipanggil 2×: scan utama + re-scan tanpa limit) |
-| `scan.ts` | `extractSymbols` | `export function` | 203–324 | 1 — `cli/commands/ts-scan.ts` (mode detail, default sejak 2026-12-22; Fix #7) |
+| `ts-scan.ts` | `scanFiles` | `export async function` | 48–170 | 2 — `functions/commands/ts-scan.ts` (dipanggil 2×: scan utama + re-scan tanpa limit; sejak Fix #19 modul di `functions/commands/`, bukan `cli/commands/`) |
+| `ts-scan.ts` | `extractSymbols` | `export function` | 278–403 | 1 — `functions/commands/ts-scan.ts` (mode detail, default sejak 2026-12-22; Fix #7; sejak Fix #19 modul di `functions/commands/`) |
 
 ### Function yang tidak di-export (private / internal)
 
@@ -324,10 +324,10 @@ diproses sebagai target audit:
 
 ```
 src/functions/commands/doctor.ts
-src/functions/core/ensure-zhi-dir.ts
+src/functions/shared/ensure-zhi-dir.ts
 src/functions/commands/log.ts
 src/functions/flags/save.ts
-src/functions/core/parse-flags.ts
+src/functions/shared/parse-flags.ts
 src/functions/commands/ts-scan.ts
 ```
 
@@ -562,8 +562,8 @@ directory), audit tidak dijalankan sama sekali.
 zhi ts-functions --folder src/functions
     │
     ├─ 1. scanFiles({ ext: ["ts"], folder: "src/functions" })
-    │       → hasil: ["src/functions/commands/audit-rules.ts",
-    │                 "src/functions/commands/audit-targets.ts", ...]
+    │       → hasil: ["src/functions/shared/audit-rules.ts",
+    │                 "src/functions/shared/audit-targets.ts", ...]
     │       (path bersubsidi, relatif terhadap project root)
     │
     │   bila scan melempar error (folder tidak ada, bukan directory,
@@ -605,18 +605,18 @@ zhi ts-functions --folder src/functions
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/ts-functions.ts` | Tambah `folder: string \| undefined` ke `AuditFunctionsFlags` + parser. Bila `flags.folder !== undefined`: panggil `scanFiles({ ext: ["ts"], folder: flags.folder })` secara langsung; tangkap error → `ENV_GUARD` (3). Target = path hasil scan (bersubsidi), bukan hasil `resolveAuditTargets()`. |
+| `src/functions/commands/ts-functions.ts` | Tambah `folder: string \| undefined` ke `AuditFunctionsFlags` + parser (sejak Fix #19 handler di `functions/`, bukan `cli/`). Bila `flags.folder !== undefined`: panggil `scanFiles({ ext: ["ts"], folder: flags.folder })` secara langsung; tangkap error → `ENV_GUARD` (3). Target = path hasil scan (bersubsidi), bukan hasil `resolveAuditTargets()`. |
 | `src/types/commands/ts-functions.ts` | Tambah `folder: string \| undefined` ke `AuditFunctionsFlags`. |
-| `src/functions/commands/audit-targets.ts` | Tidak berubah — tetap melayani jalur lama. Jalur `--folder` bypass `resolveAuditTargets()` sepenuhnya. |
+| `src/functions/shared/audit-targets.ts` | Tidak berubah — tetap melayani jalur lama. Jalur `--folder` bypass `resolveAuditTargets()` sepenuhnya. (Sejak Fix #19 modul di `shared/`, bukan `commands/`.) |
 
 ## 5. Dampak terhadap Kode
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/ts-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`, `--folder` [§4a, Fix #9]) + `handleAuditFunctions(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts`. Handler memuat loop per-file: untuk tiap target, panggil `auditFile(rel, content)` → menghasilkan satu `AuditFileReport` (`file`, `status`, `moduleDetails` dari aturan-file, `functions[]` dari aturan-per-function). File tanpa function declaration tidak menghasilkan report (dikeluarkan, §1). Bila `flags.folder` diberikan: panggil `scanFiles()` langsung, bypass `resolveAuditTargets()`. Helper `auditSaveName(folder)`: nama file `--save` di-suffix dengan `--folder` (Fix #9, aturan `save.md` §4a) — `--folder src/functions` → `audit-functions_src_functions.json`; tanpa `--folder` → `audit-functions.json`. |
+| `src/functions/commands/ts-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`, `--folder` [§4a, Fix #9]) + `handleAuditFunctions(argv): Promise<ExitCode>`. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) Pola sama dengan `doctor.ts`. Handler memuat loop per-file: untuk tiap target, panggil `auditFile(rel, content)` → menghasilkan satu `AuditFileReport` (`file`, `status`, `moduleDetails` dari aturan-file, `functions[]` dari aturan-per-function). File tanpa function declaration tidak menghasilkan report (dikeluarkan, §1). Bila `flags.folder` diberikan: panggil `scanFiles()` langsung, bypass `resolveAuditTargets()`. Helper `auditSaveName(folder)`: nama file `--save` di-suffix dengan `--folder` (Fix #9, aturan `save.md` §4a) — `--folder src/functions` → `audit-functions_src_functions.json`; tanpa `--folder` → `audit-functions.json`. |
 | `src/types/commands/ts-functions.ts` | Tipe lengkap sesuai §4 `--print` (JSON): `AuditStatus`; `AuditDetail { rule, line, message }`; `AuditFunctionFinding { func, startLine, endLine, status, details }`; `AuditFileReport { file, status, moduleDetails, functions }`; `AuditFunctionsFlags { print, save, folder, unknown }`. `details` & `moduleDetails` default `[]` (bukan optional). `startLine` = baris deklarasi function, `endLine` = baris akhir blok (keduanya 1-based). Field `func` = nama function (unit audit, lihat §1); `moduleDetails` = wadah aturan berbasis file (bukan ditempel ke function pertama). `folder: string | undefined` (§4a, Fix #9). |
-| `src/functions/commands/audit-rules.ts` (baru) | Kumpulan aturan sebagai fungsi pure-per-aturan. Dua scope: (a) **per-function** — menerima nama function + slice baris function-nya (baris deklarasi → akhir blok), dipakai aturan tipe/I/O/penamaan/dokumentasi/state; (b) **per-file** — menerima isi file utuh, dipakai aturan konvensi modul & konstanta. Masing-masing aturan terisolasi agar mudah diuji & ditambah. Aturan regex-based (v1), siap di-gantikan AST (v2). Fungsi helper `extractFunctions(content): Array<{ name, startLine, endLine, exported }>` memotong slice per-function untuk scope (a). |
-| `src/functions/commands/audit-targets.ts` (baru) | Membaca `.output/scan-file.json`, memvalidasi tiap entri adalah nama file flat (tanpa `/`), lalu membangun path target `src/functions/<nama>`. Pengecualian: `log.ts` & `output-dir.ts` (I/O write, di-*skip* dari aturan I/O tapi tetap dilaporkan). Bila file tidak ada → return `{ status: "missing" }`; bila ada entri bersubsisi → return `{ status: "invalid", offending: string[] }`. Handler (`audit-functions.ts`) memetakan `missing`/`invalid` → exit 1 + pesan instruksi. |
+| `src/functions/shared/audit-rules.ts` (baru) | Kumpulan aturan sebagai fungsi pure-per-aturan. Dua scope: (a) **per-function** — menerima nama function + slice baris function-nya (baris deklarasi → akhir blok), dipakai aturan tipe/I/O/penamaan/dokumentasi/state; (b) **per-file** — menerima isi file utuh, dipakai aturan konvensi modul & konstanta. Masing-masing aturan terisolasi agar mudah diuji & ditambah. Aturan regex-based (v1), siap di-gantikan AST (v2). Fungsi helper `extractFunctions(content): Array<{ name, startLine, endLine, exported }>` memotong slice per-function untuk scope (a). |
+| `src/functions/shared/audit-targets.ts` (baru) | Membaca `.output/scan-file.json`, memvalidasi tiap entri adalah nama file flat (tanpa `/`), lalu membangun path target `src/functions/<nama>`. Pengecualian: `log.ts` & `save.ts` (I/O write, di-*skip* dari aturan I/O tapi tetap dilaporkan). Bila file tidak ada → return `{ status: "missing" }`; bila ada entri bersubsisi → return `{ status: "invalid", offending: string[] }`. Handler (`ts-functions.ts`) memetakan `missing`/`invalid` → exit 1 + pesan instruksi. (Sejak Fix #19 modul di `shared/`, bukan `commands/`; `output-dir.ts` kini `flags/save.ts`.) |
 | `src/cli/index.ts` | Tambah `case "ts-functions"` → `handleAuditFunctions(subcommandArgs)`. |
 | `src/functions/flags/save.ts` | Dipakai untuk `--save` (sudah ada sejak Fix #2). |
 | `docs` | Proposal ini + entri `docs/id/flags/print.md`/`save.md` (§4) yang menambahkan `zhi ts-functions` ke tabel subcommand. |

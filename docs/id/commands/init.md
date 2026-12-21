@@ -285,7 +285,7 @@ JSON dicetak `JSON.stringify(data, null, 2)`, stdout 100% parseable
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/init.ts` (baru) | Handler: `parseInitArgs` (mengenal `--print`) + `handleInit(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts`. |
+| `src/functions/commands/init.ts` (baru) | Handler: `parseInitArgs` (mengenal `--print`) + `handleInit(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts`. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) |
 | `src/types/commands/init.ts` (baru) | `type InitStatus = "ok" \| "created" \| "error"`; `interface InitStep { id, status, detail }`; `interface InitFlags { print, unknown }`. |
 | `src/types/shared/manifest.ts` (baru) | Tipe `ZhiManifest` + pendidiknya (§3.1) — **shared**, karena akan dibaca oleh command sync & doctor (≥2 subcommand). |
 | `src/functions/commands/init.ts` (baru) | `runInit(root: string): Promise<InitStep[]>` — empat langkah (§3), tiap langkah fungsi terpisah yang terisolasi agar mudah diuji & ditambah. `makeDefaultManifest(kind)` — pembentuk manifest default (pure, tanpa I/O); file `.zhi.json` & `.gitignore` dibaca/ditulis hanya di sini (I/O terbatas fs, pola sama dengan `log.ts`/`doctor.ts`). |

@@ -158,11 +158,10 @@ aturan `save.md` §4), pesan sukses ke stderr.
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/doctor.ts` (baru) | Handler: `parseDoctorArgs` (mengenal `--print`, `--save`) + `runChecks()` + `handleDoctor(argv): Promise<ExitCode>`. Pola sama dengan `ts-scan.ts`. |
-| `src/types/core/doctor.ts` (baru) | `type DoctorStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface DoctorCheck { id, status, detail }`; `interface DoctorFlags { print, save, unknown }`. |
-| `src/functions/commands/doctor.ts` (baru) | Kumpulan cek sebagai fungsi pure-per-cek yang menerima context (`cwd`, `process.version`) dan mengembalikan `DoctorCheck[]`. Masing-masing cek terisolasi agar mudah diuji & ditambah. |
+| `src/functions/commands/doctor.ts` (baru) | Handler: `parseDoctorArgs` (mengenal `--print`, `--save`) + `runChecks()` + `handleDoctor(argv): Promise<ExitCode>`; kumpulan cek sebagai fungsi pure-per-cek yang menerima context (`cwd`, `process.version`) dan mengembalikan `DoctorCheck[]`. Pola sama dengan `ts-scan.ts`. |
+| `src/types/commands/doctor.ts` (baru) | `type DoctorStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface DoctorCheck { id, status, detail }`; `interface DoctorFlags { print, save, unknown }`. |
 | `src/cli/index.ts` | Tambah `case "doctor"` → `handleDoctor(subcommandArgs)`. |
-| `src/functions/core/output-dir.ts` | Dipakai untuk `--save` (sudah ada sejak `--save`). |
+| `src/functions/flags/save.ts` | Dipakai untuk `--save` (helper `saveJsonFile`; sudah ada sejak `--save` diimplementasi — sebelumnya `src/functions/core/output-dir.ts`, dipindah & diganti nama saat restrukturisasi `flags/`). |
 | `docs` | Proposal ini + entri `docs/id/flags/print.md`/`save.md` (§4) yang menambahkan `zhi doctor` ke tabel subcommand. |
 
 > Catatan: cek "node_modules" & "versi typescript" dibaca via
