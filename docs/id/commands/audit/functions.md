@@ -4,6 +4,7 @@
 > upgrade bentuk output per-file (`AuditFileReport[]`) live sejak Fix #6.
 > §1a di-refresh 2026-12-21 menggunakan data `.output/scan-file-symbols.json`
 > (output `zhi scan:file --symbols --root src/functions --save`, Fix #7).
+> `--folder` flag (auto-scan sebelum audit) didokumentasikan di §4a.
 > Dibuat: 2026-12-21.
 
 ## 1. Ringkasan
@@ -69,6 +70,11 @@ bertanggung jawab **menganalisa** (pure analysis). Jika `.output/scan-file.json`
 belum ada, `audit:functions` akan menampilkan instruksi untuk menjalankan
 `scan:file` terlebih dahulu dan exit 1 (bukan exit 0, karena tidak bisa
 melanjutkan tanpa data). Detail validasi input di §4 "Prasyarat: input JSON".
+
+**Jalur alternatif `--folder` (§4a, Fix #9):** dengan `--folder`,
+`audit:functions` memanggil `scanFiles()` secara in-memory (bypass
+`.output/scan-file.json`) — audit hanya berjalan bila scan sukses.
+Jalur ini tidak membutuhkan file prasyarat apa pun.
 
 **Granularitas: per-function, bukan per-file.** Unit audit adalah
 function-nya, bukan file-nya. Setiap function yang terdeteksi (function
@@ -208,6 +214,7 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 | 7 | Apa yang diaudit? | Daftar aturan di §3 — dikelompokkan: konvensi modul, tipe, I/O, penamaan, konstanta. |
 | 8 | Apakah ada flag `--fix`? | **Tidak di v1** (lihat §7). `audit:functions` hanya mendiagnosis; perbaiki manual. |
 | 9 | Data dari mana? | Dari `.output/scan-file.json` yang dihasilkan `zhi scan:file --ext ts --root src/functions --save`. Jika file belum ada → exit 1 + instruksi. **Alternatif (Fix #7):** `scan:file --symbols --save` menghasilkan `.output/scan-file-symbols.json` (`ScanFileJsonOutput`) yang berisi inventaris symbol lengkap per file — target v2 (§7) adalah membuat `audit:functions` mengonsumsi file ini sebagai sumber data utama, sehingga tidak perlu grep ulang call-site. |
+| 9a | `--folder <dir>` | Jalankan `scanFiles({ folder: <dir> })` secara internal sebelum audit (lihat §4a). Default `dir` = `src` bila flag diberikan tanpa nilai. Path hasil scan (bersubsidi) langsung digunakan sebagai target audit — tidak perlu `--save` ke `.output/` dulu. Exit code mengikuti audit. |
 | 10 | File mana yang **tidak** diaudit? | `src/functions/output-dir.ts` & `src/functions/log.ts` (yang memang mengandung I/O fs write) — aturan "no I/O" di `src/functions/` mengasumsikan fungsi *pure*; I/O fs write di `log.ts` & `output-dir.ts` adalah pengecualian yang sudah didokumentasikan di `doctor.md` §5 catatan. |
 
 ## 3. Daftar Aturan (Rules)
@@ -486,12 +493,94 @@ JSON dicetak `JSON.stringify(data, null, 2)`, stdout 100% parseable
 Menulis isi JSON yang sama ke `.output/audit-functions.json` (nama tetap,
 overwrite; aturan `save.md` §4), pesan sukses ke stderr.
 
+## 4a. Flag `--folder` — Auto-Scan Sebelum Audit (Fix #9, proposal)
+
+> Status: **PROPOSAL** — belum diimplementasikan.
+> `--folder` di sini mengacu pada `docs/id/flags/folder.md` (Fix #8):
+> flag value-taking, default `src`, scan dibatasi ke subtree folder,
+> path hasil relatif terhadap project root.
+
+### Masalah yang Diatasi
+
+Saat ini `audit:functions` **membutuhkan** `.output/scan-file.json`
+yang sudah ada — user harus menjalankan dua perintah terpisah:
+
+```
+zhi scan:file --ext ts --root src/functions --save
+zhi audit:functions
+```
+
+Dengan `--folder`, keduanya digabung jadi satu perintah:
+
+```
+zhi audit:functions --folder src/functions
+```
+
+`audit:functions` memanggil `scanFiles({ ext: ["ts"], folder: "src/functions" })`
+secara internal, menerima hasil langsung (in-memory), **tanpa** menulis
+`.output/scan-file.json` dulu. Audit berjalan hanya setelah scan berhasil
+menghasilkan daftar file; bila scan gagal (folder tidak ada, bukan
+directory), audit tidak dijalankan sama sekali.
+
+### Alur
+
+```
+zhi audit:functions --folder src/functions
+    │
+    ├─ 1. scanFiles({ ext: ["ts"], folder: "src/functions" })
+    │       → hasil: ["src/functions/audit-rules.ts",
+    │                 "src/functions/audit-targets.ts", ...]
+    │       (path bersubsidi, relatif terhadap project root)
+    │
+    │   bila scan melempar error (folder tidak ada, bukan directory,
+    │   project root tak ditemukan) → exit 3 (ENV_GUARD), audit tidak jalan
+    │
+    ├─ 2. validasi: semua path sudah bersubsidi (mengandung "/") —
+    │      ini valid untuk jalur --folder (berbeda dari jalur
+    │      .output/scan-file.json yang harus flat).
+    │      Bila ada path tanpa "/" → input tak sesuai jalur --folder
+    │      → exit 1 (FAIL)
+    │
+    └─ 3. apply aturan §3 per function, report sesuai §4
+```
+
+### Perbedaan dengan Jalur `.output/scan-file.json`
+
+| Aspek | Jalur lama (tanpa `--folder`) | `--folder` |
+|---|---|---|
+| Input | `.output/scan-file.json` (file) | Hasil `scanFiles()` langsung (in-memory) |
+| Path di input | flat (tanpa `/`), relatif terhadap `--root` | bersubsidi, relatif terhadap project root |
+| Prasyarat | user harus `--save` dulu | tidak ada prasyarat — auto-scan |
+| Bila scan gagal | file tidak ada → exit 1 | `scanFiles()` throw → exit 3 (ENV_GUARD) |
+| `.output/scan-file.json` ditulis? | Ya (oleh `scan:file --save`) | Tidak |
+| `.output/audit-functions.json` ditulis? | Hanya bila `--save` | Hanya bila `--save` |
+
+### Aturan `--folder` di `audit:functions`
+
+| # | Pertanyaan | Keputusan |
+|---|---|---|
+| 1 | Apakah `--folder` bisa digabung dengan prasyarat `.output/scan-file.json`? | **Tidak perlu** — bila `--folder` diberikan, jalur `.output/scan-file.json` dilewati sepenuhnya. Tidak ada konflik. |
+| 2 | `--folder` tanpa nilai | Default `src` — scan subtree `src/` secara utuh (bukan hanya `src/functions/`). File di luar `src/functions/` ikut diaudit bila cocok dengan aturan §3 (perhatikan: aturan I/O write di `log.ts`/`output-dir.ts` tetap pengecualian sesuai §10). |
+| 3 | `--folder src/functions` | Scan dibatasi ke subtree `src/functions/` — scope identik dengan jalur lama. |
+| 4 | `--folder` + `--root` di `scan:file` | Tidak relevan di `audit:functions` — flag `--root` tidak ada di `audit:functions`. |
+| 5 | Exit code bila scan gagal (folder tidak ada) | `ENV_GUARD` (3) — audit tidak dijalankan, pesan ke stderr. |
+| 6 | Exit code bila scan sukses | Mengikuti aturan §2 #6: `0` bila 0 `error`, `1` bila ada `error`. |
+| 7 | `--folder` + `--print` / `--save` | Boleh digabung. `--print`/`--save` tetap mengontrol output audit (bukan output scan). Scan internal tidak menghasilkan file `.output/scan-file.json`. |
+
+### Dampak Implementasi
+
+| File | Aksi |
+|---|---|
+| `src/cli/commands/audit-functions.ts` | Tambah `folder: string \| undefined` ke `AuditFunctionsFlags` + parser. Bila `flags.folder !== undefined`: panggil `scanFiles({ ext: ["ts"], folder: flags.folder })` secara langsung; tangkap error → `ENV_GUARD` (3). Target = path hasil scan (bersubsidi), bukan hasil `resolveAuditTargets()`. |
+| `src/types/audit.ts` | Tambah `folder: string \| undefined` ke `AuditFunctionsFlags`. |
+| `src/functions/audit-targets.ts` | Tidak berubah — tetap melayani jalur lama. Jalur `--folder` bypass `resolveAuditTargets()` sepenuhnya. |
+
 ## 5. Dampak terhadap Kode
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/audit-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`) + `handleAuditFunctions(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts`. Handler memuat loop per-file: untuk tiap target, panggil `auditFunctions(rel, content)` → menghasilkan satu `AuditFileReport` (`file`, `status`, `moduleDetails` dari aturan-file, `functions[]` dari aturan-per-function). File tanpa function declaration tidak menghasilkan report (dikeluarkan, §1). |
-| `src/types/audit.ts` (baru) | Tipe lengkap sesuai §4 `--print` (JSON): `AuditStatus`; `AuditDetail { rule, line, message }`; `AuditFunctionFinding { func, line, status, details }`; `AuditFileReport { file, status, moduleDetails, functions }`; `AuditFunctionsFlags { print, save, unknown }`. `details` & `moduleDetails` default `[]` (bukan optional). Field `func` = nama function (unit audit, lihat §1); `moduleDetails` = wadah aturan berbasis file (bukan ditempel ke function pertama). |
+| `src/cli/commands/audit-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`, `--folder` [§4a, Fix #9]) + `handleAuditFunctions(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts`. Handler memuat loop per-file: untuk tiap target, panggil `auditFunctions(rel, content)` → menghasilkan satu `AuditFileReport` (`file`, `status`, `moduleDetails` dari aturan-file, `functions[]` dari aturan-per-function). File tanpa function declaration tidak menghasilkan report (dikeluarkan, §1). Bila `flags.folder` diberikan: panggil `scanFiles()` langsung, bypass `resolveAuditTargets()`. |
+| `src/types/audit.ts` (baru) | Tipe lengkap sesuai §4 `--print` (JSON): `AuditStatus`; `AuditDetail { rule, line, message }`; `AuditFunctionFinding { func, line, status, details }`; `AuditFileReport { file, status, moduleDetails, functions }`; `AuditFunctionsFlags { print, save, folder, unknown }`. `details` & `moduleDetails` default `[]` (bukan optional). Field `func` = nama function (unit audit, lihat §1); `moduleDetails` = wadah aturan berbasis file (bukan ditempel ke function pertama). `folder: string \| undefined` (Fix #9, §4a). |
 | `src/functions/audit-rules.ts` (baru) | Kumpulan aturan sebagai fungsi pure-per-aturan. Dua scope: (a) **per-function** — menerima nama function + slice baris function-nya (baris deklarasi → akhir blok), dipakai aturan tipe/I/O/penamaan/dokumentasi/state; (b) **per-file** — menerima isi file utuh, dipakai aturan konvensi modul & konstanta. Masing-masing aturan terisolasi agar mudah diuji & ditambah. Aturan regex-based (v1), siap di-gantikan AST (v2). Fungsi helper `extractFunctions(content): Array<{ name, startLine, endLine, exported }>` memotong slice per-function untuk scope (a). |
 | `src/functions/audit-targets.ts` (baru) | Membaca `.output/scan-file.json`, memvalidasi tiap entri adalah nama file flat (tanpa `/`), lalu membangun path target `src/functions/<nama>`. Pengecualian: `log.ts` & `output-dir.ts` (I/O write, di-*skip* dari aturan I/O tapi tetap dilaporkan). Bila file tidak ada → return `{ status: "missing" }`; bila ada entri bersubsisi → return `{ status: "invalid", offending: string[] }`. Handler (`audit-functions.ts`) memetakan `missing`/`invalid` → exit 1 + pesan instruksi. |
 | `src/cli/index.ts` | Tambah `case "audit:functions"` → `handleAuditFunctions(subcommandArgs)`. |
@@ -506,12 +595,16 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
 
 ## 6. Keterbatasan v1
 
-- **Dependensi pada `scan:file`** — `audit:functions` tidak bisa berjalan
-  tanpa `.output/scan-file.json`. Jika file tidak ada → exit 1. Jika JSON
-  berisi path bersubsisi (bukan flat) → exit 1 (input tidak sesuai
+- **Dependensi pada `scan:file` (jalur lama, tanpa `--folder`)** —
+  `audit:functions` tanpa `--folder` tidak bisa berjalan tanpa
+  `.output/scan-file.json`. Jika file tidak ada → exit 1. Jika JSON
+  berisi path bersubsidi (bukan flat) → exit 1 (input tidak sesuai
   `--root src/functions`). CI harus menjalankan
   `zhi scan:file --ext ts --root src/functions --save` sebelum
   `audit:functions`. V2: auto-generate fallback (lihat §7).
+  **Dengan `--folder` (§4a):** jalur `.output/scan-file.json` dilewati
+  sepenuhnya; `scanFiles()` dipanggil in-memory, audit berjalan langsung
+  bila scan sukses. Keterbatasan ini tidak berlaku untuk jalur `--folder`.
 - **Flat only** — daftar file di `.output/scan-file.json` bergantung pada
   `--root` yang diberikan saat `scan:file` dijalankan; gunakan
   `--root src/functions` agar scope tepat. File di subfolder
@@ -558,6 +651,9 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
   `zhi audit:functions` bisa dijalankan satu-perintah. Flag `--require-scan`
   untuk memaksa prasyarat eksplisit (CI: pastikan `scan:file` sudah
   dijalankan terpisah; tidak auto-generate).
+  **Catatan (Fix #9, §4a):** `--folder` sudah memberikan jalur auto-scan
+  yang lebih terkontrol (scope folder eksplisit, default `src` bila tanpa
+  nilai). Auto-generate tanpa `--folder` tetap item v2 — v1 belum ada.
 - **Konsumsi `ScanFileJsonOutput` (Fix #7)** — `scan:file --symbols`
   menghasilkan `.output/scan-file-symbols.json` (envelope
   `ScanFileJsonOutput`: `root`, `ext`, `total`, `truncated`,
@@ -587,9 +683,23 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
 
 ## 8. Definition of Done
 
-- `.output/scan-file.json` tidak ada → exit 1, pesan instruksi
-  `zhi scan:file --ext ts --root src/functions --save` dicetak ke
-  stderr, tidak ada output lain.
+- `.output/scan-file.json` tidak ada (tanpa `--folder`) → exit 1, pesan
+  instruksi `zhi scan:file --ext ts --root src/functions --save` dicetak
+  ke stderr, tidak ada output lain.
+
+**`--folder` (Fix #9, §4a — PROPOSAL):**
+- `zhi audit:functions --folder src/functions` menjalankan
+  `scanFiles({ ext: ["ts"], folder: "src/functions" })` secara internal,
+  lanjut audit hanya bila scan sukses; path bersubsidi langsung jadi target
+  (bypass `resolveAuditTargets()` / `.output/scan-file.json`).
+- `zhi audit:functions --folder` (default `src`) → scan subtree `src/`
+  secara utuh, file di luar `src/functions/` ikut diaudit bila cocok
+  aturan §3.
+- `zhi audit:functions --folder src/nonexistent` → exit 3 (`ENV_GUARD`),
+  audit tidak dijalankan, pesan ke stderr.
+- `zhi audit:functions --folder src/functions --print` → stdout 100%
+  JSON (`AuditFileReport[]`), scan internal tidak menghasilkan file
+  `.output/scan-file.json`.
 - `.output/scan-file.json` berisi path bersubsisi (mis. dari
   `scan:file --root .`) → exit 1, daftar entri bermasalah dicetak ke
   stderr.
