@@ -23,6 +23,7 @@ export interface LogSubFlags {
   limit: number;
   since: string | undefined;
   print: boolean;
+  save: boolean;
   force: boolean;
   unknown: string[];
 }

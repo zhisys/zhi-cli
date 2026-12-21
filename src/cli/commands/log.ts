@@ -5,12 +5,13 @@
 import { ExitCode } from "../../constants/exit-codes.js";
 import { LOG_DEFAULT_LIMIT } from "../../constants/log-limits.js";
 import { clearLog, readLast, readSince } from "../../functions/log.js";
+import { saveJsonFile } from "../../functions/output-dir.js";
 import type { LogEntry, LogSubFlags } from "../../types/log.js";
 
 /**
  * Parses `zhi log` arguments (everything after `log` in the raw argv).
  * Recognises: `clear`, a bare number, `--limit <n>`, `--since <iso>`,
- * `--print`, `--force`.
+ * `--print`, `--save`, `--force`.
  */
 export function parseLogArgs(argv: readonly string[]): LogSubFlags {
   const flags: LogSubFlags = {
@@ -18,6 +19,7 @@ export function parseLogArgs(argv: readonly string[]): LogSubFlags {
     limit: LOG_DEFAULT_LIMIT,
     since: undefined,
     print: false,
+    save: false,
     force: false,
     unknown: [],
   };
@@ -32,6 +34,10 @@ export function parseLogArgs(argv: readonly string[]): LogSubFlags {
         break;
       case "--print":
         flags.print = true;
+        i += 1;
+        break;
+      case "--save":
+        flags.save = true;
         i += 1;
         break;
       case "--force":
@@ -95,12 +101,21 @@ export async function handleLog(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi log] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi log [<n>|clear] [--limit <n>] [--since <iso>] [--print] [--force]`,
+        `\n  Usage: zhi log [<n>|clear] [--limit <n>] [--since <iso>] [--print] [--save] [--force]`,
     );
     return ExitCode.USAGE;
   }
 
   if (flags.subcommand === "clear") {
+    if (flags.save) {
+      // `clear` is a side effect, not data — `--save` is not valid here
+      // (docs/id/flags/save.md §2, decision #10).
+      console.error(
+        `[zhi log] --save is not valid with "clear" (nothing to save).` +
+          `\n  Usage: zhi log clear [--force]`,
+      );
+      return ExitCode.USAGE;
+    }
     if (!flags.force) {
       console.error(
         "[zhi log] Refusing to clear history without --force. " +
@@ -137,6 +152,22 @@ export async function handleLog(
     for (const entry of entries) {
       console.log(formatEntryLine(entry));
     }
+  }
+
+  if (flags.save) {
+    let saved: string | undefined;
+    try {
+      saved = saveJsonFile("log.json", entries);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[zhi log] could not save to .output/: ${message}`);
+      return ExitCode.FAIL;
+    }
+    if (saved === undefined) {
+      console.error("[zhi log] no project root found; nothing saved to .output/");
+      return ExitCode.FAIL;
+    }
+    console.error(`[zhi log] saved ${saved} (${entries.length} entries)`);
   }
 
   return ExitCode.OK;

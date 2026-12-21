@@ -1,6 +1,6 @@
 # Proposal: `--save` — Simpan Hasil Command ke `.output/`
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** (v1, 2026-12-21) — `log` & `scan:file` + helper `output-dir.ts`.
 > Dibuat: 2026-12-21.
 
 ## 1. Konteks
@@ -33,7 +33,7 @@ perlu menangkap stdout.
 | 7 | Pesan sukses disimpan di mana? | **stderr** satu baris, mis. `[zhi log] saved .output/log.json (13 entries)` — stdout tetap 100% bersih (teks-nya atau JSON-nya), konsisten dengan aturan `--print` §4 `print.md`. |
 | 8 | Apakah `--save` bisa digabung dengan `--print`? | **Ya** — keduanya independen: `--print` mengontrol stdout, `--save` mengontrol file. `zhi log --print --save` = JSON ke stdout **dan** JSON ke file (identik). |
 | 9 | Subcommand apa yang punya `--save` di v1? | `zhi log` (mode list, bukan `clear`) dan `zhi scan:file` — sama dengan cakupan `--print`. |
-| 10 | Apakah `zhi log clear --save` valid? | **Tidak** — `clear` adalah efek-samping, bukan data. `--save` di situ masuk `unknown` → `USAGE` (2), sama seperti flag tak dikenal lain di parser `log`. |
+| 10 | Apakah `zhi log clear --save` valid? | **Tidak** — `clear` adalah efek-samping, bukan data. `--save` di mode `clear` ditolak eksplisit dengan pesan "[zhi log] --save is not valid with clear" → `USAGE` (2). |
 
 ## 3. Kenapa Per-Subcommand, Bukan Global
 
