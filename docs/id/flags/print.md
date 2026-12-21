@@ -1,7 +1,7 @@
 # Proposal: `--print` — Machine-Readable Output Flag
 
 > Status: **PROPOSAL** — belum diimplementasikan.
-> Dibuat: 2026-12-21.
+> Dibuat: 2026-12-21. Diupdate: 2026-12-21 (default teks, JSON eksplisit via `--print`).
 
 ## 1. Konteks
 
@@ -23,9 +23,9 @@ keduanya.
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Apakah `--print` flag **global** atau **per-subcommand**? | **Per-subcommand** (bukan global). Alasannya di §3. |
-| 2 | Output `--print` dalam format apa? | **JSON** (bukan YAML, bukan TSV) — konsisten dengan `zod` yang sudah menjadi dependensi, dan mudah di-parse di Node tanpa dependensi baru. |
-| 3 | Apakah `--print` mengubah exit code? | **Tidak** — `--print` hanya mengubah *format keluaran*, bukan keberhasilan/kegagalan operasi. Exit code tetap mengikuti aturan normal (`OK`/`FAIL`/`USAGE`/`ENV_GUARD`). |
-| 4 | Apakah output teks (tanpa `--print`) boleh di-grep? | Ya — mode teks tetap ada dan tetap manusia-readable; `--print` adalah *opsi tambahan*, bukan penggantian. |
+| 2 | Output **default** (tanpa flag)? | **Teks** (txt) — manusia-readable, satu entri/hasil per baris. Ini perilaku semua subcommand saat ini dan tidak berubah. |
+| 3 | Output `--print` dalam format apa? | **JSON** (bukan YAML, bukan TSV) — konsisten dengan `zod` yang sudah menjadi dependensi, dan mudah di-parse di Node tanpa dependensi baru. JSON hanya muncul saat `--print` eksplisit; tidak pernah jadi default. |
+| 4 | Apakah `--print` mengubah exit code? | **Tidak** — `--print` hanya mengubah *format keluaran*, bukan keberhasilan/kegagalan operasi. Exit code tetap mengikuti aturan normal (`OK`/`FAIL`/`USAGE`/`ENV_GUARD`). |
 | 5 | Apakah `--print` perlu validasi skema output (zod)? | **Tidak di v1** — output JSON diserialisasi langsung dari tipe TypeScript yang sudah terdefinisi; validasi skema adalah item v2 (lihat §7). |
 | 6 | Perintah apa saja yang memakai `--print` di v1? | `zhi log`, `zhi scan:file` (sudah ada), dan perintah baru yang memang menghasilkan *data* (bukan perintah efek samping murni). `help`/`version` tidak butuh `--print`. |
 
@@ -55,20 +55,29 @@ tingkat global. Subcommand yang butuh `--print` mendefinisikan flag itu
 sendiri di parser-nya (persis pola yang sudah dipakai `log` dan
 `scan:file`).
 
-## 4. Bentuk Output JSON (per subcommand)
+## 4. Bentuk Output (per subcommand)
 
-| Subcommand | Bentuk JSON `--print` |
-|---|---|
-| `zhi log` | `LogEntry[]` (sesuai `src/types/log.ts`) |
-| `zhi scan:file` | `string[]` (path relatif, sesuai `src/types/scan.ts`) |
+**Default (tanpa `--print`) = teks.** Satu item per baris, path/entri
+relatif, tanpa prefix bracket, tanpa indent — siap di-grep dan di-pipe
+ke `head`/`wc -l`.
+
+**`--print` = JSON.** Bentuk per subcommand:
+
+| Subcommand | Default (teks) | `--print` (JSON) |
+|---|---|---|
+| `zhi log` | ` 2026-12-21 08:15:00  exit=0   zhi log --limit 50` (satu entri per baris) | `LogEntry[]` (sesuai `src/types/log.ts`) |
+| `zhi scan:file` | `src/cli/index.ts` (satu path per baris) | `string[]` (path relatif, sesuai `src/types/scan.ts`) |
 
 Aturan umum:
 - JSON selalu dicetak dengan `JSON.stringify(data, null, 2)` (indented,
-  konsisten antar subcommand).
-- Output `--print` hanya ke **stdout**; pesan error tetap ke **stderr**
-  (memisahkan channel, agar agen bisa `2>/dev/null` bila hanya mau data).
-- Tidak ada prefix `[zhi]` atau baris lain yang tercampur di stdout saat
-  `--print` aktif — stdout harus 100% bisa di-parse `JSON.parse()`.
+  konsisten antar subcommand) — **hanya** saat `--print` diberikan.
+- Output (teks maupun JSON) hanya ke **stdout**; pesan error tetap ke
+  **stderr** (memisahkan channel, agar agen bisa `2>/dev/null` bila hanya
+  mau data).
+- Saat `--print` aktif, stdout harus 100% bisa di-parse `JSON.parse()` —
+  tidak boleh ada prefix `[zhi]` atau baris lain yang tercampur.
+- Saat default (teks), boleh ada pesan ke stderr (mis.
+  `[zhi scan:file] (no files matched)`), stdout tetap bersih baris-per-item.
 
 ## 5. Dampak terhadap Kode yang Sudah Ada
 
@@ -76,9 +85,9 @@ Aturan umum:
 |---|---|
 | `src/types/cli.ts` | Hapus field `print: boolean` dari `CliFlags` (tidak ada konsumen global lagi) |
 | `src/functions/parse-flags.ts` | Hapus penanganan `--print` (flag itu kini milik subcommand, bukan global) |
-| `src/cli/commands/log.ts` | Tidak berubah (sudah benar) |
-| `src/cli/commands/scan-file.ts` | Tidak berubah (sudah benar) |
-| Subcommand baru | Wajib mendefinisikan `--print` sendiri di parser-nya, dan mengikuti aturan §4 |
+| `src/cli/commands/log.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
+| `src/cli/commands/scan-file.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
+| Subcommand baru | Wajib mendefinisikan `--print` sendiri di parser-nya, default tetap teks, dan mengikuti aturan §4 |
 
 Catatan: menghapus `--print` dari *global* flag **tidak** berarti user
 tidak bisa lagi mengetik `zhi --print <cmd>` — ia akan mendapat `USAGE`
@@ -92,7 +101,7 @@ error (flag tidak dikenal di level global), yang *tepat*, karena
 - Tidak ada `--print=pretty|minimal` atau kontrol indention — satu
   format (2-space indent) untuk semua.
 - Belum semua subcommand punya `--print` (hanya yang menghasilkan data,
-  §2 keputusan #6).
+  §2 keputusan #6). Default semua subcommand tetap teks.
 
 ## 7. Arah v2
 
@@ -109,9 +118,12 @@ error (flag tidak dikenal di level global), yang *tepat*, karena
 - `CliFlags.print` dihapus dari `src/types/cli.ts` dan
   `src/functions/parse-flags.ts`; `zhi --print` (tanpa subcommand)
   menghasilkan exit code 2 (`USAGE`) dengan pesan flag tidak dikenal.
+- Default output (tanpa flag) semua subcommand tetap **teks**:
+  `zhi log` → baris per entri, `zhi scan:file` → baris per path.
 - `zhi log --print` dan `zhi scan:file --print` berperilaku persis seperti
   sekarang (tidak ada regresi), dan output stdout-nya 100%
   `JSON.parse()`-able.
 - Setiap subcommand baru yang punya `--print` mengikuti aturan §4
-  (stdout murni, stderr terpisah, exit code tidak terpengaruh).
+  (default teks, `--print` JSON, stdout murni, stderr terpisah, exit
+  code tidak terpengaruh).
 - `tsc --noEmit` + `npm run build` (postbuild-check) tetap hijau.
