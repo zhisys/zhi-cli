@@ -22,6 +22,12 @@ const GLOBAL_FLAGS = new Set([
   "-h",
 ]);
 
+/**
+ * Parses global CLI flags.
+ *
+ * @param argv - raw CLI arguments (without the program name)
+ * @returns the parsed flags
+ */
 export function parseFlags(argv: readonly string[]): CliFlags {
   const flags: CliFlags = {
     dryRun: false,

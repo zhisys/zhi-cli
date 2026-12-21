@@ -21,6 +21,7 @@ import process from "node:process";
 import { ExitCode } from "../constants/exit-codes.js";
 import { parseFlags } from "../functions/parse-flags.js";
 import { appendLog } from "../functions/log.js";
+import { handleAuditFunctions } from "./commands/audit-functions.js";
 import { handleDoctor } from "./commands/doctor.js";
 import { handleLog } from "./commands/log.js";
 import { handleScanFile } from "./commands/scan-file.js";
@@ -70,6 +71,8 @@ async function main(): Promise<ExitCode> {
       return handleScanFile(subcommandArgs);
     case "doctor":
       return handleDoctor(subcommandArgs);
+    case "audit:functions":
+      return handleAuditFunctions(subcommandArgs);
     default:
       console.error(`[zhi] Unknown command: "${subcommand}"`);
       return ExitCode.USAGE;
@@ -90,6 +93,8 @@ function printHelp(): void {
     "  log           Show recorded command history (see .zhi/log.json)",
     "  scan:file     Scan for .ts/.tsx files (or --ext …) in the project",
     "  doctor        Diagnose the environment (Node, build tooling, layout)",
+    "  audit:functions  Audit src/functions/ against zhi conventions\n" +
+    "                   (input: .output/scan-file.json from zhi scan:file)",
     "",
     "Options:",
     "  --dry-run     Preview actions without executing",

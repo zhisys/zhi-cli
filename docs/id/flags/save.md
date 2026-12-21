@@ -32,7 +32,7 @@ perlu menangkap stdout.
 | 6 | Bagaimana jika tidak ada data (mis. `scan:file` tanpa kecocokan)? | **File tetap ditulis** berisi `[]` (array kosong), exit tetap `OK` — konsumen boleh mengandalkan file-nya pasti ada setelah command sukses. |
 | 7 | Pesan sukses disimpan di mana? | **stderr** satu baris, mis. `[zhi log] saved .output/log.json (13 entries)` — stdout tetap 100% bersih (teks-nya atau JSON-nya), konsisten dengan aturan `--print` §4 `print.md`. |
 | 8 | Apakah `--save` bisa digabung dengan `--print`? | **Ya** — keduanya independen: `--print` mengontrol stdout, `--save` mengontrol file. `zhi log --print --save` = JSON ke stdout **dan** JSON ke file (identik). |
-| 9 | Subcommand apa yang punya `--save` di v1? | `zhi log` (mode list, bukan `clear`), `zhi scan:file`, dan `zhi doctor` — sama dengan cakupan `--print`. |
+| 9 | Subcommand apa yang punya `--save` di v1? | `zhi log` (mode list, bukan `clear`), `zhi scan:file`, `zhi doctor`, dan `zhi audit:functions` — sama dengan cakupan `--print`. |
 | 10 | Apakah `zhi log clear --save` valid? | **Tidak** — `clear` adalah efek-samping, bukan data. `--save` di mode `clear` ditolak eksplisit dengan pesan "[zhi log] --save is not valid with clear" → `USAGE` (2). |
 
 ## 3. Kenapa Per-Subcommand, Bukan Global
@@ -63,6 +63,7 @@ perilaku semua command tidak berubah.
 | `zhi log` | `.output/log.json` | `LogEntry[]` (sesuai `src/types/log.ts`) |
 | `zhi scan:file` | `.output/scan-file.json` | `string[]` (path relatif; sesuai `src/types/scan.ts`) |
 | `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/doctor.ts`) |
+| `zhi audit:functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/audit.ts`) |
 
 Aturan umum:
 

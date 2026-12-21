@@ -68,6 +68,7 @@ ke `head`/`wc -l`.
 | `zhi log` | ` 2026-12-21 08:15:00  exit=0   zhi log --limit 50` (satu entri per baris) | `LogEntry[]` (sesuai `src/types/log.ts`) |
 | `zhi scan:file` | `src/cli/index.ts` (satu path per baris) | `string[]` (path relatif, sesuai `src/types/scan.ts`) |
 | `zhi doctor` | ` [ok]  Node version  24.14.0 (need >= 22)` (satu cek per baris) | `DoctorCheck[]` (sesuai `src/types/doctor.ts`) |
+| `zhi audit:functions` | `  [warn]  src/functions/scan.ts  fs-read-only, jsdoc-tags` (satu temuan per baris) | `AuditFinding[]` (sesuai `src/types/audit.ts`) |
 
 Aturan umum:
 - JSON selalu dicetak dengan `JSON.stringify(data, null, 2)` (indented,
