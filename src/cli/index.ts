@@ -21,13 +21,12 @@ import process from "node:process";
 import { COMMAND_FLAG_MATRIX } from "../constants/shared/commands.js";
 import { ExitCode } from "../constants/shared/exit-codes.js";
 import { parseFlags } from "../functions/shared/parse-flags.js";
-import { appendLog } from "../functions/commands/log.js";
-import { handleAuditFunctions } from "./commands/ts-functions.js";
-import { handleDoctor } from "./commands/doctor.js";
-import { handleHealth } from "./commands/health.js";
-import { handleInit } from "./commands/init.js";
-import { handleLog } from "./commands/log.js";
-import { handleScanFile } from "./commands/ts-scan.js";
+import { appendLog, handleLog } from "../functions/commands/log.js";
+import { handleAuditFunctions } from "../functions/commands/ts-functions.js";
+import { handleDoctor } from "../functions/commands/doctor.js";
+import { handleHealth } from "../functions/commands/health.js";
+import { handleInit } from "../functions/commands/init.js";
+import { handleScanFile } from "../functions/commands/ts-scan.js";
 
 // ---------------------------------------------------------------------------
 // Main

@@ -23,8 +23,10 @@ import {
   COMING_FLAGS,
   IMPLEMENTED_FLAGS,
 } from "../../constants/shared/flags.js";
+import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
-import type { HealthCheck, HealthStatus } from "../../types/commands/health.js";
+import { saveJsonFile } from "../flags/save.js";
+import type { HealthCheck, HealthFlags, HealthStatus } from "../../types/commands/health.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -365,24 +367,17 @@ function checkLayoutCli(ctx: HealthContext): HealthCheck {
   }
   const cliIndexPresent = ctx.cliEntries.includes("index.ts");
   const commandsDirPresent = ctx.cliEntries.includes("commands");
-  if (cliIndexPresent && commandsDirPresent) {
+  if (cliIndexPresent) {
     return makeCheck(
       "layout-cli",
       "ok",
-      "cli/index.ts + cli/commands/ present",
-    );
-  }
-  if (!cliIndexPresent) {
-    return makeCheck(
-      "layout-cli",
-      "error",
-      "cli/index.ts missing",
+      "cli/index.ts present (handlers live in functions/commands/)",
     );
   }
   return makeCheck(
     "layout-cli",
-    "warn",
-    "cli/commands/ missing (handlers not yet split)",
+    "error",
+    "cli/index.ts missing",
   );
 }
 
@@ -467,23 +462,25 @@ function partitionQuarantined(
 
 function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
   const results: HealthCheck[] = [];
-  const cliNames = new Set(ctx.cliCommandFiles);
+  // Since Fix #19: handlers live in functions/commands/ (no cli/commands/).
+  // 1:1 rule: every file base name in {functions,constants,types}/commands/
+  // must be declared in COMMAND_BASE_NAMES (or allow-listed).
+  const declared = new Set<string>(COMMAND_BASE_NAMES);
 
-  // functions/commands: 1:1 or allow-listed domain module.
   const fnFiles = ctx.categoryFiles["functions/commands"] ?? [];
   const fnPart = partitionQuarantined(fnFiles);
   const fnViolations = fnPart.active.filter(
-    (name) => !cliNames.has(name) && !COMMAND_DOMAIN_ALLOWLIST.includes(name),
+    (name) => !declared.has(name) && !COMMAND_DOMAIN_ALLOWLIST.includes(name),
   );
   results.push(
     makeCheck(
       "cmd-1to1-fn",
       fnViolations.length === 0 ? "ok" : "error",
       fnViolations.length === 0 && fnPart.quarantined.length === 0
-        ? `${fnFiles.length} file(s) in functions/commands/ valid (1:1 or allow-listed)`
+        ? `${fnFiles.length} file(s) in functions/commands/ declared in COMMAND_BASE_NAMES`
         : fnViolations.length === 0
           ? `quarantined (run zhi health --fix to inspect): ${fnPart.quarantined.join(", ")}`
-          : `not 1:1 and not allow-listed: ${fnViolations.join(", ")}`,
+          : `not declared in COMMAND_BASE_NAMES: ${fnViolations.join(", ")}`,
     ),
   );
   if (fnPart.quarantined.length > 0) {
@@ -499,15 +496,15 @@ function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
   for (const category of ["constants", "types"] as const) {
     const files = ctx.categoryFiles[`${category}/commands`] ?? [];
     const part = partitionQuarantined(files);
-    const violations = part.active.filter((name) => !cliNames.has(name));
+    const violations = part.active.filter((name) => !declared.has(name));
     const label = category === "constants" ? "const" : "types";
     results.push(
       makeCheck(
         `cmd-1to1-${label}`,
         violations.length === 0 ? "ok" : "error",
         violations.length === 0
-          ? `${files.length} file(s) in ${category}/commands/ match cli/commands/`
-          : `no cli/commands/ counterpart: ${violations.join(", ")}`,
+          ? `${files.length} file(s) in ${category}/commands/ declared in COMMAND_BASE_NAMES`
+          : `not declared in COMMAND_BASE_NAMES: ${violations.join(", ")}`,
       ),
     );
     if (part.quarantined.length > 0) {
@@ -521,17 +518,13 @@ function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
     }
   }
 
-  // Orphans: cli/commands/ without a domain module in functions/commands/.
-  const fnNames = new Set(fnFiles);
-  const orphans = ctx.cliCommandFiles.filter((name) => !fnNames.has(name));
+  // cmd-orphan: no more cli/commands/ since Fix #19 — check is retired.
+  // (retained as ok check for clarity)
   results.push(
-    ...makeChecks("cmd-orphan",
-      orphans.length === 0
-        ? [{ status: "ok" as HealthStatus, detail: "every cli/commands/ file has a domain module" }]
-        : orphans.map((name) => ({
-            status: "warn" as HealthStatus,
-            detail: `cli/commands/${name}.ts has no functions/commands/${name}.ts placeholder`,
-          })),
+    makeCheck(
+      "cmd-orphan",
+      "ok",
+      "cli/commands/ removed — handlers live in functions/commands/ (Fix #19)",
     ),
   );
 
@@ -768,12 +761,13 @@ function checkDependenceRules(ctx: HealthContext): HealthCheck[] {
       "functions/flags",
       "functions/shared → functions/flags",
     ),
-    checkImportDependency(
-      ctx,
+    // Since Fix #19: handlers moved into functions/commands/, so
+    // functions/commands → functions/flags imports are now legitimate
+    // (e.g. saveJsonFile). This check is retired.
+    makeCheck(
       "dep-cmd-no-flag-fn",
-      "functions/commands",
-      "functions/flags",
-      "functions/commands → functions/flags",
+      "ok",
+      "functions/commands → functions/flags allowed (handlers merged, Fix #19)",
     ),
     checkImportDependency(
       ctx,
@@ -1208,4 +1202,80 @@ export function runHealthChecks(cwd: string = process.cwd()): HealthCheck[] {
   ];
 
   return checks;
+}
+
+// ==========================================================================
+// Handler (originally in src/cli/commands/health.ts)
+// NOTE: runFix / runHealthChecks are defined in the same file — no import needed.
+// ==========================================================================
+
+
+export function parseHealthArgs(argv: readonly string[]): HealthFlags {
+  const flags: HealthFlags = {
+    fix: false,
+    print: false,
+    save: false,
+    unknown: [],
+  };
+  let i = 0;
+  while (i < argv.length) {
+    const arg = argv[i] as string;
+    switch (arg) {
+      case "--fix": flags.fix = true; i += 1; break;
+      case "--print": flags.print = true; i += 1; break;
+      case "--save": flags.save = true; i += 1; break;
+      default: flags.unknown.push(arg); i += 1;
+    }
+  }
+  return flags;
+}
+
+export async function handleHealth(
+  argv: readonly string[],
+): Promise<ExitCode> {
+  const flags = parseHealthArgs(argv);
+
+  if (flags.unknown.length > 0) {
+    console.error(
+      `[zhi health] Unknown option(s): ${flags.unknown.join(", ")}` +
+        `\n  Usage: zhi health [--fix] [--print] [--save]`,
+    );
+    return ExitCode.USAGE;
+  }
+
+  let checks = runHealthChecks();
+  if (flags.fix) {
+    checks = checks.concat(runFix());
+  }
+
+  const summary = {
+    ok: checks.filter((c) => c.status === "ok").length,
+    warn: checks.filter((c) => c.status === "warn").length,
+    error: checks.filter((c) => c.status === "error").length,
+  };
+
+  if (flags.print) {
+    console.log(JSON.stringify(checks, null, 2));
+  } else {
+    for (const c of checks) {
+      console.log(`[${c.status.padEnd(5)}]  ${c.id.padEnd(16)} ${c.detail ?? ""}`);
+    }
+  }
+
+  if (flags.save) {
+    try {
+      const saved = saveJsonFile("health.json", checks);
+      if (saved === undefined) {
+        console.error("[zhi health] no project root found; nothing saved to .output/");
+      } else {
+        console.error(`[zhi health] saved ${saved} (${checks.length} checks)`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`[zhi health] could not save to .output/: ${msg}`);
+    }
+  }
+
+  // Exit code reflects only check results, not --print/--save
+  return summary.error > 0 ? ExitCode.FAIL : ExitCode.OK;
 }
