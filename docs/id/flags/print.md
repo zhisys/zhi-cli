@@ -68,7 +68,7 @@ ke `head`/`wc -l`.
 | `zhi log` | ` 2026-12-21 08:15:00  exit=0   zhi log --limit 50` (satu entri per baris) | `LogEntry[]` (sesuai `src/types/commands/log.ts`) |
 | `zhi scan:file` | `src/cli/index.ts` (satu path per baris) | `string[]` (path relatif, sesuai `src/types/core/scan.ts`) |
 | `zhi doctor` | ` [ok]  Node version  24.14.0 (need >= 22)` (satu cek per baris) | `DoctorCheck[]` (sesuai `src/types/core/doctor.ts`) |
-| `zhi audit:functions` | `  [warn]  src/functions/commands/scan-file.ts  fs-read-only, jsdoc-tags` (satu temuan per baris) | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
+| `zhi audit:functions` | `  [warn]  src/functions/commands/ts-scan.ts  fs-read-only, jsdoc-tags` (satu temuan per baris) | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
 | `zhi init` | `  [created] .zhi.json  (manifest v1, kind=cli)` (satu langkah per baris) | `InitStep[]` (sesuai `src/types/commands/init.ts`) |
 | `zhi health` | `  [ok]  cmd-1to1-fn  7 file(s) valid (1:1 or allow-listed)` (satu cek per baris) | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
 
@@ -90,7 +90,7 @@ Aturan umum:
 | `src/types/core/cli.ts` | Hapus field `print: boolean` dari `CliFlags` (tidak ada konsumen global lagi) |
 | `src/functions/core/parse-flags.ts` | Hapus penanganan `--print` (flag itu kini milik subcommand, bukan global) |
 | `src/cli/commands/log.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
-| `src/cli/commands/scan-file.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
+| `src/cli/commands/ts-scan.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
 | Subcommand baru | Wajib mendefinisikan `--print` sendiri di parser-nya, default tetap teks, dan mengikuti aturan §4 |
 
 Catatan: menghapus `--print` dari *global* flag **tidak** berarti user

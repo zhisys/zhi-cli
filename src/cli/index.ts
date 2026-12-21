@@ -22,12 +22,12 @@ import { COMMAND_FLAG_MATRIX } from "../constants/shared/commands.js";
 import { ExitCode } from "../constants/shared/exit-codes.js";
 import { parseFlags } from "../functions/shared/parse-flags.js";
 import { appendLog } from "../functions/commands/log.js";
-import { handleAuditFunctions } from "./commands/audit-functions.js";
+import { handleAuditFunctions } from "./commands/ts-functions.js";
 import { handleDoctor } from "./commands/doctor.js";
 import { handleHealth } from "./commands/health.js";
 import { handleInit } from "./commands/init.js";
 import { handleLog } from "./commands/log.js";
-import { handleScanFile } from "./commands/scan-file.js";
+import { handleScanFile } from "./commands/ts-scan.js";
 
 // ---------------------------------------------------------------------------
 // Main

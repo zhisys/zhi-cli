@@ -122,7 +122,7 @@ hanya sah bila base name-nya **persis sama** dengan file di
 | Cek id | Cek | `error` |
 |---|---|---|
 | `cmd-1to1-fn` | tiap file di `functions/commands/` → ada di `cli/commands/` **atau** di allow-list | base name `X` tak ada di `cli/commands/` dan tak di allow-list → `error` |
-| `cmd-1to1-const` | tiap file di `constants/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` (tidak ada allow-list di `constants/` — konstanta domain `audit:functions` saat ini di `constants/commands/scan-file.ts`, nama sah 1:1 dengan `cli/commands/scan-file.ts`) |
+| `cmd-1to1-const` | tiap file di `constants/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` (tidak ada allow-list di `constants/` — konstanta domain `audit:functions` saat ini di `constants/commands/ts-scan.ts`, nama sah 1:1 dengan `cli/commands/ts-scan.ts`) |
 | `cmd-1to1-types` | tiap file di `types/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` |
 | `cmd-orphan` | file di `cli/commands/` tanpa counter-pair di `functions/commands/` | ada `cli/commands/X.ts` tapi tidak ada `functions/commands/X.ts` → `warn` (bukan `error`: handler boleh self-contained; `src-structure.md` §2 mengharuskan modul placeholder — jadi `warn` mengingatkan untuk menambah placeholder. `audit-functions` kini sudah punya placeholder, jadi `warn` hilang) |
 | `cmd-excess` | file di `functions/commands/` yang base name-nya **bukan** anggota `COMMAND_BASE_NAMES` (`src/constants/shared/commands.ts`) | file `X` ada di `functions/commands/` tapi `X` tidak ada di `COMMAND_BASE_NAMES` → `error` (memasuki folder `commands/` harus didaftarkan di `shared/commands.ts` — mencegah file liar tanpa deklarasi) |
@@ -134,7 +134,7 @@ hanya sah bila base name-nya **persis sama** dengan file di
 > **Allow-list** (keputusan #9): `[]` — kosong sejak Fix #13
 > (2026-12-22). `audit-rules.ts` & `audit-targets.ts` sudah dipindah
 > ke `functions/shared/` karena base name-nya tidak 1:1 dengan
-> `cli/commands/audit-functions.ts` (sesuai `src-structure.md` §5.2:
+> `cli/commands/ts-functions.ts` (sesuai `src-structure.md` §5.2:
 > modul bukan command → masuk `shared/`). Mekanisme allow-list tetap
 > di-hardcode di `functions/commands/health.ts` untuk exception di
 > masa depan (keputusan arsitektur, bukan konfigurasi runtime).
@@ -230,7 +230,7 @@ Satu baris per cek, format:
   [ok]    layout-func             functions/{shared,commands,flags} present
   [ok]    flag-1to1-fn            4 file(s) in functions/flags/ have proposals in docs/id/flags/
   [ok]    dep-shared-no-cmd       0 violations (functions/shared → functions/commands)
-  [warn]  cmd-orphan              cli/commands/audit-functions.ts has no functions/commands/audit-functions.ts
+  [warn]  cmd-orphan              cli/commands/ts-functions.ts has no functions/commands/ts-functions.ts
   [skip]  dep-cli-any             not checked (cli/ may import anything)
   [ok]    ts-strict               strict: true
   ...
@@ -329,7 +329,7 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
 | `src/functions/commands/health.ts` (baru) | `runHealthChecks(root: string): Promise<HealthCheck[]>` — implementasi seluruh aturan §3 sebagai fungsi pure-per-aturan yang menerima context (`root`, hasil `readdir` rekursif `src/`, isi `tsconfig.json`, isi `package.json`) dan mengembalikan `HealthCheck[]`. Tiap aturan terisolasi (satu fungsi per cek id) agar mudah diuji & ditambah. `COMMAND_DOMAIN_ALLOWLIST` (§3.2) di-declare di sini. I/O terbatas `node:fs` read-only (pola sama dengan `doctor.ts`). |
 | `src/types/commands/health.ts` (baru) | `type HealthStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface HealthCheck { id: string; status: HealthStatus; detail: string }`; `interface HealthFlags { print: boolean; save: boolean; fix: boolean; unknown: string[] }`. |
 | `src/cli/index.ts` | Tambah `case "health"` → `handleHealth(subcommandArgs)`. |
-| `src/functions/flags/save.ts` | **Tidak berubah** — sudah ada (`saveJsonFile`, `ensureOutputDir`); handler `health` memanggilnya. Pola preseden (semua via `cli/`, bukan modul domain): `doctor.ts` (`saveJsonFile("doctor.json", checks)`), `log.ts` (`"log.json"`), `scan-file.ts` (`scanSaveName(...)`), `audit-functions.ts` (`auditSaveName(...)`). `init.ts` bukan preseden `--save` (keputusan #5 `init.md` — `--save` ditolak), tapi tetap preseden handler di `cli/`. |
+| `src/functions/flags/save.ts` | **Tidak berubah** — sudah ada (`saveJsonFile`, `ensureOutputDir`); handler `health` memanggilnya. Pola preseden (semua via `cli/`, bukan modul domain): `doctor.ts` (`saveJsonFile("doctor.json", checks)`), `log.ts` (`"log.json"`), `ts-scan.ts` (`scanSaveName(...)`), `ts-functions.ts` (`auditSaveName(...)`). `init.ts` bukan preseden `--save` (keputusan #5 `init.md` — `--save` ditolak), tapi tetap preseden handler di `cli/`. |
 | `docs/id/flags/print.md` §4 | Tambah baris `zhi health` ke tabel bentuk output (default teks = satu cek per baris; `--print` = `HealthCheck[]` sesuai `src/types/commands/health.ts`). |
 | `docs/id/flags/save.md` §4 | Tambah baris `zhi health` ke tabel file tujuan: `.output/health.json` berisi `HealthCheck[]` (tanpa suffix — `zhi health` tidak punya `--folder`). |
 
@@ -416,7 +416,7 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
 - `zhi health --unknown-flag` → exit 2 (USAGE), pesan
   "Unknown option(s)".
 - `zhi health --fix` (coming — `fix.md` §8 DoD) → `constants/commands/`
-  di-*gap-fill* (placeholder `audit-functions.ts`, `health.ts`, `init.ts`
+  di-*gap-fill* (placeholder `ts-functions.ts`, `health.ts`, `init.ts`
   bila belum ada); `cmd-orphan` tetap `warn` (cek hanya `functions/commands/`);
   re-run idempoten, exit 0.
 - `zhi health --fix --save` → `.output/health.json` berisi hasil pasca-fix

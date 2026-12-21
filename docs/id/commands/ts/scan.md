@@ -142,7 +142,7 @@ $ zhi scan:file
 src/cli/index.ts
   [fn]  * parseFlags          [5-22]
   [fn]  * dispatch            [24-68]
-src/cli/commands/audit-functions.ts
+src/cli/commands/ts-functions.ts
   [fn]  * parseAuditFunctionsArgs   [28-51]
   [fn]  *~=> handleAuditFunctions   [114-223]
 src/constants/core/exit-codes.ts
@@ -171,13 +171,13 @@ $ zhi scan:file --print
 # Mode path list (opt-out) — hanya daftar path:
 $ zhi scan:file --paths
 src/cli/index.ts
-src/cli/commands/audit-functions.ts
+src/cli/commands/ts-functions.ts
 src/constants/core/exit-codes.ts
 ...
 
 # Mode path list + JSON:
 $ zhi scan:file --paths --print
-["src/cli/index.ts", "src/cli/commands/audit-functions.ts", ...]
+["src/cli/index.ts", "src/cli/commands/ts-functions.ts", ...]
 
 # --folder batasi subtree + detail symbol:
 $ zhi scan:file --folder src/functions
@@ -189,7 +189,7 @@ src/functions/commands/audit-rules.ts
 # --folder default (src/) + --paths:
 $ zhi scan:file --folder --paths
 src/cli/index.ts
-src/functions/commands/scan-file.ts
+src/functions/commands/ts-scan.ts
 ...
 ```
 
@@ -399,11 +399,11 @@ nama, tandai `*` bila exported, `~` bila async (`isAsync`), `=>` bila
 arrow (`isArrow`)), diikuti range baris `[startLine-endLine]`:
 
 ```
-src/functions/commands/scan-file.ts
+src/functions/commands/ts-scan.ts
   [ty]  * ScanOptions        [12-14]
   [ty]  * ScanResult         [16-17]
   [fn]  *~ scanFiles         [22-58]
-src/cli/commands/audit-functions.ts
+src/cli/commands/ts-functions.ts
   [fn]  * parseAuditFunctionsArgs   [26-49]
   [fn]  *~=> handleAuditFunctions   [83-188]
 src/constants/core/exit-codes.ts
@@ -423,7 +423,7 @@ atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
   "truncated": false,
   "files": [
     {
-      "path": "src/functions/commands/scan-file.ts",
+      "path": "src/functions/commands/ts-scan.ts",
       "types": [
         { "name": "ScanOptions", "exported": true, "kind": "type", "startLine": 12, "endLine": 14 },
         { "name": "ScanResult",  "exported": true, "kind": "type", "startLine": 16, "endLine": 17 }
@@ -471,9 +471,9 @@ atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
 | File | Isi |
 |---|---|
 | `src/types/core/scan.ts` | `interface ScanOptions { ext, root, folder, limit, print, paths }`; `type ScanResult = readonly string[]` (mode path list, `--paths`); tipe mode detail symbol (default): `SymbolKind`, `ScannedSymbolBase`, `ScannedFunction`, `ScannedType`, `ScannedConstant`, `ScannedFileSymbols`, `ScanFileJsonOutput` (§4.2). `symbols` diganti `paths` — `paths: boolean` (default `false` = detail symbol). |
-| `src/constants/commands/scan-file.ts` | `DEFAULT_SCAN_EXTS = ["ts", "tsx", "mjs"]` — set extension hardcode (update 2026-12-22: `--ext` dihapus, set tidak dapat diubah dari CLI); `DEFAULT_SCAN_FOLDER = "src"` (default nilai `--folder` tanpa argumen — `docs/id/flags/folder.md` §5.1); `SCAN_ALWAYS_IGNORED = new Set([".git"])` — satu-satunya pengecualian di luar `gitignore-entries.ts` (git menangani sendiri, tidak perlu di-gitignore oleh project) |
-| `src/functions/commands/scan-file.ts` | `scanFiles(options): Promise<string[]>` — DFS iteratif (bukan rekursif, hindari stack overflow di tree dalam), filter extension + pola dari `gitignore-entries.ts` + `SCAN_ALWAYS_IGNORED`, sort, limit. Membangun `Set<string>` pola dari `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED` + `SCAN_ALWAYS_IGNORED` sekali saat modul dimuat (bukan per-panggilan), lalu matching per-segment path (pola berakhir `/` = cocok di level directory mana pun di bawah root; pola `*` = glob sederhana). Helper `extractSymbols(content): ScannedFileSymbols \| null` (mode symbol, §4.2): regex top-level (kolom-0) untuk — (a) function declaration (`^export\s+(async\s+)?function\s+NAMA`), (b) arrow constant (`^export\s+const\s+NAMA\s*=\s*(async\s*)?\(`) → masuk `functions[]` dengan `isArrow: true` (`isAsync: true` bila ada `async`), (c) type alias (`^export\s+type\s+NAMA`), (d) interface (`^export\s+interface\s+NAMA`), (e) constant top-level lain (`^export\s+const\s+NAMA\s*(?::\s*(.+?))?\s*=` yang **bukan** arrow function → masuk `constants[]`). Anchor kolom-0, konsisten dengan `extractFunctions()` di `audit-rules.ts` (Fix #5), tetapi lebih luas: ikut menangkap arrow constant. Setiap match mengisi `ScannedSymbolBase` (`startLine` = baris match; `endLine` via brace-walking, best-effort v1). Handler (mode detail, default) merangkai semua `ScannedFileSymbols[]` + `root`/`ext`/`total`/`truncated` (dari `--limit` vs. jumlah file cocok) menjadi satu objek `ScanFileJsonOutput` sebelum `JSON.stringify` (mode `--print`) atau menulis `.output/scan-file.json` (bila `--save`, mengikuti pola `save.md` §4; dengan `--folder` → `.output/scan-file_<folder>.json`). |
-| `src/cli/commands/scan-file.ts` | Handler: parse arg khusus `scan:file` (`--root`, `--folder` (default `src`, saling eksklusif dengan `--root`), `--limit`, `--paths`, `--print`, `--save`; argumen `--ext` → exit 2, flag dihapus 2026-12-22), panggil `scanFiles` (+ `extractSymbols` selalu, kecuali `--paths`), output teks/JSON, kembalikan `ExitCode`. Helper `scanSaveName(mode, folder)`: `mode` = `"detail"` (default) atau `"paths"` (`--paths`) — bila `--save` + `--folder` aktif, nama file di-suffix: detail → `scan-file${folderSuffix}.json`, paths → `scan-file-paths${folderSuffix}.json` (`docs/id/flags/save.md` §4a); tanpa `--folder` → `scan-file.json` / `scan-file-paths.json` |
+| `src/constants/commands/ts-scan.ts` | `DEFAULT_SCAN_EXTS = ["ts", "tsx", "mjs"]` — set extension hardcode (update 2026-12-22: `--ext` dihapus, set tidak dapat diubah dari CLI); `DEFAULT_SCAN_FOLDER = "src"` (default nilai `--folder` tanpa argumen — `docs/id/flags/folder.md` §5.1); `SCAN_ALWAYS_IGNORED = new Set([".git"])` — satu-satunya pengecualian di luar `gitignore-entries.ts` (git menangani sendiri, tidak perlu di-gitignore oleh project) |
+| `src/functions/commands/ts-scan.ts` | `scanFiles(options): Promise<string[]>` — DFS iteratif (bukan rekursif, hindari stack overflow di tree dalam), filter extension + pola dari `gitignore-entries.ts` + `SCAN_ALWAYS_IGNORED`, sort, limit. Membangun `Set<string>` pola dari `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED` + `SCAN_ALWAYS_IGNORED` sekali saat modul dimuat (bukan per-panggilan), lalu matching per-segment path (pola berakhir `/` = cocok di level directory mana pun di bawah root; pola `*` = glob sederhana). Helper `extractSymbols(content): ScannedFileSymbols \| null` (mode symbol, §4.2): regex top-level (kolom-0) untuk — (a) function declaration (`^export\s+(async\s+)?function\s+NAMA`), (b) arrow constant (`^export\s+const\s+NAMA\s*=\s*(async\s*)?\(`) → masuk `functions[]` dengan `isArrow: true` (`isAsync: true` bila ada `async`), (c) type alias (`^export\s+type\s+NAMA`), (d) interface (`^export\s+interface\s+NAMA`), (e) constant top-level lain (`^export\s+const\s+NAMA\s*(?::\s*(.+?))?\s*=` yang **bukan** arrow function → masuk `constants[]`). Anchor kolom-0, konsisten dengan `extractFunctions()` di `audit-rules.ts` (Fix #5), tetapi lebih luas: ikut menangkap arrow constant. Setiap match mengisi `ScannedSymbolBase` (`startLine` = baris match; `endLine` via brace-walking, best-effort v1). Handler (mode detail, default) merangkai semua `ScannedFileSymbols[]` + `root`/`ext`/`total`/`truncated` (dari `--limit` vs. jumlah file cocok) menjadi satu objek `ScanFileJsonOutput` sebelum `JSON.stringify` (mode `--print`) atau menulis `.output/scan-file.json` (bila `--save`, mengikuti pola `save.md` §4; dengan `--folder` → `.output/scan-file_<folder>.json`). |
+| `src/cli/commands/ts-scan.ts` | Handler: parse arg khusus `scan:file` (`--root`, `--folder` (default `src`, saling eksklusif dengan `--root`), `--limit`, `--paths`, `--print`, `--save`; argumen `--ext` → exit 2, flag dihapus 2026-12-22), panggil `scanFiles` (+ `extractSymbols` selalu, kecuali `--paths`), output teks/JSON, kembalikan `ExitCode`. Helper `scanSaveName(mode, folder)`: `mode` = `"detail"` (default) atau `"paths"` (`--paths`) — bila `--save` + `--folder` aktif, nama file di-suffix: detail → `scan-file${folderSuffix}.json`, paths → `scan-file-paths${folderSuffix}.json` (`docs/id/flags/save.md` §4a); tanpa `--folder` → `scan-file.json` / `scan-file-paths.json` |
 | `src/cli/index.ts` | Dispatch `scan:file` (dicatat sebagai satu string, bukan dua arg) |
 
 ### Parser subcommand

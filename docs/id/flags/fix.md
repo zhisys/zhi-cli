@@ -11,7 +11,7 @@
 
 `zhi health` menghasilkan `warn` untuk `cmd-orphan` (file di
 `cli/commands/` tanpa counter-pair di `functions/commands/`) —
-saat ini satu-satunya `warn` nyata di repo: `audit-functions.ts`.
+saat ini satu-satunya `warn` nyata di repo: `ts-functions.ts`.
 Selain itu, `constants/commands/` punya 3 gap: `audit-functions`,
 `health`, `init` ada di `COMMAND_BASE_NAMES` tapi modulnya belum
 ada di `constants/commands/` (hanya `doctor`, `log`, `scan-file`).
@@ -36,7 +36,7 @@ belum ada, berdasarkan daftar base-name di
 
 Catatan: `cmd-orphan` sendiri hanya memverifikasi
 `functions/commands/` — jadi `warn`-nya hilang saat
-`functions/commands/audit-functions.ts` dibuat, bukan saat
+`functions/commands/ts-functions.ts` dibuat, bukan saat
 `constants/commands/` di-*gap-fill* (yang terakhir tidak
 mengubah status `cmd-orphan`).
 
@@ -136,7 +136,7 @@ placeholder-nya).
 | Daftar | Base name | Modul yang dibuat `--fix` | Status terkini |
 |---|---|---|---|
 | `COMMAND_BASE_NAMES` | `init` | `functions/commands/init.ts`, `constants/commands/init.ts`, `types/commands/init.ts` | `constants/commands/init.ts` **belum ada** → dibuat placeholder; `functions/` & `types/` sudah ada → `[skip]` |
-| `COMMAND_BASE_NAMES` | `audit-functions` | modul di ketiga kategori | `constants/commands/audit-functions.ts` **belum ada** → dibuat; `functions/` dibuat (placeholder baru); `types/` sudah ada → `[skip]` |
+| `COMMAND_BASE_NAMES` | `audit-functions` | modul di ketiga kategori | `constants/commands/ts-functions.ts` **belum ada** → dibuat; `functions/` dibuat (placeholder baru); `types/` sudah ada → `[skip]` |
 | `COMMAND_BASE_NAMES` | `health` | modul di ketiga kategori | `constants/commands/health.ts` **belum ada** → dibuat; `functions/` & `types/` sudah ada → `[skip]` |
 | `COMMAND_BASE_NAMES` | `doctor`, `log`, `scan-file` | modul di ketiga kategori | `constants/commands/doctor.ts` **belum ada** → dibuat; sisanya sudah ada → `[skip]` |
 | `COMING_FLAGS` (`fix`) | `fix` | `functions/flags/fix.ts`, `constants/flags/fix.ts`, `types/flags/fix.ts` | **belum ada** (hanya proposal) → dibuat placeholder |
@@ -215,16 +215,16 @@ ber-prefix `_` tidak di-rename ulang.
 
 ```
 [zhi health --fix]
-  [ok]    fix created src/functions/commands/audit-functions.ts
-  [ok]    fix created src/constants/commands/audit-functions.ts
-  [skip]  fix src/types/commands/audit-functions.ts already exists
+  [ok]    fix created src/functions/commands/ts-functions.ts
+  [ok]    fix created src/constants/commands/ts-functions.ts
+  [skip]  fix src/types/commands/ts-functions.ts already exists
   [skip]  fix src/functions/commands/doctor.ts already exists
   [ok]    fix created src/constants/commands/doctor.ts
   ...
   [ok]    fix created src/constants/commands/health.ts
   [ok]    fix created src/constants/commands/init.ts
   [skip]  fix src/constants/commands/log.ts already exists
-  [skip]  fix src/constants/commands/scan-file.ts already exists
+  [skip]  fix src/constants/commands/ts-scan.ts already exists
   [ok]    fix created src/functions/flags/fix.ts
   [ok]    fix created src/constants/flags/fix.ts
   [ok]    fix created src/types/flags/fix.ts
@@ -279,11 +279,11 @@ ber-prefix `_` tidak di-rename ulang.
   - `shared/commands.ts` & `shared/flags.ts` berisi daftar §4
     (sebelumnya 0 byte — ini *bagian dari* implementasi, bukan
     pre-condition).
-  - `constants/commands/` di-*gap-fill*: `audit-functions.ts`,
+  - `constants/commands/` di-*gap-fill*: `ts-functions.ts`,
     `health.ts`, `init.ts` dibuat placeholder (base names ada di
     `COMMAND_BASE_NAMES` tapi modulnya belum ada di
     `constants/commands/`).
-  - `types/commands/audit-functions.ts` **sudah ada** (JSDoc:
+  - `types/commands/ts-functions.ts` **sudah ada** (JSDoc:
     "Type-only module: no runtime values" — sejak implementasi
     `audit:functions` v1, Fix #4); `--fix` tidak menyentuh,
     `[skip]` di output.
@@ -300,7 +300,7 @@ ber-prefix `_` tidak di-rename ulang.
   — cek ini hanya verifikasi `functions/commands/`, bukan
   `constants/commands/`; gap-fill `constants/commands/` tidak
   mengubah status `cmd-orphan`. `warn` hilang saat
-  `functions/commands/audit-functions.ts` dibuat sebagai bagian
+  `functions/commands/ts-functions.ts` dibuat sebagai bagian
   dari domain `audit:functions` v2.
 - Re-run `zhi health --fix` → byte identik (idempoten), exit 0.
 - `zhi health --fix --save` → `.output/health.json` berisi hasil

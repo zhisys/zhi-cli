@@ -177,8 +177,8 @@ menggunakan input yang salah.
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/scan-file.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = basis + suffix. Basis: mode detail (default) = `scan-file`, mode `--paths` = `scan-file-paths`. Helper `folderSuffix(folder)`: `folder.replace(/[\\/]/g, "_")`. Contoh: `--folder src/functions` (mode detail) → `scan-file_src_functions.json`; `--folder src/functions --paths` → `scan-file-paths_src_functions.json`. |
-| `src/cli/commands/audit-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `audit-functions${suffix}.json`. |
+| `src/cli/commands/ts-scan.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = basis + suffix. Basis: mode detail (default) = `scan-file`, mode `--paths` = `scan-file-paths`. Helper `folderSuffix(folder)`: `folder.replace(/[\\/]/g, "_")`. Contoh: `--folder src/functions` (mode detail) → `scan-file_src_functions.json`; `--folder src/functions --paths` → `scan-file-paths_src_functions.json`. |
+| `src/cli/commands/ts-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `audit-functions${suffix}.json`. |
 | `src/functions/flags/save.ts` | Tidak berubah — `saveJsonFile(name, data)` sudah menerima nama dinamis. |
 
 ## 5. Dampak terhadap Kode yang Sudah Ada
@@ -186,7 +186,7 @@ menggunakan input yang salah.
 | File | Aksi |
 |---|---|
 | `src/cli/commands/log.ts` | Tambah `save: boolean` di `LogSubFlags` + parser; cabang output: tulis `.output/log.json` bila `flags.save`. Tidak menyentuh path `clear` (keputusan #10). |
-| `src/cli/commands/scan-file.ts` | Tambah `save: boolean` di `ScanFileFlags` + parser; tulis `.output/scan-file.json` bila `flags.save`. |
+| `src/cli/commands/ts-scan.ts` | Tambah `save: boolean` di `ScanFileFlags` + parser; tulis `.output/scan-file.json` bila `flags.save`. |
 | `src/types/commands/log.ts` | Tambah `save: boolean` di `LogSubFlags`. |
 | File baru (usulan) | `src/functions/flags/save.ts` (atau serupa) — helper `saveJsonFile(name, data)`: bikin `.output/` bila perlu, tulis file, kembalikan error. Dipakai dua command; mencegah duplikasi. |
 | `src/cli/index.ts`, `src/functions/core/parse-flags.ts` | **Tidak berubah** — `--save` tidak global (lihat §3). |

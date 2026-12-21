@@ -158,7 +158,7 @@ aturan `save.md` §4), pesan sukses ke stderr.
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/doctor.ts` (baru) | Handler: `parseDoctorArgs` (mengenal `--print`, `--save`) + `runChecks()` + `handleDoctor(argv): Promise<ExitCode>`. Pola sama dengan `scan-file.ts`. |
+| `src/cli/commands/doctor.ts` (baru) | Handler: `parseDoctorArgs` (mengenal `--print`, `--save`) + `runChecks()` + `handleDoctor(argv): Promise<ExitCode>`. Pola sama dengan `ts-scan.ts`. |
 | `src/types/core/doctor.ts` (baru) | `type DoctorStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface DoctorCheck { id, status, detail }`; `interface DoctorFlags { print, save, unknown }`. |
 | `src/functions/commands/doctor.ts` (baru) | Kumpulan cek sebagai fungsi pure-per-cek yang menerima context (`cwd`, `process.version`) dan mengembalikan `DoctorCheck[]`. Masing-masing cek terisolasi agar mudah diuji & ditambah. |
 | `src/cli/index.ts` | Tambah `case "doctor"` → `handleDoctor(subcommandArgs)`. |
