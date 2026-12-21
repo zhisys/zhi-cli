@@ -1,15 +1,19 @@
 # Proposal: `zhi health` — Verifikasi Kepatuhan Struktur `src/` terhadap `src-structure.md`
 
-> Status: **PROPOSAL** — belum diimplementasikan.
-> Dibuat: 2026-12-22.
+> Status: **TERIMPLEMENTASI** (v1, 2026-12-22) — 33 entri output
+> (31 cek id; `dep-cli-any` skip permanen), pola handler sama dengan
+> `doctor`. Lihat `CHANGELOG_FIXES.md` Fix #11.
+> Dibuat: 2026-12-22. Diupdate: 2026-12-22 (implementasi v1).
 >
 > **State awal (divalidasi 2026-12-22, commit `6eabecb`):**
 > Seluruh aturan §3 `src-structure.md` terpenuhi di `src/`:
 > 10 subfolder ada, rule 1:1 `commands/` & `flags/` bersih, dependensi
 > import sesuai graf §4, `tsconfig.json` & `package.json` sesuai
-> `AGENTS.md`. `zhi health` di commit ini → 29 cek `ok` + 1 `warn`
-> (`cmd-orphan`: `cli/commands/init.ts` belum punya modul domain di
-> `functions/commands/`) + 1 `skip` (`dep-cli-any`), exit 0.
+> `AGENTS.md`. `zhi health` di commit ini → 30 cek `ok` + 0 `warn` +
+> 1 `skip` (`dep-cli-any`), exit 0 (verifikasi `cmd-orphan`: 5 file
+> `cli/commands/` semua punya counter-pair di `functions/commands/`).
+> Setelah implementasi: 33 entri (31 `ok` + 1 `warn` `cmd-orphan`
+> untuk `audit-functions` + 1 `skip`), exit 0.
 > (Lihat DoD §8 baris pertama.)
 
 ## 1. Ringkasan
@@ -120,7 +124,7 @@ hanya sah bila base name-nya **persis sama** dengan file di
 | `cmd-1to1-fn` | tiap file di `functions/commands/` → ada di `cli/commands/` **atau** di allow-list | base name `X` tak ada di `cli/commands/` dan tak di allow-list → `error` |
 | `cmd-1to1-const` | tiap file di `constants/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` (tidak ada allow-list di `constants/` — konstanta domain `audit:functions` saat ini di `constants/commands/scan-file.ts`, nama sah 1:1 dengan `cli/commands/scan-file.ts`) |
 | `cmd-1to1-types` | tiap file di `types/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` |
-| `cmd-orphan` | file di `cli/commands/` tanpa counter-pair di `functions/commands/` | ada `cli/commands/X.ts` tapi tidak ada `functions/commands/X.ts` → `warn` (bukan `error`: handler boleh self-contained, mis. `init.ts` saat ini; tapi `src-structure.md` §2 mengharuskan modul placeholder — jadi `warn` mengingatkan untuk menambah placeholder) |
+| `cmd-orphan` | file di `cli/commands/` tanpa counter-pair di `functions/commands/` | ada `cli/commands/X.ts` tapi tidak ada `functions/commands/X.ts` → `warn` (bukan `error`: handler boleh self-contained — mis. `audit-functions.ts`, yang logikanya hidup di `audit-rules`/`audit-targets` (allow-list §3.2); tapi `src-structure.md` §2 mengharuskan modul placeholder — jadi `warn` mengingatkan untuk menambah placeholder) |
 
 
 > **Allow-list** (keputusan #9): `["audit-rules", "audit-targets"]` —
@@ -218,12 +222,12 @@ Satu baris per cek, format:
   [ok]    layout-func             functions/{shared,commands,flags} present
   [ok]    flag-1to1-fn            4/4 files have proposals in docs/id/flags/
   [ok]    dep-shared-no-cmd       0 violations
-  [warn]  cmd-orphan              cli/commands/init.ts has no functions/commands/init.ts
+  [warn]  cmd-orphan              cli/commands/audit-functions.ts has no functions/commands/audit-functions.ts
   [skip]  dep-cli-any             not checked (cli/ may import anything)
   [ok]    ts-strict               strict: true
   ...
 ----------------------------------------
-  29 ok · 1 warn · 0 error · 1 skip
+  31 ok · 1 warn · 0 error · 1 skip
 zhi health: 1 warning, structure is compliant.
 ```
 
@@ -377,9 +381,11 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
   §3 `src-structure.md` terpenuhi — tervalidasi: 10 subfolder
   ada, rule 1:1 `commands/`/`flags/` bersih, graf dependensi §4
   tak dilanggar, `tsconfig.json`/`package.json` sesuai
-  `AGENTS.md`) → 29 cek `ok` + 1 `warn` (`cmd-orphan`: `init.ts`
-  belum punya modul domain) + 1 `skip` (`dep-cli-any`), exit 0
-  (`warn` tidak memengaruhi exit code, keputusan #4).
+  `AGENTS.md`, 5 file `cli/commands/` semua punya counter-pair di
+  `functions/commands/`) → 30 cek `ok` + 0 `warn` + 1 `skip`
+  (`dep-cli-any`), exit 0. Setelah implementasi `health` sendiri
+  (commit Fix #11): 31 `ok` + 1 `warn` (`cmd-orphan`:
+  `audit-functions`) + 1 `skip`, exit 0.
 - Cek `ts-*` & `pkg-esm` tidak tumpang-tindih *gagagalan* dengan
   `zhi doctor`: `doctor.checkTsConfig` hanya memeriksa
   *keberadaan* file (status `warn` bila hilang), `zhi health`

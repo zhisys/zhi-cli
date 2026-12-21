@@ -66,6 +66,7 @@ perilaku semua command tidak berubah.
 | `zhi scan:file --paths` | `.output/scan-file-paths.json` | `string[]` (path relatif; sesuai `src/types/core/scan.ts`) |
 | `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/core/doctor.ts`) |
 | `zhi audit:functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
+| `zhi health` | `.output/health.json` | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
 
 **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan nilai
 `--folder` yang efektif (default `src` bila flag tanpa nilai). Aturan

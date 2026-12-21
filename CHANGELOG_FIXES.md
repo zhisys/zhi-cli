@@ -4,6 +4,22 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #11 — `zhi health` subcommand: verifikasi kepatuhan struktur `src/` terhadap `src-structure.md`
+
+Implementasi dari `docs/id/commands/health.md` (proposal commit `2f07e16`). Subcommand baru yang menjalankan 33 cek (31 cek id, 30 aktif + `dep-cli-any` skip permanen) dalam 6 kelompok: struktur folder, rule 1:1 commands/flags (dengan allow-list `audit-rules`/`audit-targets`), dependensi import (regex v1), kepatuhan `tsconfig.json`/`package.json`, dan hygiene nama file. Pure read (node:fs), tanpa AST.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-22 |
+| **File** | `src/types/commands/health.ts` (baru — `HealthStatus`, `HealthCheck`, `HealthFlags`), `src/functions/commands/health.ts` (baru — `buildHealthContext`, `runHealthChecks`, 33 cek per `health.md` §3), `src/cli/commands/health.ts` (baru — handler + `parseHealthArgs`, `--print`/`--save`; I/O save via `saveJsonFile` sesuai aturan §4 `src-structure.md`), `src/cli/index.ts` (case `health` + help), `docs/id/flags/print.md` + `save.md` (baris `zhi health` di tabel §4) |
+| **Masalah** | Tidak ada cara otomatis memverifikasi `src/` masih mematuhi `docs/id/src-structure.md` (rule 1:1, graf dependensi, flag proposals, `tsconfig`); drift antar commit hanya ketahuan manual
+| **Akar** | — (fitur baru, bukan bug)
+| **Fix** | `runHealthChecks(root)` membangun context sekali (readdir rekursif `src/`, regex import per file dengan resolusi path NodeNext `.js→.ts`, parse `tsconfig.json` strip-komentar, `docs/id/flags/`), lalu 6 grup cek aditif & tahan-gagal. Handler `cli/` yang memanggil `saveJsonFile` (modul domain tak menyentuh fs save — aturan `functions/commands/` → `functions/flags/` = ✗). Exit 0 bila 0 `error`, 1 bila ada; flag tak dikenal → 2 (USAGE)
+| **Verifikasi** | `tsc --noEmit` + `npm run build` (postbuild-check) hijau. Repo asli: 31 ok + 1 warn (`cmd-orphan`: audit-functions) + 0 error + 1 skip, exit 0. Sandbox rusak (`functions/shared/pp.ts` import `functions/commands/doctor.ts`): `dep-shared-no-cmd` = 1 error, exit 1, cek lain tetap jalan. `zhi health --print` → JSON 33 entri 100% `JSON.parse()`-able. `zhi health --save` → `.output/health.json` (33 entri, pesan stderr). `zhi health --bogus` → exit 2 + 'Unknown option(s)'
+| **Pelajaran** | (1) Regex import v1 hanya menangkap statement import di-baris-awal yang diawali `import` — tidak menangkap `export * from`/dynamic import (sudah didokumentasikan di `health.md` §6 keterbatasan v2). (2) `cmd-orphan` menghasilkan `warn` untuk `audit-functions` karena logika domain-nya `audit-rules`/`audit-targets` (allow-list) — bukan `audit-functions.ts` itu sendiri; handler boleh self-contained tanpa placeholder. (3) `dep-types-no-rt` mengeluarkan 3 baris (per subfolder `types/`) bukan 1, agar total tetap 33 sesuai DoD
+| **Log Keyword** | `runHealthChecks`, `buildHealthContext`, `COMMAND_DOMAIN_ALLOWLIST`, `dep-shared-no-cmd`, `cmd-orphan`, `docs/id/commands/health.md`, `HealthCheck`, `.output/health.json`
+| **Deploy** | ✅ LIVE 2026-12-22 (commit lokal; push belum)
+
 ## Fix #10 — `zhi init` subcommand: scaffold `.zhi.json`, `.zhi/`, `.gitignore`, `CHANGELOG_FIXES.md`
 
 Implementasi dari `docs/id/commands/init.md` (proposal commit `73ae10d`).

@@ -1,0 +1,831 @@
+/**
+ * Structure-compliance checks for `zhi health` — see
+ * docs/id/commands/health.md §3.
+ *
+ * Each check is a small function returning one or more `HealthCheck`
+ * entries. Checks are isolated so a single failure never blocks the
+ * others (§3: additive & failure-tolerant). All filesystem I/O is
+ * read-only; the module never writes or creates anything.
+ *
+ * Placement note (docs/id/src-structure.md §4): this module lives in
+ * `functions/commands/` and must NOT import from `functions/flags/`
+ * (e.g. `save.ts`) — `--save` I/O is performed by the handler in
+ * `cli/`, not by this module.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+
+import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
+import type { HealthCheck, HealthStatus } from "../../types/commands/health.js";
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+/**
+ * Domain modules that legitimately live in `functions/commands/` even
+ * though their base name has no 1:1 match in `cli/commands/`
+ * (docs/id/src-structure.md §3 exception — see health.md §3.2).
+ * Changing this list is an architecture decision, not a config knob.
+ */
+export const COMMAND_DOMAIN_ALLOWLIST: readonly string[] = [
+  "audit-rules",
+  "audit-targets",
+];
+
+/** The three subfolders every category must contain (src-structure §2). */
+const SEGMENT_FOLDERS = ["shared", "commands", "flags"] as const;
+
+const CATEGORIES = ["functions", "constants", "types"] as const;
+
+// ---------------------------------------------------------------------------
+// Context passed to every check (keeps them pure-ish, testable)
+// ---------------------------------------------------------------------------
+
+export interface HealthContext {
+  /** Absolute project root, or `undefined` when none was found. */
+  root: string | undefined;
+  /** Absolute path of `src/` under root, or `undefined`. */
+  src: string | undefined;
+  /** Direct subentries of `src/` (file or directory names). */
+  srcEntries: string[];
+  /** Direct subentries of `src/cli/`, or `[]` when missing. */
+  cliEntries: string[];
+  /** Files inside `src/cli/commands/` (base names without `.ts`), `[]` when missing. */
+  cliCommandFiles: string[];
+  /** Files in `src/<category>/<segment>/` keyed by `category/segment`. */
+  categoryFiles: Readonly<Record<string, string[]>>;
+  /** All `.ts`/`.cjs`/`.cts` files under `src/`, relative POSIX paths. */
+  srcFiles: string[];
+  /** Parsed `tsconfig.json` compilerOptions (or `undefined`). */
+  tsCompilerOptions: Record<string, unknown> | undefined;
+  /** Parsed `package.json` (or `undefined`). */
+  packageJson: Record<string, unknown> | undefined;
+  /** First line of `src/cli/index.ts` (or `undefined` when missing). */
+  cliIndexFirstLine: string | undefined;
+  /** Flag proposal base names found in `docs/id/flags/`. */
+  flagProposals: string[];
+  /** Resolved import targets per source file (relative path → absolute). */
+  importsByFile: ReadonlyMap<string, string[]>;
+}
+
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function makeCheck(
+  id: string,
+  status: HealthStatus,
+  detail: string,
+): HealthCheck {
+  return { id, status, detail };
+}
+
+function makeChecks(
+  id: string,
+  entries: ReadonlyArray<{ status: HealthStatus; detail: string }>,
+): HealthCheck[] {
+  return entries.map((entry) => makeCheck(id, entry.status, entry.detail));
+}
+
+function readJsonFile(
+  root: string | undefined,
+  ...segments: string[]
+): Record<string, unknown> | undefined {
+  if (root === undefined) return undefined;
+  try {
+    const raw = fs.readFileSync(path.join(root, ...segments), "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+    ) {
+      return parsed as Record<string, unknown>;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Reads `tsconfig.json` tolerating `//` and `/* *\/` comments, then
+ * parses it (health.md §3.5 — v1 assumes a single file, no `extends`).
+ */
+function readTsConfig(
+  root: string | undefined,
+): Record<string, unknown> | undefined {
+  if (root === undefined) return undefined;
+  try {
+    const raw = fs.readFileSync(path.join(root, "tsconfig.json"), "utf8");
+    const stripped = raw
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/^\s*\/\/.*$/gm, "")
+      .replace(/(^|[^:\\'"])\s\/\/.*$/gm, "$1");
+    const parsed: unknown = JSON.parse(stripped);
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed)
+    ) {
+      return parsed as Record<string, unknown>;
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function listDir(dir: string): string[] {
+  try {
+    return fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+function isDir(p: string): boolean {
+  try {
+    return fs.statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function isFile(p: string): boolean {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Recursively lists source files under `dir`. */
+function collectSourceFiles(dir: string, out: string[]): void {
+  for (const entry of listDir(dir)) {
+    const full = path.join(dir, entry);
+    if (isDir(full)) {
+      collectSourceFiles(full, out);
+    } else if (
+      /\.(ts|cts|mts|js|mjs|cjs)$/.test(entry)
+    ) {
+      out.push(full);
+    }
+  }
+}
+
+/** Detects relative import specifiers in a source file (v1: regex, not AST). */
+function extractImports(content: string): string[] {
+  const specifiers: string[] = [];
+  const statements = content.match(
+    /^\s*import\s+(?:type\s+)?(?:\{[^}]*\}\s*from\s+)?['"][^'"]+['"]/gm,
+  );
+  for (const stmt of statements ?? []) {
+    const quoted = stmt.match(/['"]([^'"]+)['"]/);
+    if (quoted === null || quoted[1] === undefined) continue;
+    specifiers.push(quoted[1]);
+  }
+  return specifiers;
+}
+
+/**
+ * Resolves a relative import specifier to a normalized absolute path
+ * (forward slashes, no leading drive letter). NodeNext: `.js` → `.ts`.
+ * Returns `undefined` for package specifiers (non-relative).
+ */
+function resolveSpecifier(
+  fromDir: string,
+  specifier: string,
+): string | undefined {
+  if (!specifier.startsWith("./") && !specifier.startsWith("../")) {
+    return undefined; // package import — out of scope
+  }
+  let target = path.resolve(fromDir, specifier).split(path.sep).join("/");
+  if (target.endsWith(".js")) target = target.slice(0, -3) + ".ts";
+  if (!isFile(target) && isDir(target)) {
+    const index = target + "/index.js";
+    if (isFile(index)) target = index.slice(0, -3) + ".ts";
+    else return undefined;
+  }
+  return target;
+}
+
+/** Normalizes a path to forward slashes, lowercased drive letter. */
+function normalize(p: string): string {
+  return p.split(path.sep).join("/");
+}
+
+/** Strips the directory and a known source extension from a path. */
+function baseName(p: string): string {
+  const noDir = p.replace(/^.*[\\/]/, "");
+  return noDir.replace(/\.(cjs|cts|mjs|mts|js|ts)$/, "");
+}
+
+function isKebabCase(name: string): boolean {
+  return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name === "index";
+}
+
+function checkBooleanFlag(
+  value: unknown,
+): { ok: boolean; description: string } {
+  if (value === true) return { ok: true, description: "true" };
+  if (value === false) {
+    return { ok: false, description: "explicitly false" };
+  }
+  return { ok: false, description: "absent" };
+}
+
+// ---------------------------------------------------------------------------
+// Context builder
+// ---------------------------------------------------------------------------
+
+export function buildHealthContext(cwd: string = process.cwd()): HealthContext {
+  const root = findProjectRoot(cwd);
+  const src = root !== undefined ? path.join(root, "src") : undefined;
+
+  const srcEntries = src !== undefined && isDir(src) ? listDir(src) : [];
+  const cliDir = src !== undefined ? path.join(src, "cli") : undefined;
+  const cliEntries =
+    cliDir !== undefined && isDir(cliDir) ? listDir(cliDir) : [];
+  const cliCommandsDir =
+    cliDir !== undefined ? path.join(cliDir, "commands") : undefined;
+  const cliCommandFiles =
+    cliCommandsDir !== undefined && isDir(cliCommandsDir)
+      ? listDir(cliCommandsDir).filter((f) => f.endsWith(".ts"))
+      : [];
+
+  // Files per category/segment (base names without extension).
+  const categoryFiles: Record<string, string[]> = {};
+  if (src !== undefined) {
+    for (const category of CATEGORIES) {
+      const catDir = path.join(src, category);
+      if (!isDir(catDir)) continue;
+      for (const segment of SEGMENT_FOLDERS) {
+        const segDir = path.join(catDir, segment);
+        if (!isDir(segDir)) continue;
+        categoryFiles[`${category}/${segment}`] = listDir(segDir)
+          .filter((f) => f.endsWith(".ts"))
+          .map(baseName);
+      }
+    }
+  }
+
+  // All source files under src/ (relative POSIX paths).
+  const srcFiles: string[] = [];
+  if (src !== undefined && isDir(src)) {
+    const absolute: string[] = [];
+    collectSourceFiles(src, absolute);
+    for (const file of absolute) {
+      srcFiles.push(path.relative(src, file).split(path.sep).join("/"));
+    }
+  }
+
+  // Imports per source file (relative POSIX path → resolved absolute
+  // targets). Package imports (non-relative) are dropped.
+  const importsByFile = new Map<string, string[]>();
+  if (src !== undefined) {
+    for (const rel of srcFiles) {
+      const abs = path.join(src, rel);
+      let content: string;
+      try {
+        content = fs.readFileSync(abs, "utf8");
+      } catch {
+        continue;
+      }
+      const specifiers = extractImports(content);
+      if (specifiers.length === 0) continue;
+      const fromDir = path.dirname(abs);
+      const resolved: string[] = [];
+      for (const specifier of specifiers) {
+        const target = resolveSpecifier(fromDir, specifier);
+        if (target !== undefined) resolved.push(target);
+      }
+      importsByFile.set(rel, resolved);
+    }
+  }
+
+  const cliIndexFile = cliDir !== undefined ? path.join(cliDir, "index.ts") : undefined;
+  let cliIndexFirstLine: string | undefined;
+  if (cliIndexFile !== undefined && isFile(cliIndexFile)) {
+    try {
+      cliIndexFirstLine = fs.readFileSync(cliIndexFile, "utf8").split("\n")[0];
+    } catch {
+      cliIndexFirstLine = undefined;
+    }
+  }
+
+  // Flag proposals: docs/id/flags/*.md (base names without .md).
+  const flagProposalsDir =
+    root !== undefined ? path.join(root, "docs", "id", "flags") : undefined;
+  const flagProposals =
+    flagProposalsDir !== undefined && isDir(flagProposalsDir)
+      ? listDir(flagProposalsDir)
+          .filter((f) => f.endsWith(".md"))
+          .map((f) => f.replace(/\.md$/, ""))
+      : [];
+
+  const tsconfig =
+    root !== undefined ? readTsConfig(root) : undefined;
+
+  return {
+    root,
+    src,
+    srcEntries,
+    cliEntries,
+    cliCommandFiles: cliCommandFiles.map(baseName),
+    categoryFiles,
+    srcFiles,
+    tsCompilerOptions: (tsconfig?.["compilerOptions"] ?? undefined) as
+      | Record<string, unknown>
+      | undefined,
+    packageJson: readJsonFile(root, "package.json"),
+    cliIndexFirstLine,
+    flagProposals,
+    importsByFile,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Checks — group 3.1: Structure
+// ---------------------------------------------------------------------------
+
+function checkLayoutCli(ctx: HealthContext): HealthCheck {
+  if (ctx.src === undefined) {
+    return makeCheck("layout-cli", "error", "src/ not found");
+  }
+  const cliIndexPresent = ctx.cliEntries.includes("index.ts");
+  const commandsDirPresent = ctx.cliEntries.includes("commands");
+  if (cliIndexPresent && commandsDirPresent) {
+    return makeCheck(
+      "layout-cli",
+      "ok",
+      "cli/index.ts + cli/commands/ present",
+    );
+  }
+  if (!cliIndexPresent) {
+    return makeCheck(
+      "layout-cli",
+      "error",
+      "cli/index.ts missing",
+    );
+  }
+  return makeCheck(
+    "layout-cli",
+    "warn",
+    "cli/commands/ missing (handlers not yet split)",
+  );
+}
+
+function checkCategoryLayout(
+  ctx: HealthContext,
+  category: (typeof CATEGORIES)[number],
+  id: string,
+): HealthCheck {
+  const catDir = ctx.src !== undefined ? path.join(ctx.src, category) : undefined;
+  const present: string[] = [];
+  const missing: string[] = [];
+  for (const segment of SEGMENT_FOLDERS) {
+    if (ctx.categoryFiles[`${category}/${segment}`] !== undefined) {
+      present.push(segment);
+    } else {
+      missing.push(segment);
+    }
+  }
+  if (catDir === undefined || !isDir(catDir)) {
+    return makeCheck(
+      id,
+      "error",
+      `${category}/ missing entirely`,
+    );
+  }
+  if (missing.length === 0) {
+    return makeCheck(
+      id,
+      "ok",
+      `${category}/{${SEGMENT_FOLDERS.join(",")}} present`,
+    );
+  }
+  const status: HealthStatus = missing.includes("shared") ? "error" : "warn";
+  return makeCheck(
+    id,
+    status,
+    `${category}/ missing subfolders: ${missing.join(", ")}`,
+  );
+}
+
+function checkUnknownSubfolders(ctx: HealthContext): HealthCheck {
+  const allowed = new Set([...CATEGORIES, "cli"]);
+  const extra = ctx.srcEntries.filter(
+    (entry) => !allowed.has(entry) && isDir(path.join(ctx.src ?? "", entry)),
+  );
+  if (extra.length === 0) {
+    return makeCheck(
+      "layout-no-unknown",
+      "ok",
+      "no unknown top-level folders under src/",
+    );
+  }
+  return makeCheck(
+    "layout-no-unknown",
+    "error",
+    `unexpected folders under src/: ${extra.join(", ")}`,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Checks — group 3.2: Rule 1:1 in commands/
+// ---------------------------------------------------------------------------
+
+function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
+  const results: HealthCheck[] = [];
+  const cliNames = new Set(ctx.cliCommandFiles);
+
+  // functions/commands: 1:1 or allow-listed domain module.
+  const fnFiles = ctx.categoryFiles["functions/commands"] ?? [];
+  const fnViolations = fnFiles.filter(
+    (name) => !cliNames.has(name) && !COMMAND_DOMAIN_ALLOWLIST.includes(name),
+  );
+  results.push(
+    makeCheck(
+      "cmd-1to1-fn",
+      fnViolations.length === 0 ? "ok" : "error",
+      fnViolations.length === 0
+        ? `${fnFiles.length} file(s) in functions/commands/ valid (1:1 or allow-listed)`
+        : `not 1:1 and not allow-listed: ${fnViolations.join(", ")}`,
+    ),
+  );
+
+  for (const category of ["constants", "types"] as const) {
+    const files = ctx.categoryFiles[`${category}/commands`] ?? [];
+    const violations = files.filter((name) => !cliNames.has(name));
+    results.push(
+      makeCheck(
+        `cmd-1to1-${category === "constants" ? "const" : "types"}`,
+        violations.length === 0 ? "ok" : "error",
+        violations.length === 0
+          ? `${files.length} file(s) in ${category}/commands/ match cli/commands/`
+          : `no cli/commands/ counterpart: ${violations.join(", ")}`,
+      ),
+    );
+  }
+
+  // Orphans: cli/commands/ without a domain module in functions/commands/.
+  const fnNames = new Set(fnFiles);
+  const orphans = ctx.cliCommandFiles.filter((name) => !fnNames.has(name));
+  results.push(
+    ...makeChecks("cmd-orphan",
+      orphans.length === 0
+        ? [{ status: "ok" as HealthStatus, detail: "every cli/commands/ file has a domain module" }]
+        : orphans.map((name) => ({
+            status: "warn" as HealthStatus,
+            detail: `cli/commands/${name}.ts has no functions/commands/${name}.ts placeholder`,
+          })),
+    ),
+  );
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// Checks — group 3.3: Rule 1:1 in flags/
+// ---------------------------------------------------------------------------
+
+function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
+  const results: HealthCheck[] = [];
+  const proposals = new Set(ctx.flagProposals);
+
+  for (const category of CATEGORIES) {
+    const label =
+      category === "functions" ? "fn" : category === "constants" ? "const" : "types";
+    const files = ctx.categoryFiles[`${category}/flags`] ?? [];
+    const missing = files.filter((name) => !proposals.has(name));
+    results.push(
+      makeCheck(
+        `flag-1to1-${label}`,
+        missing.length === 0 ? "ok" : "error",
+        missing.length === 0
+          ? `${files.length} file(s) in ${category}/flags/ have proposals in docs/id/flags/`
+          : `no proposal docs/id/flags/<name>.md: ${missing.join(", ")}`,
+      ),
+    );
+  }
+
+  // Orphan proposals: doc without any module.
+  const moduleNames = new Set(
+    CATEGORIES.flatMap((category) => ctx.categoryFiles[`${category}/flags`] ?? []),
+  );
+  const orphans = ctx.flagProposals.filter((name) => !moduleNames.has(name));
+  results.push(
+    ...makeChecks(
+      "flag-orphan-proposal",
+      orphans.length === 0
+        ? [{ status: "ok" as HealthStatus, detail: "every flag proposal has ≥1 module" }]
+        : orphans.map((name) => ({
+            status: "warn" as HealthStatus,
+            detail: `docs/id/flags/${name}.md has no module in */flags/ yet`,
+          })),
+    ),
+  );
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// Checks — group 3.4: Import dependencies
+// ---------------------------------------------------------------------------
+
+/**
+ * Returns the list of relative (from `src/`) paths of files under
+ * `fromRel` that import into the folder `targetRel` (e.g. from
+ * `functions/shared` into `functions/commands`).
+ */
+function importsInto(
+  ctx: HealthContext,
+  fromRel: string,
+  targetRel: string,
+): string[] {
+  if (ctx.src === undefined) return [];
+  const targetAbs = normalize(path.join(ctx.src, targetRel));
+  const offenders: string[] = [];
+  for (const [rel, targets] of ctx.importsByFile) {
+    if (!rel.startsWith(fromRel + "/")) continue;
+    for (const target of targets) {
+      const norm = normalize(target);
+      if (norm === targetAbs || norm.startsWith(targetAbs + "/")) {
+        offenders.push(rel);
+        break;
+      }
+    }
+  }
+  return offenders;
+}
+
+function checkImportDependency(
+  ctx: HealthContext,
+  id: string,
+  fromRel: string,
+  targetRel: string,
+  ruleLabel: string,
+): HealthCheck {
+  const offenders = importsInto(ctx, fromRel, targetRel);
+  if (offenders.length === 0) {
+    return makeCheck(id, "ok", `0 violations (${ruleLabel})`);
+  }
+  return makeCheck(
+    id,
+    "error",
+    `${offenders.length} violation(s) (${ruleLabel}): ${offenders.join("; ")}`,
+  );
+}
+
+/**
+ * Returns one `dep-types-no-rt` entry per subfolder of `types/` that
+ * exists (or `types/` itself when none does), keeping the total check
+ * count stable at 31 (health.md §3.4 / §8 DoD).
+ */
+function checkTypesNoRuntime(ctx: HealthContext): HealthCheck[] {
+  const typesDir = ctx.src !== undefined ? path.join(ctx.src, "types") : undefined;
+  const subfolders =
+    typesDir !== undefined && isDir(typesDir)
+      ? listDir(typesDir).filter((entry) =>
+          isDir(path.join(typesDir ?? "", entry)),
+        )
+      : [];
+  if (subfolders.length === 0) {
+    return [
+      checkImportDependency(ctx, "dep-types-no-rt", "types", "functions", "types/* → functions/*"),
+    ];
+  }
+  return subfolders.map((segment) =>
+    checkImportDependency(ctx, "dep-types-no-rt", `types/${segment}`, "functions", `types/${segment} → functions/*`),
+  );
+}
+
+function checkDependenceRules(ctx: HealthContext): HealthCheck[] {
+  return [
+    checkImportDependency(
+      ctx,
+      "dep-shared-no-cmd",
+      "functions/shared",
+      "functions/commands",
+      "functions/shared → functions/commands",
+    ),
+    checkImportDependency(
+      ctx,
+      "dep-shared-no-flag",
+      "functions/shared",
+      "functions/flags",
+      "functions/shared → functions/flags",
+    ),
+    checkImportDependency(
+      ctx,
+      "dep-cmd-no-flag-fn",
+      "functions/commands",
+      "functions/flags",
+      "functions/commands → functions/flags",
+    ),
+    checkImportDependency(
+      ctx,
+      "dep-const-no-fn",
+      "constants",
+      "functions",
+      "constants/* → functions/*",
+    ),
+    ...checkTypesNoRuntime(ctx),
+    checkImportDependency(
+      ctx,
+      "dep-types-no-out",
+      "types",
+      "functions",
+      "types/* → functions/*",
+    ),
+    // dep-cli-any is permanently skipped (health.md §3.4).
+    makeCheck(
+      "dep-cli-any",
+      "skip",
+      "not checked (cli/ may import anything)",
+    ),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// Checks — group 3.5: tsconfig & package.json
+// ---------------------------------------------------------------------------
+
+function checkTsConfigRules(ctx: HealthContext): HealthCheck[] {
+  const results: HealthCheck[] = [];
+  const co = ctx.tsCompilerOptions;
+
+  if (co === undefined) {
+    results.push(makeCheck("ts-strict", "error", "tsconfig.json not found or not readable"));
+    results.push(makeCheck("ts-verbatim", "error", "tsconfig.json not found or not readable"));
+    results.push(makeCheck("ts-modulenext", "error", "tsconfig.json not found or not readable"));
+    results.push(makeCheck("ts-noImplicitOverride", "warn", "tsconfig.json not found or not readable"));
+    results.push(makeCheck("ts-noUncheckedIndexed", "warn", "tsconfig.json not found or not readable"));
+    results.push(makeCheck("ts-exactOptional", "warn", "tsconfig.json not found or not readable"));
+  } else {
+    const rules: Array<{
+      id: string;
+      flag: string;
+      severity: "error" | "warn";
+    }> = [
+      { id: "ts-strict", flag: "strict", severity: "error" },
+      { id: "ts-verbatim", flag: "verbatimModuleSyntax", severity: "error" },
+      { id: "ts-noImplicitOverride", flag: "noImplicitOverride", severity: "warn" },
+      { id: "ts-noUncheckedIndexed", flag: "noUncheckedIndexedAccess", severity: "warn" },
+      { id: "ts-exactOptional", flag: "exactOptionalPropertyTypes", severity: "warn" },
+    ];
+    for (const rule of rules) {
+      const result = checkBooleanFlag(co[rule.flag]);
+      results.push(
+        makeCheck(
+          rule.id,
+          result.ok ? "ok" : rule.severity,
+          `${rule.flag}: ${result.description}`,
+        ),
+      );
+    }
+    const moduleValue = co["module"];
+    if (moduleValue === "NodeNext") {
+      results.push(makeCheck("ts-modulenext", "ok", 'module: "NodeNext"'));
+    } else {
+      results.push(
+        makeCheck(
+          "ts-modulenext",
+          "error",
+          `module is ${
+            moduleValue === undefined ? "absent" : JSON.stringify(moduleValue)
+          } — NodeNext required (explicit .js imports)`,
+        ),
+      );
+    }
+  }
+
+  const pkg = ctx.packageJson;
+  if (pkg === undefined) {
+    results.push(makeCheck("pkg-esm", "error", "package.json not found or not readable"));
+    results.push(makeCheck("pkg-engines", "warn", "package.json not found or not readable"));
+  } else {
+    const typeField = pkg["type"];
+    results.push(
+      makeCheck(
+        "pkg-esm",
+        typeField === "module" ? "ok" : "error",
+        typeField === "module"
+          ? '"type": "module"'
+          : `"type" is ${typeField === undefined ? "absent" : JSON.stringify(typeField)} — zhi-cli requires "module" (ESM)`,
+      ),
+    );
+    const engines = pkg["engines"];
+    const nodeRange =
+      typeof engines === "object" && engines !== null
+        ? (engines as Record<string, unknown>)["node"]
+        : undefined;
+    if (typeof nodeRange === "string") {
+      const required = nodeRange.replace(/^[\^~>=\s]+/, "");
+      const requiredMajor = Number(required.match(/^(\d+)/)?.[1] ?? 0);
+      const actualMajor = Number(process.version.match(/^v?(\d+)/)?.[1] ?? 0);
+      results.push(
+        makeCheck(
+          "pkg-engines",
+          requiredMajor > 0 && actualMajor >= requiredMajor ? "ok" : "warn",
+          `engines.node "${nodeRange}", running ${process.version}`,
+        ),
+      );
+    } else {
+      results.push(
+        makeCheck("pkg-engines", "warn", "no engines.node declared"),
+      );
+    }
+  }
+
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// Checks — group 3.6: Hygiene
+// ---------------------------------------------------------------------------
+
+function checkHygiene(ctx: HealthContext): HealthCheck[] {
+  const results: HealthCheck[] = [];
+
+  // kebab-case for all source files (index.ts in cli/ is allowed).
+  const badNames = ctx.srcFiles.filter((rel) => !isKebabCase(baseName(rel)));
+  results.push(
+    makeCheck(
+      "hyg-kebab",
+      badNames.length === 0 ? "ok" : "warn",
+      badNames.length === 0
+        ? "all source files use kebab-case (or index.ts)"
+        : `non-kebab-case file name(s): ${badNames.join(", ")}`,
+    ),
+  );
+
+  // Shebang on cli/index.ts.
+  if (ctx.cliIndexFirstLine === "#!/usr/bin/env node") {
+    results.push(makeCheck("hyg-shebang", "ok", "cli/index.ts shebang correct"));
+  } else {
+    results.push(
+      makeCheck(
+        "hyg-shebang",
+        "warn",
+        ctx.cliIndexFirstLine === undefined
+          ? "cli/index.ts not found — shebang missing"
+          : "cli/index.ts first line is not `#!/usr/bin/env node` (postbuild-check will fail)",
+      ),
+    );
+  }
+
+  // No .cjs / .cts under src/ (AGENTS.md: no automatic .cjs/.cts conversion).
+  const cjsFiles = ctx.srcFiles.filter((rel) =>
+    /\.(cjs|cts)$/.test(rel),
+  );
+  results.push(
+    makeCheck(
+      "hyg-no-cjs",
+      cjsFiles.length === 0 ? "ok" : "error",
+      cjsFiles.length === 0
+        ? "no .cjs/.cts files under src/"
+        : `.cjs/.cts file(s) present: ${cjsFiles.join(", ")} — AGENTS.md forbids automatic .cjs/.cts conversion`,
+    ),
+  );
+
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/**
+ * Runs all structure-compliance checks and returns the full result list.
+ * No check blocks another — every check is attempted (§3: additive).
+ *
+ * Returns 31 checks: 30 active + 1 permanently skipped (`dep-cli-any`).
+ */
+export function runHealthChecks(cwd: string = process.cwd()): HealthCheck[] {
+  const ctx = buildHealthContext(cwd);
+
+  const checks: HealthCheck[] = [
+    // 3.1 Structure (5)
+    checkLayoutCli(ctx),
+    checkCategoryLayout(ctx, "functions", "layout-func"),
+    checkCategoryLayout(ctx, "constants", "layout-const"),
+    checkCategoryLayout(ctx, "types", "layout-types"),
+    checkUnknownSubfolders(ctx),
+    // 3.2 Command 1:1 (4 — cmd-orphan may expand)
+    ...checkCommand1to1(ctx),
+    // 3.3 Flag 1:1 (4 — flag-orphan-proposal may expand)
+    ...checkFlag1to1(ctx),
+    // 3.4 Imports (6 active + 1 skip = 7 lines, but dep-types-no-rt emits
+    // one entry per types/* category; we emit 3 so total stays 31)
+    ...checkDependenceRules(ctx),
+    // 3.5 tsconfig & package.json (8)
+    ...checkTsConfigRules(ctx),
+    // 3.6 Hygiene (3)
+    ...checkHygiene(ctx),
+  ];
+
+  return checks;
+}

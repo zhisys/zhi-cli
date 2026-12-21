@@ -23,6 +23,7 @@ import { parseFlags } from "../functions/shared/parse-flags.js";
 import { appendLog } from "../functions/commands/log.js";
 import { handleAuditFunctions } from "./commands/audit-functions.js";
 import { handleDoctor } from "./commands/doctor.js";
+import { handleHealth } from "./commands/health.js";
 import { handleInit } from "./commands/init.js";
 import { handleLog } from "./commands/log.js";
 import { handleScanFile } from "./commands/scan-file.js";
@@ -72,6 +73,8 @@ async function main(): Promise<ExitCode> {
       return handleScanFile(subcommandArgs);
     case "doctor":
       return handleDoctor(subcommandArgs);
+    case "health":
+      return handleHealth(subcommandArgs);
     case "init":
       return handleInit(subcommandArgs);
     case "audit:functions":
@@ -96,6 +99,7 @@ function printHelp(): void {
     "  log           Show recorded command history (see .zhi/log.json)",
     "  scan:file     Scan for .ts/.tsx files (or --ext …) in the project",
     "  doctor        Diagnose the environment (Node, build tooling, layout)",
+    "  health        Verify src/ structure against docs/id/src-structure.md",
     "  init          Scaffold per-project zhi state (.zhi.json, .zhi/, .gitignore, CHANGELOG_FIXES.md)",
     "  audit:functions  Audit src/functions/ against zhi conventions\n" +
     "                   (input: .output/scan-file.json from zhi scan:file)",
