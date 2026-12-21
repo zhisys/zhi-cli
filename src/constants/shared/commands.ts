@@ -23,19 +23,45 @@ export const COMMAND_BASE_NAMES = [
 
 export type CommandBaseName = (typeof COMMAND_BASE_NAMES)[number];
 
+// ---------------------------------------------------------------------------
+// Command ↔ flag combination
+// ---------------------------------------------------------------------------
+
+/**
+ * One row of `COMMAND_FLAG_MATRIX`.
+ *
+ * - `flag: FlagBaseName` — the flag is accepted by this command
+ *   (parsed by its handler).
+ * - `flag: null` — the flag is NOT accepted by this command;
+ *   `note` explains why (removed, rejected by design, …).
+ *
+ * An optional `commingFlag` (only meaningful when `flag` names a
+ * flag that is not yet implemented) carries the same reference as
+ * `COMMING_FLAGS[].commingFlag` in `src/constants/shared/flags.ts`.
+ */
 export type CommandFlagEntry =
-  | { flag: FlagBaseName; note?: string }
-  | { flag: null; note: string };
+  | {
+      flag: FlagBaseName;
+      /** Why this flag is unavailable for this command (required when `flag` names a comming flag). */
+      note?: string;
+      /** Reference to the proposal / changelog entry for a not-yet-implemented flag. */
+      commingFlag?: string;
+    }
+  | {
+      flag: null;
+      /** Explanation of why the (unnamed) flag is unavailable. */
+      note: string;
+      commingFlag?: undefined;
+    };
 
 export interface CommandFlagCombination {
   command: CommandBaseName;
-  /**
-   * Flags this command accepts. An entry with `flag: null` marks a
-   * flag that is NOT available for this command; its `note` explains
-   * why (e.g. removed, not implemented, rejected by design).
-   */
   flags: readonly CommandFlagEntry[];
 }
+
+// ---------------------------------------------------------------------------
+// Matrix
+// ---------------------------------------------------------------------------
 
 /**
  * Which flags each subcommand actually accepts, per its parser
@@ -52,6 +78,10 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
       { flag: "folder" },
       { flag: "print" },
       { flag: "save" },
+      {
+        flag: null,
+        note: "--ext not applicable (audit:functions audits .ts files in a given folder, no extension filter)",
+      },
     ],
   },
   {
@@ -64,7 +94,11 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "health",
     flags: [
-      { flag: "fix", note: "proposed (docs/id/flags/fix.md), not yet implemented" },
+      {
+        flag: "fix",
+        note: "not yet implemented",
+        commingFlag: "docs/id/flags/fix.md (proposal — zhi health --fix)",
+      },
       { flag: "print" },
       { flag: "save" },
     ],
@@ -73,6 +107,10 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
     command: "init",
     flags: [
       { flag: "print" },
+      {
+        flag: null,
+        note: "--save rejected by design (init.md decision #5: init produces state, not data to save)",
+      },
     ],
   },
   {
@@ -83,12 +121,13 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
       { flag: "print" },
       { flag: "save" },
       { flag: "since" },
+      {
+        flag: null,
+        note: "--clear is a subcommand, not a flag; not listed here",
+      },
     ],
   },
   {
-    // --symbols was removed on 2026-12-22 (detail-symbol mode is now
-    // the default; --paths is the opt-out). --root & --limit are
-    // parsed inline. See src/cli/commands/scan-file.ts.
     command: "scan-file",
     flags: [
       { flag: "ext" },
@@ -98,6 +137,10 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
       { flag: "print" },
       { flag: "root" },
       { flag: "save" },
+      {
+        flag: null,
+        note: "--symbols removed on 2026-12-22 (detail-symbol mode is now the default; --paths is the opt-out)",
+      },
     ],
   },
 ] as const;
