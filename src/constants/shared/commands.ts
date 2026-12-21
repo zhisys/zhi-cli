@@ -13,12 +13,12 @@ import type { FlagBaseName } from "./flags.js";
  * §3). Adding a new subcommand = adding its base name here.
  */
 export const COMMAND_BASE_NAMES = [
-  "audit-functions",
   "doctor",
   "health",
   "init",
   "log",
-  "scan-file",
+  "ts-functions",
+  "ts-scan",
 ] as const;
 
 export type CommandBaseName = (typeof COMMAND_BASE_NAMES)[number];
@@ -75,17 +75,13 @@ export interface CommandFlagCombination {
  */
 export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
-    command: "audit-functions",
+    command: "ts-functions",
     description:
       "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi scan:file)",
     flags: [
       { flag: "folder" },
       { flag: "print" },
       { flag: "save" },
-      {
-        flag: null,
-        note: "--ext not applicable (audit:functions audits .ts files in a given folder, no extension filter)",
-      },
     ],
   },
   {
@@ -137,16 +133,19 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
     ],
   },
   {
-    command: "scan-file",
-    description: "Scan for .ts/.tsx files (or --ext …) in the project",
+    command: "ts-scan",
+    description: "Scan for .ts/.tsx/.mjs files (extension set hardcoded) in the project",
     flags: [
-      { flag: "ext" },
       { flag: "folder" },
       { flag: "limit" },
       { flag: "paths" },
       { flag: "print" },
       { flag: "root" },
       { flag: "save" },
+      {
+        flag: null,
+        note: "--ext removed on 2026-12-22 (extension set {ts,tsx,mjs} is hardcoded in DEFAULT_SCAN_EXTS)",
+      },
       {
         flag: null,
         note: "--symbols removed on 2026-12-22 (detail-symbol mode is now the default; --paths is the opt-out)",

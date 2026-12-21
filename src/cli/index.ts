@@ -149,8 +149,8 @@ function printHelp(command?: string): void {
 }
 
 function displayKey(command: string): string {
-  if (command === "audit-functions") return "audit:functions";
-  if (command === "scan-file") return "scan:file";
+  if (command === "ts-functions") return "audit:functions";
+  if (command === "ts-scan") return "scan:file";
   return command;
 }
 
