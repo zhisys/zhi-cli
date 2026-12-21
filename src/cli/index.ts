@@ -61,9 +61,11 @@ async function main(): Promise<ExitCode> {
       return ExitCode.OK;
     case "help":
     case "--help":
-    case "-h":
-      printHelp();
+    case "-h": {
+      const sub = subcommand === "help" ? subcommandArgs[0] : undefined;
+      printHelp(sub);
       return ExitCode.OK;
+    }
     case "version":
     case "--version":
       console.log("zhi-cli (development build)");
@@ -101,36 +103,55 @@ function formatFlag(entry: (typeof COMMAND_FLAG_MATRIX)[number]["flags"][number]
   return tail ? `  ${label}  ${tail}` : `  ${label}`;
 }
 
-function printHelp(): void {
+/**
+ * Print help. When `command` is given, show only that command's flag
+ * details; otherwise list every command (no flags).
+ */
+function printHelp(command?: string): void {
   const lines: string[] = [
     "zhi — Zhi System CLI",
     "",
     "Usage:",
     "  zhi <command> [options]",
-    "",
-    "Commands:",
-    "  (none)        Show this help",
-    "  help          Show this help",
-    "  version       Show version",
   ];
 
-  for (const combo of COMMAND_FLAG_MATRIX) {
-    const displayKey =
-      combo.command === "audit-functions" ? "audit:functions"
-      : combo.command === "scan-file" ? "scan:file"
-      : combo.command;
-    lines.push(`  ${displayKey.padEnd(16)} ${combo.description}`);
-
-    const flags = combo.flags;
-    if (flags.length > 0) {
-      lines.push("");
-      for (const entry of flags) {
-        lines.push(formatFlag(entry));
-      }
+  if (command !== undefined) {
+    const combo = COMMAND_FLAG_MATRIX.find(
+      (c) => c.command === command || displayKey(c.command) === command,
+    );
+    if (combo === undefined) {
+      console.log(`No help found for command "${command}".`);
+      return;
     }
+    lines.push(`zhi ${displayKey(combo.command)} [options]`);
+    lines.push("");
+    lines.push(combo.description);
+    lines.push("");
+    lines.push("Flags:");
+    for (const entry of combo.flags) {
+      lines.push(formatFlag(entry));
+    }
+    console.log(lines.join("\n"));
+    return;
+  }
+
+  lines.push("");
+  lines.push("Commands:");
+  lines.push("  (none)        Show this help");
+  lines.push("  help          Show this help");
+  lines.push("  version       Show version");
+
+  for (const combo of COMMAND_FLAG_MATRIX) {
+    lines.push(`  ${displayKey(combo.command).padEnd(16)} ${combo.description}`);
   }
 
   console.log(lines.join("\n"));
+}
+
+function displayKey(command: string): string {
+  if (command === "audit-functions") return "audit:functions";
+  if (command === "scan-file") return "scan:file";
+  return command;
 }
 
 // ---------------------------------------------------------------------------
