@@ -493,9 +493,9 @@ JSON dicetak `JSON.stringify(data, null, 2)`, stdout 100% parseable
 Menulis isi JSON yang sama ke `.output/audit-functions.json` (nama tetap,
 overwrite; aturan `save.md` §4), pesan sukses ke stderr.
 
-## 4a. Flag `--folder` — Auto-Scan Sebelum Audit (Fix #9, proposal)
+## 4a. Flag `--folder` — Auto-Scan Sebelum Audit (Fix #9)
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
 > `--folder` di sini mengacu pada `docs/id/flags/folder.md` (Fix #8):
 > flag value-taking, default `src`, scan dibatasi ke subtree folder,
 > path hasil relatif terhadap project root.
@@ -687,7 +687,7 @@ zhi audit:functions --folder src/functions
   instruksi `zhi scan:file --ext ts --root src/functions --save` dicetak
   ke stderr, tidak ada output lain.
 
-**`--folder` (Fix #9, §4a — PROPOSAL):**
+**`--folder` (Fix #9, §4a — TERIMPLEMENTASI 2026-12-22):**
 - `zhi audit:functions --folder src/functions` menjalankan
   `scanFiles({ ext: ["ts"], folder: "src/functions" })` secara internal,
   lanjut audit hanya bila scan sukses; path bersubsidi langsung jadi target

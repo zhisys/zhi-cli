@@ -1,8 +1,8 @@
 # Proposal: `--save` — Simpan Hasil Command ke `.output/`
 
 > Status: **TERIMPLEMENTASI** (v1, 2026-12-21) — `log` & `scan:file` + helper `output-dir.ts`.
-> §4a (suffix nama file berdasarkan `--folder`): **PROPOSAL** (Fix #9) — belum diimplementasikan.
-> Dibuat: 2026-12-21. Diupdate: 2026-12-22 (§4a).
+> §4a (suffix nama file berdasarkan `--folder`): **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
+> Dibuat: 2026-12-21. Diupdate: 2026-12-22 (§4a implemented).
 
 ## 1. Konteks
 
@@ -102,9 +102,9 @@ Aturan umum:
   selesai, log terbaca) — jika data-nya sendiri gagal, exit code
   mengikuti error tersebut dan **tidak** ada file yang ditulis.
 
-## 4a. Suffix Nama File Berdasarkan `--folder` (proposal, Fix #9)
+## 4a. Suffix Nama File Berdasarkan `--folder` (Fix #9)
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
 > Bergantung pada `--folder` di `scan:file` (Fix #8, `docs/id/flags/folder.md`).
 
 ### Masalah yang Diatasi

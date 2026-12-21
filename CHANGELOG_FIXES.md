@@ -4,6 +4,28 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #9 — `--folder` di `audit:functions` + suffix nama file `--save`
+
+Implementasi dari `docs/id/flags/save.md` §4a &
+`docs/id/commands/audit/functions.md` §4a:
+1. `zhi audit:functions --folder <dir>` menjalankan `scanFiles()`
+   secara in-memory sebelum audit — bypass `.output/scan-file.json`.
+2. `--save` di `scan:file` & `audit:functions` dengan `--folder`
+   menghasilkan file `.output/` dengan suffix nama folder
+   (mis. `.output/scan-file_src_functions.json`).
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-22 |
+| **File** | `src/types/audit.ts` (`folder: string \| undefined` di `AuditFunctionsFlags`), `src/cli/commands/audit-functions.ts` (parser `--folder`, helper `auditSaveName()`, branch `--folder` yang memanggil `scanFiles()` in-memory + `findProjectRoot`), `src/cli/commands/scan-file.ts` (helper `scanSaveName()`, `--save` dengan suffix bila `--folder` aktif), `docs/id/flags/save.md` (§4a status → TERIMPLEMENTASI), `docs/id/commands/audit/functions.md` (§4a status → TERIMPLEMENTASI) |
+| **Masalah** | (1) `audit:functions` bergantung `.output/scan-file.json` yang harus digenerate terpisah; (2) hasil `--folder` di `scan:file --save` menimpa file `--root`/CWD yang sama — tidak ada cara menyimpan hasil scan subtree yang berbeda secara paralel |
+| **Akar** | — (fitur baru, bukan bug) |
+| **Fix** | (1) `audit:functions --folder`: panggil `scanFiles({ ext: ["ts"], folder })` → target absolut via `path.join(projectRoot, rel)`, audit berjalan hanya bila scan sukses, exit `ENV_GUARD` (3) bila folder tidak ada; (2) helper `folderSuffix(folder)` (`folder.split(/[\\/]/).join("_")`) → nama file `scan-file${suffix}.json` / `scan-file-symbols${suffix}.json` / `audit-functions${suffix}.json`; tanpa `--folder` nama lama tetap dipakai |
+| **Verifikasi** | typecheck + build hijau. `scan:file --folder --save` → `.output/scan-file_src.json` (23 file). `scan:file --folder src/functions --save` → `.output/scan-file_src_functions.json` (8 file). `scan:file --folder src/functions --symbols --save` → `.output/scan-file-symbols_src_functions.json`. `scan:file --save` (tanpa `--folder`) → `.output/scan-file.json` (tidak berubah). `audit:functions --folder src/functions` → 46 warn, exit 0. `audit:functions --folder src/functions --save` → `.output/audit-functions_src_functions.json`. `audit:functions --folder src/nonexistent` → exit 3 (ENV_GUARD). `audit:functions --folder` (default `src`) → 64 warn + 5 error, exit 1. Pipeline lama `audit:functions` (via `.output/scan-file.json`) tidak berubah → exit 0 |
+| **Pelajaran** | `--folder` di `audit:functions` memakai `scanFiles()` yang sudah di-handle di Fix #8 — tidak perlu duplikasi logika scan. Suffix file `--save` menggunakan regex `split(/[\\/]/).join("_")` agar Windows (backslash) dan Unix (slash) menghasilkan nama file yang sama |
+| **Log Keyword** | `auditSaveName`, `scanSaveName`, `folderSuffix`, `audit:functions --folder`, `scan-file_src.json`, `audit-functions_src_functions.json`, `docs/id/flags/save.md §4a` |
+| **Deploy** | ✅ LIVE 2026-12-22 (commit lokal; push belum) |
+
 ## Fix #8 — `zhi scan:file --folder`: batasi scan ke subtree, default `src`
 
 Implementasi dari `docs/id/flags/folder.md`: flag `--folder` (value-taking,

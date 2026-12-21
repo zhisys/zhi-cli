@@ -7,12 +7,15 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ExitCode } from "../../constants/exit-codes.js";
+import { DEFAULT_SCAN_FOLDER } from "../../constants/scan.js";
+import { findProjectRoot } from "../../functions/ensure-zhi-dir.js";
 import { saveJsonFile } from "../../functions/output-dir.js";
 import { auditFile } from "../../functions/audit-rules.js";
 import {
   AUDIT_FUNCTIONS_ROOT,
   resolveAuditTargets,
 } from "../../functions/audit-targets.js";
+import { scanFiles } from "../../functions/scan.js";
 import type {
   AuditFileReport,
   AuditFunctionFinding,
@@ -23,6 +26,7 @@ import type {
 /**
  * Parsed arguments specific to `zhi audit:functions`.
  * `--print` and `--save` are subcommand-local (print.md §3 / save.md §3);
+ * `--folder` auto-scans a subtree before auditing (§4a, Fix #9);
  * anything else lands in `unknown`.
  */
 export function parseAuditFunctionsArgs(
@@ -31,23 +35,62 @@ export function parseAuditFunctionsArgs(
   const flags: AuditFunctionsFlags = {
     print: false,
     save: false,
+    folder: undefined,
     unknown: [],
   };
 
-  for (const arg of argv) {
+  let i = 0;
+  while (i < argv.length) {
+    const arg = argv[i] as string;
     switch (arg) {
       case "--print":
         flags.print = true;
+        i += 1;
         break;
       case "--save":
         flags.save = true;
+        i += 1;
         break;
+      case "--folder": {
+        // --folder is value-taking with a default (§4a / folder.md §5.1):
+        //   --folder          → DEFAULT_SCAN_FOLDER ("src")
+        //   --folder <path>   → <path>
+        //   --folder ""       → USAGE: explicit empty value is not valid
+        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
+        if (next === undefined || next.startsWith("-")) {
+          flags.folder = DEFAULT_SCAN_FOLDER;
+          i += 1;
+        } else if (next === "") {
+          flags.unknown.push("--folder");
+          flags.unknown.push(next);
+          i += 2;
+        } else {
+          flags.folder = next;
+          i += 2;
+        }
+        break;
+      }
       default:
         flags.unknown.push(arg);
+        i += 1;
     }
   }
 
   return flags;
+}
+
+/**
+ * Builds the `.output/` file name for `--save`, appending a `--folder`
+ * suffix when active (docs/id/flags/save.md §4a):
+ *   `--folder src/functions` → `audit-functions_src_functions.json`
+ *   `--folder` (default)     → `audit-functions_src.json`
+ * No `--folder`              → `audit-functions.json` (legacy, unchanged).
+ * Slash separators (both `/` and `\` for Windows) become underscores.
+ */
+function auditSaveName(folder: string | undefined): string {
+  if (folder === undefined) return "audit-functions.json";
+  const suffix = folder.split(/[\\/]/).join("_");
+  return `audit-functions_${suffix}.json`;
 }
 
 // ---------------------------------------------------------------------------
@@ -119,44 +162,89 @@ export async function handleAuditFunctions(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi audit:functions] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi audit:functions [--print] [--save]`,
+        `\n  Usage: zhi audit:functions [--print] [--save] [--folder <dir>]`,
     );
     return ExitCode.USAGE;
   }
 
-  const resolved = resolveAuditTargets();
-  if (resolved.status === "missing") {
-    console.error(
-      "[zhi audit:functions] .output/scan-file.json not found.\n" +
-        "  Run: zhi scan:file --ext ts --root src/functions --save\n" +
-        "zhi audit:functions: cannot start — missing input data.",
-    );
-    return ExitCode.FAIL;
-  }
-  if (resolved.status === "invalid") {
-    console.error(
-      "[zhi audit:functions] .output/scan-file.json tidak sesuai harapan.\n" +
-        `  Ditemukan path bersubsisi: ${resolved.offending
-          .map((s) => `"${s}"`)
-          .join(", ")}\n` +
-        "  (expected flat file names from --root src/functions;\n" +
-        "   run: zhi scan:file --ext ts --root src/functions --save)",
-    );
-    return ExitCode.FAIL;
-  }
+  // --- Resolve audit targets: --folder path (§4a) or legacy .output path ---
+  // §4a: when --folder is given, run scanFiles() in-memory and use its
+  // results directly — no .output/scan-file.json prerequisite.
+  let targets: string[];   // absolute paths to audit
+  let projectRoot: string; // project root (for relative-path computation)
 
-  if (resolved.targets.length === 0) {
-    console.error(
-      "[zhi audit:functions] 0 files from .output/scan-file.json (nothing to audit).",
-    );
-    return ExitCode.OK;
+  if (flags.folder !== undefined) {
+    // --folder path (§4a, Fix #9): auto-scan, audit only if scan succeeds.
+    const projectRootFound = findProjectRoot(process.cwd());
+    if (projectRootFound === undefined) {
+      console.error(
+        "[zhi audit:functions] no project root found; --folder requires a project root.",
+      );
+      return ExitCode.ENV_GUARD;
+    }
+    projectRoot = projectRootFound;
+    try {
+      const scanResult = await scanFiles({
+        ext: ["ts"],
+        folder: flags.folder,
+      });
+      targets = scanResult.map((rel) =>
+        path.join(projectRoot, rel.split("/").join(path.sep)),
+      );
+      if (targets.length === 0) {
+        console.error(
+          `[zhi audit:functions] 0 files from --folder ${flags.folder} (nothing to audit).`,
+        );
+        return ExitCode.OK;
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(`[zhi audit:functions] ${message}`);
+      // ENV_GUARD for folder-related errors, FAIL otherwise.
+      if (/not a directory|does not exist|mutually exclusive|no project root/.test(message)) {
+        return ExitCode.ENV_GUARD;
+      }
+      return ExitCode.FAIL;
+    }
+  } else {
+    // Legacy path: read .output/scan-file.json (resolveAuditTargets, §4).
+    const resolved = resolveAuditTargets();
+    if (resolved.status === "missing") {
+      console.error(
+        "[zhi audit:functions] .output/scan-file.json not found.\n" +
+          "  Run: zhi scan:file --ext ts --root src/functions --save\n" +
+          "  or use: zhi audit:functions --folder src/functions\n" +
+          "zhi audit:functions: cannot start — missing input data.",
+      );
+      return ExitCode.FAIL;
+    }
+    if (resolved.status === "invalid") {
+      console.error(
+        "[zhi audit:functions] .output/scan-file.json tidak sesuai harapan.\n" +
+          `  Ditemukan path bersubsisi: ${resolved.offending
+            .map((s) => `"${s}"`)
+            .join(", ")}\n` +
+          "  (expected flat file names from --root src/functions;\n" +
+          "   run: zhi scan:file --ext ts --root src/functions --save\n" +
+          "   or use: zhi audit:functions --folder src/functions)",
+      );
+      return ExitCode.FAIL;
+    }
+    projectRoot = resolved.projectRoot;
+    targets = resolved.targets;
+    if (targets.length === 0) {
+      console.error(
+        "[zhi audit:functions] 0 files from .output/scan-file.json (nothing to audit).",
+      );
+      return ExitCode.OK;
+    }
   }
 
   // Per-function granularity (§1): one AuditFileReport per file that has
   // at least one function declaration. Files without any function
   // declaration are dropped (auditFile returns null).
   const reports: AuditFileReport[] = [];
-  for (const abs of resolved.targets) {
+  for (const abs of targets) {
     let content: string;
     try {
       content = fs.readFileSync(abs, "utf8");
@@ -164,8 +252,7 @@ export async function handleAuditFunctions(
       // Unreadable file → contributes no report (failure-tolerant, §3).
       continue;
     }
-    const rel =
-      path.relative(resolved.projectRoot, abs).split(path.sep).join("/");
+    const rel = path.relative(projectRoot, abs).split(path.sep).join("/");
     const report = auditFile(rel, content);
     if (report !== null) reports.push(report);
   }
@@ -203,7 +290,7 @@ export async function handleAuditFunctions(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile("audit-functions.json", reports);
+      saved = saveJsonFile(auditSaveName(flags.folder), reports);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi audit:functions] could not save to .output/: ${message}`);

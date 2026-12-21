@@ -179,6 +179,21 @@ function mapScanError(message: string): ExitCode {
   return ExitCode.FAIL;
 }
 
+/**
+ * Builds the `.output/` file name for `--save` on `zhi scan:file`
+ * (docs/id/flags/save.md §4a):
+ *   `--folder src/functions` → `scan-file_src_functions.json`
+ *   `--folder` (default src)  → `scan-file_src.json`
+ *   no `--folder`             → `scan-file.json` (legacy, unchanged)
+ * In symbols mode the base is `scan-file-symbols` instead of `scan-file`.
+ * Slash separators (`/` and `\`) become underscores.
+ */
+function scanSaveName(base: "scan-file" | "scan-file-symbols", folder: string | undefined): string {
+  if (folder === undefined) return `${base}.json`;
+  const suffix = folder.split(/[\\/]/).join("_");
+  return `${base}_${suffix}.json`;
+}
+
 export async function handleScanFile(
   argv: readonly string[],
 ): Promise<ExitCode> {
@@ -312,7 +327,7 @@ export async function handleScanFile(
     if (flags.save) {
       let saved: string | undefined;
       try {
-        saved = saveJsonFile("scan-file-symbols.json", output);
+        saved = saveJsonFile(scanSaveName("scan-file-symbols", flags.folder), output);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi scan:file] could not save to .output/: ${message}`);
@@ -347,7 +362,7 @@ export async function handleScanFile(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile("scan-file.json", [...result]);
+      saved = saveJsonFile(scanSaveName("scan-file", flags.folder), [...result]);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi scan:file] could not save to .output/: ${message}`);
