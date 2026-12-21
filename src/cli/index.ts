@@ -9,29 +9,48 @@
  *   --dry-run   Show what would be done without executing
  *   --force     Override safety guards (use with caution)
  *   --print     Print output to stdout without side effects
+ *
+ * Dispatch strategy:
+ *   1. Find the first positional arg (the subcommand name, if any).
+ *   2. Everything *after* the subcommand is handed to its handler
+ *      untouched (handlers parse their own args).
+ *   3. Everything *before* the subcommand (global flags) is validated
+ *      via parseFlags() — unknown global flags → USAGE error.
  */
 
 import process from "node:process";
 import { ExitCode } from "../constants/exit-codes.js";
 import { parseFlags } from "../functions/parse-flags.js";
+import { appendLog } from "../functions/log.js";
+import { handleLog } from "./commands/log.js";
 
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
-async function main(): Promise<number> {
-  const flags = parseFlags(process.argv.slice(2));
+async function main(): Promise<ExitCode> {
+  const rawArgs = process.argv.slice(2);
 
-  // Unknown flags → USAGE error
-  if (flags.unknown.length > 0) {
+  // First positional = subcommand name; everything before it is global.
+  const subcommandIndex = rawArgs.findIndex((arg) => !arg.startsWith("-"));
+  const subcommand: string | undefined =
+    subcommandIndex === -1 ? undefined : rawArgs[subcommandIndex];
+  const globalArgs =
+    subcommandIndex === -1 ? rawArgs : rawArgs.slice(0, subcommandIndex);
+  const subcommandArgs =
+    subcommandIndex === -1 ? [] : rawArgs.slice(subcommandIndex + 1);
+
+  // Validate global flags only.
+  const globalFlags = parseFlags(globalArgs);
+  if (globalFlags.unknown.length > 0) {
     console.error(
-      `[zhi] Unknown option(s): ${flags.unknown.join(", ")}` +
+      `[zhi] Unknown option(s): ${globalFlags.unknown.join(", ")}` +
         `\n  Usage: zhi [command] [--dry-run] [--force] [--print]`,
     );
     return ExitCode.USAGE;
   }
 
-  switch (flags.command) {
+  switch (subcommand) {
     case undefined:
       printHelp();
       return ExitCode.OK;
@@ -40,12 +59,14 @@ async function main(): Promise<number> {
     case "-h":
       printHelp();
       return ExitCode.OK;
-    case "--version":
     case "version":
+    case "--version":
       console.log("zhi-cli (development build)");
       return ExitCode.OK;
+    case "log":
+      return handleLog(subcommandArgs);
     default:
-      console.error(`[zhi] Unknown command: "${flags.command}"`);
+      console.error(`[zhi] Unknown command: "${subcommand}"`);
       return ExitCode.USAGE;
   }
 }
@@ -61,6 +82,7 @@ function printHelp(): void {
     "  (none)        Show this help",
     "  help          Show this help",
     "  version       Show version",
+    "  log           Show recorded command history (see .zhi/log.json)",
     "",
     "Options:",
     "  --dry-run     Preview actions without executing",
@@ -82,6 +104,25 @@ function printHelp(): void {
 
 main()
   .then((code) => {
+    // Best-effort: record this invocation in the per-project history
+    // (docs/id/commands/log.md). A logging failure must never change the
+    // command's own exit code.
+    const rawArgs = process.argv.slice(2);
+    const command = rawArgs.find((arg) => !arg.startsWith("-")) ?? "";
+    const rest = rawArgs.filter((arg) => arg !== command && !arg.startsWith("-"));
+    const trailingFlags = rawArgs.filter((arg) => arg.startsWith("-"));
+    try {
+      appendLog({
+        cmd: command,
+        args: [...rest, ...trailingFlags],
+        ts: new Date().toISOString(),
+        exit: code,
+      });
+    } catch (err) {
+      console.error(
+        `[zhi] could not record command history (ignored): ${String(err)}`,
+      );
+    }
     process.exitCode = code;
   })
   .catch((err: unknown) => {
