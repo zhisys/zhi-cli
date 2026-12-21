@@ -35,7 +35,12 @@ dan menampilkan hasil pemindaian. Default extension yang dipindai adalah
 | 1 | Nama command | `scan:file` (nama command tunggal, bukan subcommand bertingkat) |
 | 2 | Default extension | `.ts`, `.tsx` |
 | 3 | Extension lain | Override via flag `--ext` (repeatable: `--ext js --ext jsx`) |
-| 4 | Root scan | CWD secara default; `--root <path>` untuk override |
+| 4 | Root scan | CWD secara default; `--folder <dir>` untuk membatasi ke subtree
+                  (path hasil relatif terhadap project root, default `src`
+                  bila flag tanpa nilai). `--root <path>` masih tersedia
+                  untuk scan di luar project root (jalur lama, jalur
+                  flat). Kedua flag saling eksklusif — keduanya → USAGE 2.
+                  Detail: `docs/id/flags/folder.md`. |
 | 5 | Output default | Teks: daftar path relatif, satu per baris |
 | 6 | Output JSON | `--print`: array string (path relatif) — mode path list. Mode symbol (`--symbols --print`) → objek `ScanFileJsonOutput` (envelope; lihat §4.2). |
 | 7 | Batas hasil | `--limit <n>` (default tak terbatas); entri terlama? tidak — hanya membatasi total, bukan window temporal |
@@ -55,11 +60,13 @@ Options:
   --ext <ext>       Tambah extension untuk dipindai (tanpa titik, repeatable).
                     Default: ts, tsx. Flag ini MENIMPA default bila diberikan
                     minimal satu kali.
-  --root <path>   Root directory untuk scan. Default: CWD.
   --folder <dir>  Batasi scan ke subtree folder (default `src` bila flag
                   diberikan tanpa nilai). Path hasil relatif terhadap
                   project root. Saling eksklusif dengan `--root`.
                   Lihat docs/id/flags/folder.md.
+  --root <path>   Root directory untuk scan di luar project root (jalur
+                  lama; flat, relatif terhadap `--root`). Saling
+                  eksklusif dengan `--folder`. Default: CWD.
   --limit <n>     Batasi total hasil yang ditampilkan (bilangan bulat ≥ 1).
   --print         Output JSON array ke stdout (tanpa teks).
   --include <glob>  (v2, belum diimplementasikan) — filter tambahan berbasis glob.
@@ -206,7 +213,9 @@ export interface ScannedConstant extends ScannedSymbolBase {
 }
 
 export interface ScannedFileSymbols {
-  /** Path relative to `--root` (same convention as path-list mode). */
+  /** Path relative to `--folder` (project-root-relative, bersubsidi)
+   *  when `--folder` is used; relative to `--root` in legacy mode.
+   *  Same convention as path-list mode. */
   readonly path: string;
   /** Present only when at least one function declaration was found. */
   readonly functions?: readonly ScannedFunction[];
@@ -428,7 +437,10 @@ flag global tetap diverifikasi terpisah di `index.ts`).
   (`node_modules/`, `dist/`, `.output/`, `.zhi/`, `.env`, `.env.*`,
   `*.log`) serta `.git/` tidak pernah muncul di hasil — diverifikasi
   dengan membuat file uji sementara di tiap folder tersebut.
-- `zhi scan:file --root /nonexistent` → exit 3.
+- `zhi scan:file --folder src/nonexistent` → exit 3 (ENV_GUARD, folder tidak ada).
+- `zhi scan:file --folder` (default `src`) → path bersubsidi `src/...` → exit 0.
+- `zhi scan:file --root /nonexistent` → exit 3 (jalur lama, masih valid).
+- `zhi scan:file --folder --root x` → exit 2 (USAGE, saling eksklusif).
 - `zhi scan:file --ext ""` atau `--ext a/b` → exit 2.
 - `tsc --noEmit` + `npm run build` (postbuild-check) tetap hijau.
 
