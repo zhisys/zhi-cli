@@ -10,7 +10,7 @@
  * calls `parseFlags` on the remaining global flags.
  */
 
-import type { CliFlags } from "../../types/core/cli.js";
+import type { CliFlags } from "../../types/shared/cli.js";
 
 /** Global-only flags that are valid regardless of subcommand. */
 const GLOBAL_FLAGS = new Set([

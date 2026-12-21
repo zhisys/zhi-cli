@@ -3,8 +3,8 @@
 Status: **PROPOSAL — belum diimplementasi**
 Diperbarui: 2026-12-22
 Cakupan: reorganisasi `src/` dari layout datar menjadi layout bersarang
-(`functions/{core,commands,flags}`, `constants/{core,commands,flags}`,
-`types/{core,commands,flags}`).
+(`functions/{shared,commands,flags}`, `constants/{shared,commands,flags}`,
+`types/{shared,commands,flags}`).
 
 > Catatan: `src/cli/` **tidak masuk** dalam skema ini — `src/cli/` tetap
 > sebagai satu-satunya tempat handler subcommand & dispatch entry point
@@ -20,8 +20,8 @@ Cakupan: reorganisasi `src/` dari layout datar menjadi layout bersarang
    - `functions/` → khusus `function` & arrow function (eksekusi/logika)
    - `constants/` → khusus konstanta & variable
    - `types/` → khusus `type` & `interface` (type-only, tanpa runtime code)
-2. **Segmentasi `core` / `commands` / `flags`** di tiap kategori:
-   - `core/` — utilitas fundamental & logika yang dipakai ≥2 subcommand
+2. **Segmentasi `shared` / `commands` / `flags`** di tiap kategori:
+   - `shared/` — utilitas fundamental & logika yang dipakai ≥2 subcommand
    - `commands/` — **hanya** file yang namanya persis sama (base name,
      tanpa `.ts`) dengan file di `src/cli/commands/`. Syarat 1:1 mapping.
      Saat ini tidak ada file yang memenuhi syarat, jadi folder ini kosong.
@@ -29,10 +29,10 @@ Cakupan: reorganisasi `src/` dari layout datar menjadi layout bersarang
      (base name tanpa `.ts` sama dengan nama proposal).
      Saat ini tidak ada file yang memenuhi syarat (tidak ada proposal
      `parse-flags.md`), jadi folder ini kosong dan `parse-flags.ts`
-     masuk `core/`.
-3. **Dependensi satu arah** — `core` tidak boleh import dari
-   `commands`/`flags`; `commands` boleh import `core` & `flags`;
-   `flags` boleh import `core`; `cli` boleh import semuanya.
+     masuk `shared/`.
+3. **Dependensi satu arah** — `shared` tidak boleh import dari
+   `commands`/`flags`; `commands` boleh import `shared` & `flags`;
+   `flags` boleh import `shared`; `cli` boleh import semuanya.
 4. **Tanpa transpilation** — semua import tetap eksplisit `.js`
    (NodeNext), sesuai `tsconfig.json`.
 5. **Type-only di `types/`** — dilarang ada `const`/`class`/runtime value
@@ -51,7 +51,7 @@ src/
 │       ├── log.ts
 │       └── scan-file.ts
 ├── functions/
-│   ├── core/                           # utilitas bersama & logika domain
+│   ├── shared/                           # utilitas bersama & logika domain
 │   │   ├── ensure-zhi-dir.ts           # findProjectRoot, ensureZhiDir
 │   │   ├── output-dir.ts             # saveJsonFile, ensureOutputDir
 │   │   ├── scan.ts                   # scanFiles, extractSymbols
@@ -60,12 +60,12 @@ src/
 │   │   ├── audit-targets.ts          # resolveAuditTargets (penentuan target audit)
 │   │   ├── doctor-checks.ts          # runDoctorChecks (logika domain doctor)
 │   │   └── parse-flags.ts            # parseFlags (global flags — tidak ada proposal
-│   │                                  # docs/id/flags/parse-flags.md, jadi tetap core/)
+│   │                                  # docs/id/flags/parse-flags.md, jadi tetap shared/)
 │   ├── commands/                       # kosong — placeholder (1:1 rule, belum ada yang cocok)
 │   └── flags/                          # kosong — placeholder (rule: harus ada proposal
 │                                       # docs/id/flags/<nama>.md, saat ini belum ada)
 ├── constants/
-│   ├── core/
+│   ├── shared/
 │   │   ├── exit-codes.ts             # ExitCode (OK/FAIL/USAGE/ENV_GUARD)
 │   │   ��── gitignore-entries.ts      # GITIGNORE_MANDATORY/RECOMMENDED
 │   │   ├── log-limits.ts             # LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
@@ -75,7 +75,7 @@ src/
 │   └── flags/
 │       └── (kosong untuk saat ini)  # konfigurasi flag bila ada di masa depan
 └── types/
-    ├── core/
+    ├── shared/
     │   ├── cli.ts                    # CliFlags
     │   ├── gitignore.ts              # GitignoreSpec
     │   ├── log.ts                    # LogEntry, LogSubFlags
@@ -102,19 +102,19 @@ src/
 
 | File saat ini | Tujuan | Alasan |
 |---|---|---|
-| `functions/ensure-zhi-dir.ts` | `functions/core/` | dipakai oleh `doctor`, `audit`, `scan:file` → utilitas bersama |
-| `functions/output-dir.ts` | `functions/core/` | dipakai oleh semua handler yang perlu `saveJsonFile` → utilitas bersama |
-| `functions/scan.ts` | `functions/core/` | dipakai oleh `audit:functions` & `scan:file` → logika bersama |
-| `functions/log.ts` | `functions/core/` | dipakai oleh `zhi log` (tambah dipanggil dari `cli/index.ts`) → logika bersama |
-| `functions/audit-rules.ts` | `functions/core/` | logika domain `audit:functions` — bukan 1:1 nama command, tetap `core/` |
-| `functions/audit-targets.ts` | `functions/core/` | penentuan target audit — bukan 1:1 nama command, tetap `core/` |
-| `functions/doctor-checks.ts` | `functions/core/` | logika domain `doctor` — bukan 1:1 nama command, tetap `core/` |
-| `functions/parse-flags.ts` | `functions/core/` | parser global flag — tidak ada proposal `docs/id/flags/parse-flags.md`, jadi tetap `core/` |
+| `functions/ensure-zhi-dir.ts` | `functions/shared/` | dipakai oleh `doctor`, `audit`, `scan:file` → utilitas bersama |
+| `functions/output-dir.ts` | `functions/shared/` | dipakai oleh semua handler yang perlu `saveJsonFile` → utilitas bersama |
+| `functions/scan.ts` | `functions/shared/` | dipakai oleh `audit:functions` & `scan:file` → logika bersama |
+| `functions/log.ts` | `functions/shared/` | dipakai oleh `zhi log` (tambah dipanggil dari `cli/index.ts`) → logika bersama |
+| `functions/audit-rules.ts` | `functions/shared/` | logika domain `audit:functions` — bukan 1:1 nama command, tetap `shared/` |
+| `functions/audit-targets.ts` | `functions/shared/` | penentuan target audit — bukan 1:1 nama command, tetap `shared/` |
+| `functions/doctor-checks.ts` | `functions/shared/` | logika domain `doctor` — bukan 1:1 nama command, tetap `shared/` |
+| `functions/parse-flags.ts` | `functions/shared/` | parser global flag — tidak ada proposal `docs/id/flags/parse-flags.md`, jadi tetap `shared/` |
 
 > **Rule 1:1 di `flags/`** — file masuk `{functions|constants|types}/flags/`
 > **hanya** jika ada proposal `docs/id/flags/<base-name>.md`. Proposal
 > flag yang ada saat ini: `folder.md`, `limit.md`, `print.md`, `save.md`.
-> Karena tidak ada `parse-flags.md`, `parse-flags.ts` masuk `core/`.
+> Karena tidak ada `parse-flags.md`, `parse-flags.ts` masuk `shared/`.
 > Contoh valid di masa depan: bila proposal `--folder` diimplementasi
 > sebagai modul terpisah, `flags/folder.ts` valid.
 >
@@ -122,55 +122,55 @@ src/
 > **hanya** jika base name-nya (tanpa `.ts`) persis sama dengan file
 > di `cli/commands/`. Nama command saat ini: `audit-functions`, `doctor`,
 > `log`, `scan-file`. Karena `audit-rules.ts` ≠ `audit-functions.ts`,
-> `doctor-checks.ts` ≠ `doctor.ts`, dst. — semuanya masuk `core/`.
+> `doctor-checks.ts` ≠ `doctor.ts`, dst. — semuanya masuk `shared/`.
 
 ### `src/constants/` (semua ke subfolder)
 
 | File saat ini | Tujuan | Alasan |
 |---|---|---|
-| `constants/exit-codes.ts` | `constants/core/` | dipakai oleh semua handler (dispatch, error mapping) → konstanta bersama |
-| `constants/gitignore-entries.ts` | `constants/core/` | dipakai oleh audit/scan untuk filtering → konstanta bersama |
-| `constants/log-limits.ts` | `constants/core/` | batas log yang dipakai `functions/core/log.ts` → konstanta bersama |
-| `constants/scan.ts` | `constants/core/` | konstanta default spesifik `scan:file` & `audit:functions` — bukan 1:1 nama command, tetap `core/` |
+| `constants/exit-codes.ts` | `constants/shared/` | dipakai oleh semua handler (dispatch, error mapping) → konstanta bersama |
+| `constants/gitignore-entries.ts` | `constants/shared/` | dipakai oleh audit/scan untuk filtering → konstanta bersama |
+| `constants/log-limits.ts` | `constants/shared/` | batas log yang dipakai `functions/shared/log.ts` → konstanta bersama |
+| `constants/scan.ts` | `constants/shared/` | konstanta default spesifik `scan:file` & `audit:functions` — bukan 1:1 nama command, tetap `shared/` |
 
 ### `src/types/` (semua ke subfolder)
 
 | File saat ini | Tujuan | Alasan |
 |---|---|---|
-| `types/cli.ts` | `types/core/` | `CliFlags` dipakai oleh `cli/index.ts` (dispatch) → tipe bersama |
-| `types/gitignore.ts` | `types/core/` | `GitignoreSpec` dipakai oleh `constants/core/gitignore-entries.ts` |
-| `types/log.ts` | `types/core/` | `LogEntry`/`LogSubFlags` dipakai oleh `functions/core/log.ts` & `cli/commands/log.ts` |
-| `types/audit.ts` | `types/core/` | spesifik `audit:functions` — bukan 1:1 nama command, tetap `core/` |
-| `types/doctor.ts` | `types/core/` | spesifik `doctor` — bukan 1:1 nama command, tetap `core/` |
-| `types/scan.ts` | `types/core/` | spesifik `scan:file` & `audit:functions` (shared antar keduanya) |
+| `types/cli.ts` | `types/shared/` | `CliFlags` dipakai oleh `cli/index.ts` (dispatch) → tipe bersama |
+| `types/gitignore.ts` | `types/shared/` | `GitignoreSpec` dipakai oleh `constants/shared/gitignore-entries.ts` |
+| `types/log.ts` | `types/shared/` | `LogEntry`/`LogSubFlags` dipakai oleh `functions/shared/log.ts` & `cli/commands/log.ts` |
+| `types/audit.ts` | `types/shared/` | spesifik `audit:functions` — bukan 1:1 nama command, tetap `shared/` |
+| `types/doctor.ts` | `types/shared/` | spesifik `doctor` — bukan 1:1 nama command, tetap `shared/` |
+| `types/scan.ts` | `types/shared/` | spesifik `scan:file` & `audit:functions` (shared antar keduanya) |
 
 > **Rule 1:1 di `types/`** — sama: file masuk `types/commands/` hanya jika
 > namanya persis sama dengan nama file di `cli/commands/`
 > (mis. `scan-file.ts`, `audit-functions.ts`). Karena `scan.ts` ≠
-> `scan-file.ts` dan `audit.ts` ≠ `audit-functions.ts`, semuanya tetap `core/`.
+> `scan-file.ts` dan `audit.ts` ≠ `audit-functions.ts`, semuanya tetap `shared/`.
 
 ## 4. Aturan Dependensi (import graph)
 
 ```
-cli/  ──→  functions/{core,commands,flags}
-cli/  ──→  constants/{core,commands,flags}
-cli/  ──→  types/{core,commands,flags}
+cli/  ──→  functions/{shared,commands,flags}
+cli/  ──→  constants/{shared,commands,flags}
+cli/  ──→  types/{shared,commands,flags}
 
-functions/commands/  ──→  functions/core/       ✓
-functions/commands/  ──→  constants/core/       ✓
-functions/commands/  ──→  types/core/           ✓
+functions/commands/  ──→  functions/shared/       ✓
+functions/commands/  ──→  constants/shared/       ✓
+functions/commands/  ──→  types/shared/           ✓
 functions/commands/  ──✗──→ functions/flags/   ✗  (flags bukan logika domain)
 
 functions/flags/     ──→  types/flags/          ✓
-functions/flags/     ──→  types/core/           ✓
-functions/flags/     ──✗──→ functions/core/     ✗  (parser tidak butuh logika)
+functions/flags/     ──→  types/shared/           ✓
+functions/flags/     ──✗──→ functions/shared/     ✗  (parser tidak butuh logika)
 functions/flags/     ──✗──→ functions/commands/ ✗
 
-functions/core/      ──→  constants/core/       ✓
-functions/core/      ──→  types/core/           ✓
-functions/core/      ──✗──→ constants/commands/ ✗  (core tidak tahu command)
-functions/core/      ──✗──→ types/commands/     ✗  (core tidak tahu command)
-functions/core/      ──✗──→ functions/flags/    ✗  (core tidak depend pada parser)
+functions/shared/      ──→  constants/shared/       ✓
+functions/shared/      ──→  types/shared/           ✓
+functions/shared/      ──✗──→ constants/commands/ ✗  (shared tidak tahu command)
+functions/shared/      ──✗──→ types/commands/     ✗  (shared tidak tahu command)
+functions/shared/      ──✗──→ functions/flags/    ✗  (shared tidak depend pada parser)
 
 constants/*          ──→  types/*               ✓  (type-only import)
 constants/*          ──✗──→ functions/*         ✗  (konstanta tidak memanggil fungsi)
@@ -179,8 +179,8 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
 ```
 
 **Prinsip utama:**
-- Dependensi selalu mengalir **dari spesifik ke umum** (`commands → core`,
-  `cli → semua`). `core/` tidak boleh pernah import modul
+- Dependensi selalu mengalir **dari spesifik ke umum** (`commands → shared`,
+  `cli → semua`). `shared/` tidak boleh pernah import modul
   `commands/` atau `flags/`.
 - Saat ini `functions/commands/`, `constants/commands/`, dan
   `types/commands/` kosong, sehingga aturan di atas berlaku sebagai
@@ -195,7 +195,7 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
    (tanpa `.ts`) **persis sama** dengan nama file di `cli/commands/`.
    - Nama command saat ini: `audit-functions`, `doctor`, `log`, `scan-file`
    - Jadi `functions/commands/scan-file.ts` valid, tapi
-     `functions/commands/scan.ts` **tidak valid** (bukan 1:1) → masuk `core/`
+     `functions/commands/scan.ts` **tidak valid** (bukan 1:1) → masuk `shared/`
    - Jika satu command di masa depan butuh modul domain terpisah, beri
      nama yang persis sama dengan file command-nya (mis.
      `cli/commands/scan-file.ts` + `functions/commands/scan-file.ts`)
@@ -205,7 +205,7 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
    - Proposal yang ada saat ini: `folder.md`, `limit.md`, `print.md`, `save.md`
    - Jadi `flags/folder.ts` valid **jika** modulnya dibuat;
      `flags/parse-flags.ts` **tidak valid** (tidak ada proposal
-     `parse-flags.md`) → masuk `core/`
+     `parse-flags.md`) → masuk `shared/`
    - Bila di masa depan ada proposal flag baru (mis. `docs/id/flags/paths.md`),
      barulah file `flags/paths.ts` boleh dibuat
 4. Nama export **PascalCase** untuk tipe, **camelCase** untuk
@@ -217,35 +217,35 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
 ## 6. Migrasi (langkah kerja)
 
 1. Buat semua folder baru:
-   `functions/{core,commands,flags}`, `constants/{core,commands,flags}`,
-   `types/{core,commands,flags}`.
+   `functions/{shared,commands,flags}`, `constants/{shared,commands,flags}`,
+   `types/{shared,commands,flags}`.
 2. `git mv` setiap file sesuai mapping §3.
 3. Perbaiki **semua** import path di seluruh `src/` — path relatif
    bertambah 1 level, mis.
-   - `../../constants/exit-codes.js` → `../../../constants/core/exit-codes.js`
-   - `../functions/scan.js` → `../core/scan.js` (dari `functions/commands/`)
+   - `../../constants/exit-codes.js` → `../../../constants/shared/exit-codes.js`
+   - `../functions/scan.js` → `../shared/scan.js` (dari `functions/commands/`)
 4. Tambah **index barrel** (opsional, recommended) di tiap subfolder
    untuk menyederhanakan import:
-   - `functions/core/index.ts` → re-export semua util
-   - `constants/core/index.ts` → re-export semua konstanta
-   - `types/core/index.ts` → re-export semua tipe
-   - (barrel hanya untuk `core/`, bukan untuk `commands/` agar
+   - `functions/shared/index.ts` → re-export semua util
+   - `constants/shared/index.ts` → re-export semua konstanta
+   - `types/shared/index.ts` → re-export semua tipe
+   - (barrel hanya untuk `shared/`, bukan untuk `commands/` agar
      tidak menyembunyikan dependensi spesifik command)
 5. `npm run typecheck` → pastikan zero error.
 6. `npm run build` → pastikan `postbuild-check.mjs` lulus.
 7. `git add` & commit dengan pesan:
-   `refactor(src): reorganize into functions/constants/types × core/commands/flags layout`
+   `refactor(src): reorganize into functions/constants/types × shared/commands/flags layout`
 8. Update `AGENTS.md` §Repo Layout dengan struktur baru.
 
 ## 7. Checklist Sebelum Merge
 
 - [ ] `npm run typecheck` lulus tanpa error
 - [ ] `npm run build` lulus (termasuk `postbuild-check.mjs`)
-- [ ] Tidak ada file di `functions/core/` atau `functions/flags/` yang
+- [ ] Tidak ada file di `functions/shared/` atau `functions/flags/` yang
       import dari `functions/commands/`
-      (verifikasi: `grep -r "functions/commands" src/functions/core/ src/functions/flags/` → kosong)
-- [ ] Tidak ada file `core/` yang import `commands/` atau `flags/`
-      (verifikasi: `grep -r "commands\|flags" src/*/core/` → kosong)
+      (verifikasi: `grep -r "functions/commands" src/functions/shared/ src/functions/flags/` → kosong)
+- [ ] Tidak ada file `shared/` yang import `commands/` atau `flags/`
+      (verifikasi: `grep -r "commands\|flags" src/*/shared/` → kosong)
 - [ ] Verifikasi rule 1:1 — setiap file di `{functions|constants|types}/commands/`
       punya base name yang sama dengan file di `cli/commands/`
       (verifikasi: untuk tiap `X.ts` di `*/commands/`, cek `cli/commands/X.ts`

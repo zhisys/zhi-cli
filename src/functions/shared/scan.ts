@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { SCAN_IGNORED_DIR_NAMES } from "../../constants/core/scan.js";
+import { SCAN_IGNORED_DIR_NAMES } from "../../constants/shared/scan.js";
 import { findProjectRoot } from "./ensure-zhi-dir.js";
 import type {
   ScanOptions,
@@ -22,7 +22,7 @@ import type {
   ScannedFileSymbols,
   ScannedFunction,
   ScannedType,
-} from "../../types/core/scan.js";
+} from "../../types/shared/scan.js";
 
 /**
  * Scans `options.root` (default: CWD) and returns a sorted array of

@@ -3,10 +3,10 @@
  * See docs/id/commands/doctor.md for the full design.
  */
 
-import { ExitCode } from "../../constants/core/exit-codes.js";
-import { runDoctorChecks } from "../../functions/core/doctor-checks.js";
-import { saveJsonFile } from "../../functions/core/output-dir.js";
-import type { DoctorCheck, DoctorFlags } from "../../types/core/doctor.js";
+import { ExitCode } from "../../constants/shared/exit-codes.js";
+import { runDoctorChecks } from "../../functions/shared/doctor-checks.js";
+import { saveJsonFile } from "../../functions/shared/output-dir.js";
+import type { DoctorCheck, DoctorFlags } from "../../types/shared/doctor.js";
 
 /**
  * Parsed arguments specific to `zhi doctor`.

@@ -7,22 +7,22 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { ExitCode } from "../../constants/core/exit-codes.js";
-import { DEFAULT_SCAN_FOLDER } from "../../constants/core/scan.js";
-import { findProjectRoot } from "../../functions/core/ensure-zhi-dir.js";
-import { saveJsonFile } from "../../functions/core/output-dir.js";
-import { auditFile } from "../../functions/core/audit-rules.js";
+import { ExitCode } from "../../constants/shared/exit-codes.js";
+import { DEFAULT_SCAN_FOLDER } from "../../constants/shared/scan.js";
+import { findProjectRoot } from "../../functions/shared/ensure-zhi-dir.js";
+import { saveJsonFile } from "../../functions/shared/output-dir.js";
+import { auditFile } from "../../functions/shared/audit-rules.js";
 import {
   AUDIT_FUNCTIONS_ROOT,
   resolveAuditTargets,
-} from "../../functions/core/audit-targets.js";
-import { scanFiles } from "../../functions/core/scan.js";
+} from "../../functions/shared/audit-targets.js";
+import { scanFiles } from "../../functions/shared/scan.js";
 import type {
   AuditFileReport,
   AuditFunctionFinding,
   AuditStatus,
   AuditFunctionsFlags,
-} from "../../types/core/audit.js";
+} from "../../types/shared/audit.js";
 
 /**
  * Parsed arguments specific to `zhi audit:functions`.

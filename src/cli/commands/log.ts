@@ -2,11 +2,11 @@
  * Handler for `zhi log` — see docs/id/commands/log.md for the full design.
  */
 
-import { ExitCode } from "../../constants/core/exit-codes.js";
-import { LOG_DEFAULT_LIMIT } from "../../constants/core/log-limits.js";
-import { clearLog, readLast, readSince } from "../../functions/core/log.js";
-import { saveJsonFile } from "../../functions/core/output-dir.js";
-import type { LogEntry, LogSubFlags } from "../../types/core/log.js";
+import { ExitCode } from "../../constants/shared/exit-codes.js";
+import { LOG_DEFAULT_LIMIT } from "../../constants/shared/log-limits.js";
+import { clearLog, readLast, readSince } from "../../functions/shared/log.js";
+import { saveJsonFile } from "../../functions/shared/output-dir.js";
+import type { LogEntry, LogSubFlags } from "../../types/shared/log.js";
 
 /**
  * Parses `zhi log` arguments (everything after `log` in the raw argv).

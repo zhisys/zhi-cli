@@ -36,11 +36,11 @@
 ```
 src/cli/            — CLI entry point and subcommand dispatch
 src/constants/      — shared constants (exit codes, config defaults)
-                      subfolders: core/ · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
+                      subfolders: shared/ · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
 src/functions/      — pure utility functions (no I/O, no state)
-                      subfolders: core/ (incl. parse-flags.ts) · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
+                      subfolders: shared/ (incl. parse-flags.ts) · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
 src/types/          — type-only modules (interfaces & type aliases, no runtime code)
-                      subfolders: core/ · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
+                      subfolders: shared/ · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
 scripts/            — build guards (postbuild-check.mjs)
 templates/          — copy-only data templates
 .output/            — scratch output dir (gitignored)
@@ -50,9 +50,9 @@ dist/               — tsc output (gitignored)
 **File placement rule** (see `docs/id/src-structure.md` for full mapping):
 - `{functions|constants|types}/commands/` — only for files whose base name
   (without `.ts`) exactly matches a file in `cli/commands/` (1:1 mapping).
-  Empty at present; all current files live in `core/`.
-- `{functions|constants|types}/core/` — shared utilities and domain logic
+  Empty at present; all current files live in `shared/`.
+- `{functions|constants|types}/shared/` — shared utilities and domain logic
   used by ≥2 subcommands.
 - `{functions|constants|types}/flags/` — only for files that have a
   proposal at `docs/id/flags/<base-name>.md` (1:1 with the flag proposal).
-  Empty at present; `parse-flags.ts` stays in `functions/core/`.
+  Empty at present; `parse-flags.ts` stays in `functions/shared/`.

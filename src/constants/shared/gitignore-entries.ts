@@ -8,7 +8,7 @@
  * so that this module stays strictly "values only", per AGENTS.md.
  */
 
-import type { GitignoreSpec } from "../../types/core/gitignore.js";
+import type { GitignoreSpec } from "../../types/shared/gitignore.js";
 
 /** Paths that MUST appear in `.gitignore` for zhi-cli to be safe to commit. */
 export const GITIGNORE_MANDATORY: readonly GitignoreSpec[] = [

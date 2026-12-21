@@ -3,7 +3,7 @@
  * Type-only module: no runtime values.
  */
 
-import type { ExitCode } from "../../constants/core/exit-codes.js";
+import type { ExitCode } from "../../constants/shared/exit-codes.js";
 
 /** One recorded invocation of a `zhi` subcommand. */
 export interface LogEntry {

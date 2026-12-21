@@ -7,11 +7,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { ExitCode } from "../../constants/core/exit-codes.js";
-import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER } from "../../constants/core/scan.js";
-import { extractSymbols, scanFiles } from "../../functions/core/scan.js";
-import { findProjectRoot } from "../../functions/core/ensure-zhi-dir.js";
-import { saveJsonFile } from "../../functions/core/output-dir.js";
+import { ExitCode } from "../../constants/shared/exit-codes.js";
+import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER } from "../../constants/shared/scan.js";
+import { extractSymbols, scanFiles } from "../../functions/shared/scan.js";
+import { findProjectRoot } from "../../functions/shared/ensure-zhi-dir.js";
+import { saveJsonFile } from "../../functions/shared/output-dir.js";
 import type {
   ScanFileJsonOutput,
   ScannedConstant,
@@ -19,7 +19,7 @@ import type {
   ScannedFunction,
   ScannedType,
   ScanOptions,
-} from "../../types/core/scan.js";
+} from "../../types/shared/scan.js";
 
 /**
  * Parsed arguments specific to `zhi scan:file`.
