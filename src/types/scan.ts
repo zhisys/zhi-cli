@@ -9,6 +9,15 @@ export interface ScanOptions {
   readonly ext: readonly string[];
   /** Root directory to scan. Defaults to `process.cwd()`. */
   root?: string;
+  /**
+   * Subdirectory filter (docs/id/flags/folder.md). When set, the scan is
+   * limited to the subtree rooted at this folder, but all returned paths
+   * stay relative to the **project root** (not to the folder itself).
+   * Mutually exclusive with `root` — passing both throws
+   * `--folder and --root are mutually exclusive` (USAGE at the handler).
+   * `undefined` = filter not active (legacy behaviour).
+   */
+  folder?: string;
   /** Max number of results to return. `undefined` = unlimited. */
   limit?: number;
 }

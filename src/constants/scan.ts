@@ -11,6 +11,14 @@ import {
 export const DEFAULT_SCAN_EXTS: readonly string[] = ["ts", "tsx"];
 
 /**
+ * Default folder when `--folder` is given without an explicit value
+ * (docs/id/flags/folder.md §5.1). The `--folder` flag is value-taking
+ * with a default: `--folder` alone means "src", `--folder <path>`
+ * means the given path, `--folder ""` is a USAGE error.
+ */
+export const DEFAULT_SCAN_FOLDER: string = "src";
+
+/**
  * Directories always skipped, even though they are not (and never will be)
  * listed in `gitignore-entries.ts`:
  * - `.git` — git manages its own internal directory; a project never needs

@@ -1,12 +1,13 @@
 /**
  * Handler for `zhi scan:file` — see docs/id/commands/scan/file.md.
+ * `--folder` — see docs/id/flags/folder.md.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 
 import { ExitCode } from "../../constants/exit-codes.js";
-import { DEFAULT_SCAN_EXTS } from "../../constants/scan.js";
+import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER } from "../../constants/scan.js";
 import { extractSymbols, scanFiles } from "../../functions/scan.js";
 import { findProjectRoot } from "../../functions/ensure-zhi-dir.js";
 import { saveJsonFile } from "../../functions/output-dir.js";
@@ -23,10 +24,13 @@ import type {
  * Parsed arguments specific to `zhi scan:file`.
  * `--ext` is repeatable; any occurrence *replaces* the default set
  * (not additive) — see proposal §2 decision #3.
+ * `--folder` is value-taking with a default (`src`) — see
+ * docs/id/flags/folder.md §5.1.
  */
 export interface ScanFileFlags {
   ext: string[]; // empty array = use DEFAULT_SCAN_EXTS
   root: string | undefined;
+  folder: string | undefined; // undefined = flag not given at all
   limit: number | undefined;
   print: boolean;
   save: boolean;
@@ -38,6 +42,7 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
   const flags: ScanFileFlags = {
     ext: [],
     root: undefined,
+    folder: undefined,
     limit: undefined,
     print: false,
     save: false,
@@ -61,6 +66,26 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
         flags.symbols = true;
         i += 1;
         break;
+      case "--folder": {
+        // --folder is value-taking with a default (docs/id/flags/folder.md §5.1):
+        //   --folder          → DEFAULT_SCAN_FOLDER ("src")
+        //   --folder <path>   → <path>
+        //   --folder ""       → USAGE: explicit empty value is not valid
+        //   (flag not present) → folder stays undefined, legacy behaviour
+        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
+        if (next === undefined || next.startsWith("-")) {
+          flags.folder = DEFAULT_SCAN_FOLDER;
+          i += 1;
+        } else if (next === "") {
+          flags.unknown.push("--folder");
+          flags.unknown.push(next);
+          i += 2;
+        } else {
+          flags.folder = next;
+          i += 2;
+        }
+        break;
+      }
       case "--ext": {
         i += 1;
         const value = i < argv.length ? (argv[i] as string) : undefined;
@@ -106,10 +131,6 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
   return flags;
 }
 
-function validateExtValue(value: string | undefined): value is string {
-  return value !== undefined && value !== "" && !value.includes("/");
-}
-
 // ---------------------------------------------------------------------------
 // Text-mode helpers for `--symbols` (§4.2 format)
 // ---------------------------------------------------------------------------
@@ -141,6 +162,23 @@ function ctMarks(ct: ScannedConstant): string {
   return s + "  ";
 }
 
+/**
+ * Maps an error thrown by `scanFiles()` to the right exit code
+ * (docs/id/flags/folder.md §5.2, §4 rules 6–7):
+ * - mutual-exclusion / no-project-root errors → USAGE (2)
+ * - folder does-not-exist / not-a-directory   → ENV_GUARD (3)
+ * - anything else                             → FAIL (1)
+ */
+function mapScanError(message: string): ExitCode {
+  if (/mutually exclusive|no project root found/.test(message)) {
+    return ExitCode.USAGE;
+  }
+  if (/not a directory|does not exist/.test(message)) {
+    return ExitCode.ENV_GUARD;
+  }
+  return ExitCode.FAIL;
+}
+
 export async function handleScanFile(
   argv: readonly string[],
 ): Promise<ExitCode> {
@@ -149,7 +187,17 @@ export async function handleScanFile(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi scan:file] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi scan:file [--ext <ext>]... [--root <path>] [--limit <n>] [--print] [--save] [--symbols]`,
+        `\n  Usage: zhi scan:file [--ext <ext>]... [--root <path>] [--folder <dir>] [--limit <n>] [--print] [--save] [--symbols]` +
+        `\n  Note: --folder and --root are mutually exclusive (docs/id/flags/folder.md §4).`,
+    );
+    return ExitCode.USAGE;
+  }
+
+  // --folder / --root mutual exclusion (docs/id/flags/folder.md §5.2).
+  // The default "src" counts as an active --folder, even without a value.
+  if (flags.folder !== undefined && flags.root !== undefined) {
+    console.error(
+      "[zhi scan:file] --folder and --root are mutually exclusive",
     );
     return ExitCode.USAGE;
   }
@@ -158,6 +206,7 @@ export async function handleScanFile(
 
   const options: ScanOptions = { ext };
   if (flags.root !== undefined) options.root = flags.root;
+  if (flags.folder !== undefined) options.folder = flags.folder;
   if (flags.limit !== undefined) options.limit = flags.limit;
 
   let result: readonly string[];
@@ -165,22 +214,22 @@ export async function handleScanFile(
     result = await scanFiles(options);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (/not a directory|does not exist/.test(message)) {
-      console.error(`[zhi scan:file] ${message}`);
-      return ExitCode.ENV_GUARD;
-    }
     console.error(`[zhi scan:file] ${message}`);
-    return ExitCode.FAIL;
+    return mapScanError(message);
   }
+
+  // The folder (or root, or CWD) the scan actually ran against — used
+  // to resolve file paths in symbol mode and to compute the envelope root.
+  const scanBase = flags.folder ?? flags.root ?? process.cwd();
 
   // --- Symbol mode (§4.2) ---
   if (flags.symbols) {
-    const resolvedRoot = path.resolve(flags.root ?? process.cwd());
     // Re-scan without limit to get the true pre-truncation total when
     // --limit was given:
     const allFiles = await scanFiles({
       ext,
       ...(flags.root !== undefined ? { root: flags.root } : {}),
+      ...(flags.folder !== undefined ? { folder: flags.folder } : {}),
     });
     const preLimitTotal = allFiles.length;
     const truncated =
@@ -188,7 +237,12 @@ export async function handleScanFile(
 
     const files: ScannedFileSymbols[] = [];
     for (const rel of result) {
-      const abs = path.join(resolvedRoot, rel);
+      // In --folder mode, `rel` is relative to the project root, not to
+      // the scan folder — resolve it against project root instead.
+      const abs =
+        flags.folder !== undefined
+          ? path.join(findProjectRoot(process.cwd()) ?? process.cwd(), rel)
+          : path.join(path.resolve(scanBase), rel);
       let content: string;
       try {
         content = fs.readFileSync(abs, "utf8");
@@ -200,12 +254,15 @@ export async function handleScanFile(
     }
 
     // `root` in the envelope: relative to project root when the scan
-    // root is inside it (same convention as `path` in ScannedFileSymbols).
+    // base is inside it (same convention as `path` in ScannedFileSymbols).
     const projectRoot = findProjectRoot(process.cwd());
-    let envelopeRoot = resolvedRoot;
-    if (projectRoot !== undefined && resolvedRoot.startsWith(projectRoot + path.sep)) {
-      envelopeRoot = path.relative(projectRoot, resolvedRoot);
-    } else if (projectRoot !== undefined && resolvedRoot === projectRoot) {
+    const resolvedBase = path.resolve(scanBase);
+    let envelopeRoot = resolvedBase;
+    if (projectRoot !== undefined && resolvedBase.startsWith(projectRoot + path.sep)) {
+      // Normalize backslashes (Windows) → forward slashes so the envelope
+      // root matches the forward-slash convention of `files[].path`.
+      envelopeRoot = path.relative(projectRoot, resolvedBase).split(path.sep).join("/");
+    } else if (projectRoot !== undefined && resolvedBase === projectRoot) {
       envelopeRoot = ".";
     }
 

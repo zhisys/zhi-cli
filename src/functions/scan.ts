@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { SCAN_IGNORED_DIR_NAMES } from "../constants/scan.js";
+import { findProjectRoot } from "./ensure-zhi-dir.js";
 import type {
   ScanOptions,
   ScanResult,
@@ -27,20 +28,85 @@ import type {
  * Scans `options.root` (default: CWD) and returns a sorted array of
  * relative file paths matching the requested extensions.
  *
- * @throws Error with a recognisable message if the root does not exist
- *         or is not a directory — callers map this to ExitCode.ENV_GUARD.
+ * With `options.folder` (docs/id/flags/folder.md): the scan is limited
+ * to the subtree rooted at that folder, but every returned path is
+ * re-based onto the **project root** (e.g. `src/functions/scan.ts`
+ * instead of `scan.ts`). The folder itself is resolved relative to
+ * CWD. Mutually exclusive with `options.root`.
+ *
+ * @throws Error with a recognisable message if the root/folder does not
+ *         exist or is not a directory — callers map this to
+ *         ExitCode.ENV_GUARD. Throws `--folder and --root are mutually
+ *         exclusive` if both are given — callers map this to USAGE.
+ * @throws Error `no project root found; --folder requires a project
+ *         root` when `options.folder` is set but the project root cannot
+ *         be determined from CWD.
  */
 export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
-  const root = path.resolve(options.root ?? process.cwd());
+  // --- --folder / --root mutual exclusion (docs/id/flags/folder.md §5.2) ---
+  if (options.folder !== undefined && options.root !== undefined) {
+    throw new Error(
+      "scan:file: --folder and --root are mutually exclusive",
+    );
+  }
+
+  // --- Resolve the scan root ---
+  const folder = options.folder;
+  const root = path.resolve(folder ?? options.root ?? process.cwd());
 
   let rootStat: fs.Stats;
   try {
     rootStat = fs.statSync(root);
   } catch {
+    // folder-specific error messages (docs/id/flags/folder.md §5.2):
+    if (folder !== undefined) {
+      const projectRoot = findProjectRoot(process.cwd());
+      if (projectRoot === undefined) {
+        throw new Error(
+          "scan:file: no project root found; --folder requires a project root",
+        );
+      }
+      const relFolder = path.relative(projectRoot, root);
+      throw new Error(
+        `scan:file: folder does not exist or is not a directory: ${
+          relFolder === "" ? "." : relFolder
+        }`,
+      );
+    }
     throw new Error(`scan:file: root does not exist or is not accessible: ${root}`);
   }
   if (!rootStat.isDirectory()) {
+    if (folder !== undefined) {
+      throw new Error(
+        `scan:file: folder is not a directory: ${root}`,
+      );
+    }
     throw new Error(`scan:file: root is not a directory: ${root}`);
+  }
+
+  // Compute the path prefix used to re-base results onto the project root
+  // when --folder is active (docs/id/flags/folder.md §5.3).
+  // For --root / CWD, `folder === undefined` → prefix stays undefined →
+  // legacy behaviour (results relative to the scan root, no prefix).
+  let folderPrefix: string | undefined;
+  if (folder !== undefined) {
+    const projectRoot = findProjectRoot(process.cwd());
+    if (projectRoot === undefined) {
+      throw new Error(
+        "scan:file: no project root found; --folder requires a project root",
+      );
+    }
+    // Normalize backslashes (Windows) → forward slashes so the prefix
+    // composes correctly with the posix-join path segments produced by
+    // the DFS walk below (docs/id/commands/scan/file.md §4 rule 2).
+    folderPrefix = path.relative(projectRoot, root).split(path.sep).join("/"); // e.g. "src" or "src/functions"
+    // A result path "." (i.e. the folder itself, which is a directory and
+    // therefore never pushed onto the stack) is not reachable in practice;
+    // guard defensively.
+    if (folderPrefix === "") {
+      // folder resolves to the project root itself — no prefix needed.
+      folderPrefix = undefined;
+    }
   }
 
   const extSet = new Set(options.ext.map((e) => e.toLowerCase()));
@@ -76,7 +142,13 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
         if (!extSet.has(fileExt)) continue;
         const relativePath =
           current === "." ? entry.name : path.posix.join(current, entry.name);
-        results.push(relativePath);
+        // Re-base onto the project root when --folder is active:
+        // "scan.ts" → "src/functions/scan.ts" (folderPrefix = "src/functions").
+        results.push(
+          folderPrefix !== undefined
+            ? path.posix.join(folderPrefix, relativePath)
+            : relativePath,
+        );
       }
       // Symlinks: entry.isSymbolicLink() is true but isDirectory()/isFile()
       // may still resolve; per proposal §4 rule 5, we only follow symlinks

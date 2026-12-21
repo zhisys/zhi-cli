@@ -4,6 +4,25 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #8 — `zhi scan:file --folder`: batasi scan ke subtree, default `src`
+
+Implementasi dari `docs/id/flags/folder.md`: flag `--folder` (value-taking,
+default `src` bila diberikan tanpa nilai) membatasi scan ke satu pohon
+subdirectory dengan path hasil relatif terhadap **project root** (bukan
+terhadap folder itu sendiri). Saling eksklusif dengan `--root`.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-21 |
+| **File** | `src/constants/scan.ts` (`DEFAULT_SCAN_FOLDER = "src"`), `src/types/scan.ts` (`folder?: string` di `ScanOptions`), `src/functions/scan.ts` (branch `--folder` di `scanFiles()`: resolve folder → prefix hasil dengan `path.relative(projectRoot, folderRoot)` dinormalisasi ke forward-slash untuk Windows; throw bila `--folder`+`--root` bersamaan atau `projectRoot` tak ditemukan), `src/cli/commands/scan-file.ts` (parser `--folder` dengan default, validasi eksklusivitas, `mapScanError` untuk memetakan error ke exit code yang tepat) |
+| **Masalah** | `--root` mengubah basis relatif output; tidak ada cara untuk scan subtree dalam project root dengan path tetap relatif terhadap project root (konvensi standard) |
+| **Akar** | — (fitur baru, bukan bug) |
+| **Fix** | (1) `--folder` di-parser sebagai value-taking: `--folder` → `"src"`, `--folder <path>` → `<path>`, `--folder ""` → USAGE; (2) `scanFiles()`: bila `folder` aktif, `root` efektif = `path.resolve(folder)`, hasil di-prefix dengan `path.relative(projectRoot, folderRoot)` (forward-slash, Windows-safe); (3) `--folder` + `--root` → USAGE(2); folder tidak ada / bukan directory → ENV_GUARD(3); project root tak ditemukan → ENV_GUARD(3) |
+| **Verifikasi** | typecheck + build hijau. `--folder src/functions --ext ts` → 8 path bersubsidi (`src/functions/...`). `--folder` (default) + `--limit 5` → 5 path `src/...`. `--folder src/nonexistent` → exit 3. `--folder ""` → exit 2. `--folder --root x` → exit 2. `--folder src/functions --symbols --print` → envelope `root` = `"src/functions"` (forward-slash), `files[].path` bersubsidi. `--folder src/functions --save` → `.output/scan-file.json` berisi 8 path bersubsidi. Pipeline `audit:functions` (input `--root src/functions --save`, flat) tidak berubah → exit 0, 46 warn |
+| **Pelajaran** | `path.relative()` di Windows menghasilkan backslash; selalu normalisasi ke forward-slash (`.split(path.sep).join("/")`) sebelum digunakan sebagai prefix untuk path yang akan di-combina dengan `path.posix.join` atau dicetak keluar |
+| **Log Keyword** | `DEFAULT_SCAN_FOLDER`, `scanFiles.folder`, `--folder`, `folderPrefix`, `docs/id/flags/folder.md`, `mutually exclusive` |
+| **Deploy** | ✅ LIVE 2026-12-21 (commit lokal; push belum) |
+
 ## Fix #7 — `zhi scan:file --symbols`: implementasi mode symbol (§4.2)
 
 Implementasi perubahan dari `docs/id/commands/scan/file.md` §4.2 & §8

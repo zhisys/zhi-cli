@@ -1,7 +1,9 @@
 # Proposal: `--folder` — Batasi Scan ke Satu Pohon Sub-Direktori
 
-> Status: **PROPOSAL** — belum diimplementasikan.
-> Dibuat: 2026-12-21.
+> Status: **TERIMPLEMENTASI** (v1, 2026-12-21) — `zhi scan:file --folder`
+> (default `src`) live; `--root` tetap tersedia untuk scan di luar project
+> root. `resolveAuditTargets()` belum support path bersubsidi (v2, §8).
+> Dibuat: 2026-12-21. Diupdate: 2026-12-21 (implementasi).
 
 ## 1. Konteks
 
