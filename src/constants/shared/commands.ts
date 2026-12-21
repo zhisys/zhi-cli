@@ -1,3 +1,5 @@
+import type { FlagBaseName } from "./flags.js";
+
 /**
  * Single source of truth: the base names of every `zhi` subcommand
  * whose logic lives in (or will live in) a commands/ module.
@@ -21,39 +23,18 @@ export const COMMAND_BASE_NAMES = [
 
 export type CommandBaseName = (typeof COMMAND_BASE_NAMES)[number];
 
-/**
- * Every flag base name that appears in any subcommand parser,
- * independent of whether a dedicated flags/ module exists.
- *
- * - `folder`, `limit`, `print`, `save` — have placeholder modules in
- *   `src/{functions,constants,types}/flags/` (see
- *   `src/constants/shared/flags.ts`).
- * - `ext`, `root` (scan-file), `paths`, `force`, `since` (log) —
- *   parsed inline; no dedicated module yet.
- * - `fix` — proposed (docs/id/flags/fix.md), not yet implemented.
- *
- * Note: `--ext` and `--root` are repeatable/value-taking; `--limit`
- * and `--since` take an argument. All are listed here because they
- * participate in command/flag combinations.
- */
-export const FLAG_BASE_NAMES_ALL = [
-  "ext",
-  "fix",
-  "folder",
-  "force",
-  "limit",
-  "paths",
-  "print",
-  "root",
-  "save",
-  "since",
-] as const;
-
-export type FlagBaseNameAll = (typeof FLAG_BASE_NAMES_ALL)[number];
+export type CommandFlagEntry =
+  | { flag: FlagBaseName; note?: string }
+  | { flag: null; note: string };
 
 export interface CommandFlagCombination {
   command: CommandBaseName;
-  flags: readonly FlagBaseNameAll[];
+  /**
+   * Flags this command accepts. An entry with `flag: null` marks a
+   * flag that is NOT available for this command; its `note` explains
+   * why (e.g. removed, not implemented, rejected by design).
+   */
+  flags: readonly CommandFlagEntry[];
 }
 
 /**
@@ -67,29 +48,56 @@ export interface CommandFlagCombination {
 export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "audit-functions",
-    flags: ["folder", "print", "save"],
+    flags: [
+      { flag: "folder" },
+      { flag: "print" },
+      { flag: "save" },
+    ],
   },
   {
     command: "doctor",
-    flags: ["print", "save"],
+    flags: [
+      { flag: "print" },
+      { flag: "save" },
+    ],
   },
   {
     command: "health",
-    flags: ["fix", "print", "save"],
+    flags: [
+      { flag: "fix", note: "proposed (docs/id/flags/fix.md), not yet implemented" },
+      { flag: "print" },
+      { flag: "save" },
+    ],
   },
   {
     command: "init",
-    flags: ["print"],
+    flags: [
+      { flag: "print" },
+    ],
   },
   {
     command: "log",
-    flags: ["force", "limit", "print", "save", "since"],
+    flags: [
+      { flag: "force" },
+      { flag: "limit" },
+      { flag: "print" },
+      { flag: "save" },
+      { flag: "since" },
+    ],
   },
   {
     // --symbols was removed on 2026-12-22 (detail-symbol mode is now
     // the default; --paths is the opt-out). --root & --limit are
     // parsed inline. See src/cli/commands/scan-file.ts.
     command: "scan-file",
-    flags: ["ext", "folder", "limit", "paths", "print", "root", "save"],
+    flags: [
+      { flag: "ext" },
+      { flag: "folder" },
+      { flag: "limit" },
+      { flag: "paths" },
+      { flag: "print" },
+      { flag: "root" },
+      { flag: "save" },
+    ],
   },
 ] as const;
