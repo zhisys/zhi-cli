@@ -75,7 +75,7 @@ src/
 ├── constants/
 │   ├── shared/
 │   │   ├── exit-codes.ts             # ExitCode (OK/FAIL/USAGE/ENV_GUARD)
-│   │   ��── gitignore-entries.ts      # GITIGNORE_MANDATORY/RECOMMENDED
+│   │   ├── gitignore-entries.ts      # GITIGNORE_MANDATORY/RECOMMENDED
 │   │   ├── log-limits.ts             # LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
 │   │   └── scan.ts                  # DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER,
 │   │                                  # SCAN_ALWAYS_IGNORED, SCAN_IGNORED_DIR_NAMES
@@ -206,9 +206,10 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
 - Dependensi selalu mengalir **dari spesifik ke umum** (`commands → shared`,
   `cli → semua`). `shared/` tidak boleh pernah import modul
   `commands/` atau `flags/`.
-- Saat ini `functions/commands/`, `constants/commands/`, dan
-  `types/commands/` kosong, sehingga aturan di atas berlaku sebagai
-  constraint preventif.
+- Saat ini `functions/commands/`, `constants/commands/`,
+  `types/commands/`, dan semua folder `flags/` hanya berisi file
+  placeholder kosong (JSDoc header, tidak ada export), sehingga
+  aturan di atas berlaku sebagai constraint preventif.
 
 ## 5. Aturan Penamaan
 
@@ -240,26 +241,30 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
 
 ## 6. Migrasi (langkah kerja)
 
-1. Buat semua folder baru:
+> **Status: sudah dieksekusi** (commit `541efef`, `106ec5f`) —
+> bagian ini adalah catatan proses; langkah 1–8 sudah selesai.
+
+1. ~~Buat semua folder baru~~ ✅
    `functions/{shared,commands,flags}`, `constants/{shared,commands,flags}`,
    `types/{shared,commands,flags}`.
-2. `git mv` setiap file sesuai mapping §3.
-3. Perbaiki **semua** import path di seluruh `src/` — path relatif
-   bertambah 1 level, mis.
-   - `../../constants/exit-codes.js` → `../../../constants/shared/exit-codes.js`
-   - `../functions/scan.js` → `../shared/scan.js` (dari `functions/commands/`)
-4. Tambah **index barrel** (opsional, recommended) di tiap subfolder
-   untuk menyederhanakan import:
+2. ~~`git mv` setiap file sesuai mapping §3~~ ✅
+   - `core/` direname ke `shared/` (`git mv`)
+   - File di `commands/` & `flags/` dibuat sebagai placeholder kosong
+     (JSDoc header only), sesuai rule 1:1
+3. ~~Perbaiki **semua** import path di seluruh `src/`~~ ✅
+4. **Index barrel** (opsional, belum dibuat)
+   Bila import antar modul terasa panjang, tambahkan:
    - `functions/shared/index.ts` → re-export semua util
    - `constants/shared/index.ts` → re-export semua konstanta
    - `types/shared/index.ts` → re-export semua tipe
-   - (barrel hanya untuk `shared/`, bukan untuk `commands/` agar
-     tidak menyembunyikan dependensi spesifik command)
-5. `npm run typecheck` → pastikan zero error.
-6. `npm run build` → pastikan `postbuild-check.mjs` lulus.
-7. `git add` & commit dengan pesan:
-   `refactor(src): reorganize into functions/constants/types × shared/commands/flags layout`
-8. Update `AGENTS.md` §Repo Layout dengan struktur baru.
+   - (barrel hanya untuk `shared/`, bukan untuk `commands/`/`flags/`
+     agar tidak menyembunyikan dependensi spesifik command)
+5. ~~`npm run typecheck` → zero error~~ ✅
+6. ~~`npm run build` → `postbuild-check.mjs` lulus~~ ✅
+7. ~~Commit~~ ��
+   - `541efef` — reorganisasi awal (layout flat → `core/` subfolder)
+   - `106ec5f` — rename `core/` → `shared/` + placeholder `commands/`/`flags/`
+8. ~~Update `AGENTS.md` §Repo Layout~~ ✅
 
 ## 7. Checklist Sebelum Merge
 
@@ -280,7 +285,9 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
       `docs/id/flags/<base-name>.md` yang sesuai
       (verifikasi: `folder.ts`, `limit.ts`, `save.ts`, `print.ts`
       → semua proposal ada di `docs/id/flags/` → lulus)
-- [x] `types/` tetap type-only (grep `export const` di `types/` → tidak ada)
+- [x] `types/` tetap type-only (grep `export const` di `types/` → tidak ada;
+      file placeholder di `types/commands/` & `types/flags/` hanya berisi
+      JSDoc, tanpa `export const`)
 - [x] `AGENTS.md` §Repo Layout ter-update
 - [x] `docs/id/` — semua referensi path ke `src/functions/*` di
       dokumentasi command (scan/file.md, audit/functions.md, doctor.md,
@@ -303,3 +310,7 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
   tidak butuh lapisan service terpisah.
 - **Menggunakan barrel di `commands/`** — ditolak: menyembunyikan
   dependensi spesifik command; lebih baik import eksplisit.
+- **Menghapus folder `commands/`/`flags/` karena masih kosong** — ditolak:
+  file placeholder sengaja dipertahankan agar rule 1:1 bisa diverifikasi
+  secara statis (grep base name), dan agar lokasi file baru sudah
+  terdefinisi sejak awal tanpa perlu membuat folder lagi di masa depan.
