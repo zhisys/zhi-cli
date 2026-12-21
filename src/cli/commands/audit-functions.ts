@@ -1,6 +1,6 @@
 /**
  * Handler for `zhi audit:functions` — function quality audit.
- * See docs/id/commands/audit/functions.md for the full design.
+ * See docs/id/commands/ts/functions.md for the full design.
  * `--folder` — see §4a (Fix #9).
  */
 

@@ -44,9 +44,9 @@ hasil dikembalikan. Perilaku lama (tanpa `--limit`) tidak berubah.
 | 6 | Apakah `--limit` bisa digabung dengan `--print`? | **Ya** — stdout berisi JSON array dengan ≤ N entri. Tanpa `--limit`, stdout memuat seluruh array. |
 | 7 | Apakah `--limit` bisa digabung dengan `--save`? | **Ya** — file `.output/` hanya memuat ≤ N entri (sesuai hasil yang dipotong). |
 | 8 | Apakah `--limit` bisa digabung dengan mode detail symbol (default)? | **Ya** — `--limit` memotong `files[]` di `ScanFileJsonOutput`. Envelope `total` = jumlah file cocok **sebelum** `--limit`; `truncated` = `true` bila `--limit` diberikan **dan** `total > limit`. Lihat §4.3 untuk detail. |
-| 9 | Apakah `--limit` bisa digabung dengan `--folder`? | **Ya** — `--limit` dipotong setelah scan subtree `--folder` selesai. Order: filter folder → filter ext → sort → limit. |
-| 10 | Apakah `--limit` bisa digabung dengan `--root` (jalur lama)? | **Ya** — `--limit` dipotong setelah scan subtree `--root` selesai. Sama seperti `--folder`: filter root → filter ext → sort → limit. |
-| 11 | Apakah `--limit` bisa digabung dengan `--ext`? | **Ya** — `--limit` dipotong setelah filter `--ext` selesai. Order: filter ext → sort → limit. |
+| 9 | Apakah `--limit` bisa digabung dengan `--folder`? | **Ya** — `--limit` dipotong setelah scan subtree `--folder` selesai. Order: filter folder → sort → limit (set extension `{ts,tsx,mjs}` hardcode, tak ada filter ext). |
+| 10 | Apakah `--limit` bisa digabung dengan `--root` (jalur lama)? | **Ya** — `--limit` dipotong setelah scan subtree `--root` selesai. Sama seperti `--folder`: filter root → sort → limit. |
+| 11 | Apakah `--limit` bisa digabung dengan `--ext`? | **Tidak relevan** — flag `--ext` dihapus (update 2026-12-22; set `{ts,tsx,mjs}` hardcode). `--limit` tetap bekerja: sort → limit. |
 | 12 | `--limit` dengan `total === limit` (pasang persis)? | `truncated = false` — tidak ada file yang terpotong. `total` tetap dilaporkan. |
 | 13 | Apakah `--limit` mempengaruhi validasi `.output/scan-file.json` di `audit:functions`? | **Tidak** — `--limit` adalah flag `scan:file`, bukan input `audit:functions`. Bila user ingin audit subset, gunakan `--limit` di `scan:file` lalu simpan; `audit:functions` membaca file hasil `--save` apa adanya (termasuk bila di-limit). |
 | 14 | Apakah `--limit` berlaku untuk subcommand lain di v1? | **Tidak** — hanya `zhi scan:file`. `zhi log`, `zhi doctor`, `zhi audit:functions` tidak menerima daftar file dari scan, jadi `--limit` tidak bermakna untuk mereka. |
@@ -60,11 +60,11 @@ Argumentasi sama dengan `--folder` (§3 `folder.md`) dan `--print`
    (`log`, `doctor`, `audit:functions`) tidak memindai file — `--limit`
    tidak bermakna untuk mereka. Flag global akan menyesatkan user.
 2. **Semantik spesifik `scan:file`.** `--limit` berinteraksi dengan
-   `--folder` (filter cakupan), `--ext` (filter extension), `--root`
+   `--folder` (filter cakupan), `--root`
    (jalur lama), mode detail symbol (envelope `total`/`truncated`),
    `--paths` (mode path list) — semua detail ini hanya relevan di
    `scan:file`.
-3. **Konsisten dengan pola yang sudah ada** — `--ext`, `--root`,
+3. **Konsisten dengan pola yang sudah ada** — `--root`,
    `--folder`, `--limit`, `--print`, `--save`, dan `--paths` semuanya
    per-subcommand di `scan:file`.
 
@@ -88,7 +88,7 @@ export interface ScanFileFlags {
 }
 ```
 
-Parser (pola sama dengan `--ext` — value-taking, single value):
+Parser (value-taking, single value):
 
 ```ts
 case "--limit": {
@@ -138,7 +138,7 @@ case "--limit": {
 
 ### 4.3 Mode detail symbol (default) + `--limit`
 
-`ScanFileJsonOutput` (envelope) di `scan/file.md` §4.2:
+`ScanFileJsonOutput` (envelope) di `ts/scan.md` §4.2
 
 - `total` = jumlah file yang cocok dengan scan **sebelum** `--limit`
   diterapkan (selalu angka pre-truncation).
@@ -191,7 +191,7 @@ entri setelah limit (bukan total pre-limit).
 | `src/functions/commands/scan-file.ts` | `scanFiles()`: setelah filter + sort, bila `options.limit !== undefined` → potong `result` ke `options.limit` entri pertama. Return `ScanResult` (mode `--paths`) atau `ScanFileJsonOutput` (mode detail, default). Di mode detail: set `total` = pre-limit count, `truncated` = `(limit !== undefined && total > limit)`. |
 | `src/cli/commands/scan-file.ts` | Tambah `limit: number | undefined` ke `ScanFileFlags` + parser (validasi integer ≥ 1). Teruskan ke `ScanOptions`. Update usage string: `[--limit <n>]`. |
 | `src/cli/index.ts` | **Tidak berubah** — `--limit` tidak global. |
-| `docs/id/commands/scan/file.md` | Update §3 (tambah `--limit` di Options), §2 (keputusan #7 sudah ada), §4.2 (tambah `truncated` di `ScanFileJsonOutput` bila belum), §8 DoD. |
+| `docs/id/commands/ts/scan.md` | Update §3 (tambah `--limit` di Options), §2 (keputusan #7 sudah ada), §4.2 (tambah `truncated` di `ScanFileJsonOutput` bila belum), §8 DoD. |
 
 ## 6. Keterbatasan v1
 
@@ -218,7 +218,7 @@ entri setelah limit (bukan total pre-limit).
   (subset untuk development rule baru).
 - Window: `--limit <n> --offset <m>` (skip m, ambil n) — butuh
   perubahan urutan sort (mungkin `--sort` juga v2).
-- `--limit` dengan glob `--include` (v2, §7 `scan/file.md`).
+- `--limit` dengan glob `--include` (v2, §7 `ts/scan.md`).
 
 ## 8. Definition of Done
 
@@ -276,6 +276,6 @@ entri setelah limit (bukan total pre-limit).
   mode `--paths` (mode `--paths` tidak menghasilkan envelope).
 - `zhi scan:file --limit 5` di project dengan hanya 3 file `.ts`
   → 3 entri, exit `OK` (limit tidak menambah file yang tidak ada).
-- 0 hasil dengan `--limit`: `zhi scan:file --paths --ext zzz --limit 5`
+- 0 hasil dengan `--limit`: `zhi scan:file --paths --limit 5`
   → exit `OK`, pesan stderr `[zhi scan:file] (no files matched)`.
 - `tsc --noEmit` + `npm run build` (postbuild-check) tetap hijau.

@@ -1,6 +1,6 @@
 /**
  * Target resolution for `zhi audit:functions` — see
- * docs/id/commands/audit/functions.md §4 (Prasyarat: input JSON).
+ * docs/id/commands/ts/functions.md §4 (Prasyarat: input JSON).
  *
  * Reads `.output/scan-file.json` (produced by
  * `zhi scan:file --ext ts --root src/functions --save`) and turns its

@@ -32,7 +32,7 @@ yang ada sekarang:
 
 `--folder <dir>` mengisi celah ini: batasi scan ke **satu pohon
 subdirectory** dari project root, dengan semua path tetap relatif
-terhadap project root (konvensi standard zhi, §4 `scan/file.md`
+terhadap project root (konvensi standard zhi, §4 `ts/scan.md`
 rule 2). Berbeda dengan `--root` yang *menggeser* akar scan dan
 mengubah basis relativitas, `--folder` **memfilter** — ia membatasi
 *cakupan* tanpa mengubah basis relatif dari output.
@@ -77,12 +77,12 @@ src/functions/commands/scan-file.ts
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Apakah `--folder` flag **global** atau **per-subcommand**? | **Per-subcommand**, spesifik `zhi scan:file` (bukan global). Alasannya di §3. |
-| 2 | Apakah `--folder` **recursive**? | **Ya** — rekursif ke seluruh subtree di dalam folder. Filter pruning folder-ignored tetap berlaku di setiap level (aturan §4 `scan/file.md` rule 3). |
+| 2 | Apakah `--folder` **recursive**? | **Ya** — rekursif ke seluruh subtree di dalam folder. Filter pruning folder-ignored tetap berlaku di setiap level (aturan §4 `ts/scan.md` rule 3). |
 | 3 | Basis relatif path yang dicetak? | **Selalu project root** — sama dengan default `scan:file` tanpa `--root`/`--folder`. `--folder` tidak mengubah basis relatif. |
 | 4 | Apakah `--folder` bisa digabung dengan `--root`? | **Tidak** — `--folder` dan `--root` saling eksklusif. Bila keduanya diberikan → `USAGE` (2). Alasannya di §4. |
 | 5 | Apakah `--folder` bisa digabung dengan mode detail symbol (default)? | **Ya** — `--folder` hanya membatasi cakupan; mode detail symbol (default, `ScanFileJsonOutput`) tetap berlaku. Path di `ScannedFileSymbols.path` akan bersubsidi (konvensi project root, bukan relatif terhadap `--folder`). |
 | 6 | Apakah `--folder` bisa digabung dengan `--save`? | **Ya** — `--folder` membatasi scan; `--save` tetap menulis file (`.output/scan-file.json` / `scan-file-paths.json` sesuai mode). |
-| 7 | Apakah `--folder` mengubah exit code? | **Tidak** untuk keberhasilan normal. Folder tidak ada / bukan directory → `ENV_GUARD` (3), sesuai aturan §4 `scan/file.md` rule 7. |
+| 7 | Apakah `--folder` mengubah exit code? | **Tidak** untuk keberhasilan normal. Folder tidak ada / bukan directory → `ENV_GUARD` (3), sesuai aturan §4 `ts/scan.md` rule 7. |
 | 8 | Nilai apa yang valid untuk `--folder`? | **Path relatif atau absolut** terhadap CWD, **atau tanpa nilai** (default = `src/`). Default `src/` dipilih karena hampir semua operasi scan di zhi-cli bertujuan ke `src/`, bukan `templates/`, `scripts/`, atau root repo. Path absolut yang berada di luar project root → tetap diproses (project root dicari dari CWD; bila tidak ditemukan → `ENV_GUARD`). Nilai eksplisit kosong (`--folder ""`) → `USAGE` (2). |
 | 8a | Apa perilaku saat `--folder` **tidak diberikan sama sekali**? | Tidak berubah — scan dimulai dari CWD (atau `--root` bila diberikan), tanpa filter folder. `--folder` bersifat *opt-in*: flag-nya sendiri tidak aktif jika user tidak mengetiknya. |
 | 9 | Apakah `--folder` mempengaruhi `--limit`? | **Tidak** — `--limit` diterapkan setelah semua filter, sama seperti saat ini. |
@@ -97,11 +97,11 @@ Argumentasi sama dengan `--print` (§3 `print.md`) dan `--save` (§3
    dan `zhi audit:functions` tidak melakukan file scan — `--folder`
    tidak bermakna untuk mereka. Flag global akan menyesatkan.
 2. **Semantik spesifik `scan:file`.** `--folder` berinteraksi dengan
-   `--root` (eksklusif), `--ext` (filter extension), `--limit`,
+   `--root` (eksklusif), `--limit`,
    `--paths` (mode path list, opt-out) — semua detail ini hanya
    relevan di `scan:file`. Mendokumentasikan per-subcommand
    lebih jujur.
-3. **Konsisten dengan pola yang sudah ada** — `--ext`, `--root`,
+3. **Konsisten dengan pola yang sudah ada** — `--root`,
    `--limit`, `--print`, `--save`, dan `--paths` semuanya
    per-subcommand di `scan:file`.
 
@@ -129,7 +129,7 @@ bersubsidi (`src/functions/commands/scan-file.ts`), `resolveAuditTargets()` (Fix
 akan menolaknya karena entri mengandung `/` (desain awal Fix #4
 mengasumsikan input flat dari `--root src/functions`). Ini **tidak
 mengubah** perilaku `audit:functions` saat ini — user tetap bisa
-jalankan `zhi scan:file --ext ts --root src/functions --save` untuk
+jalankan `zhi scan:file --root src/functions --save` untuk
 mendapatkan input valid. `--folder` adalah *alternatif* dengan basis
 relatif yang berbeda; update `resolveAuditTargets()` untuk handle path
 bersubsidi adalah item v2 (§7).
@@ -276,7 +276,7 @@ src/functions/commands/doctor.ts
 # (path relatif terhadap project root, semua di-prefix "src/")
 
 # --folder eksplisit ke subtree tertentu:
-$ zhi scan:file --folder src/functions --ext ts
+$ zhi scan:file --folder src/functions
 src/functions/core/audit-rules.ts
 src/functions/core/audit-targets.ts
 src/functions/commands/doctor.ts
@@ -327,7 +327,7 @@ src/functions/commands/scan-file.ts
 | `src/cli/commands/scan-file.ts` | Tambah `folder` ke `ScanFileFlags` + parser. Validasi eksklusivitas `--folder`/`--root`. Update usage string: `[--folder <dir>] [--root <path>]` (catatan: hanya satu boleh diberikan) |
 | `src/cli/commands/audit-functions.ts` | **Tidak berubah di v1** — `resolveAuditTargets()` tetap menolak path bersubsidi (keputusan #4 §4); update untuk handle `--folder` output adalah item v2 |
 | `src/cli/index.ts` | **Tidak berubah** — `--folder` tidak global |
-| `docs/id/commands/scan/file.md` | Update §3 Interface CLI (tambah `--folder`), §4 Aturan (tambah rule 10 untuk `--folder`), §4.1 (path bersubsidi saat `--folder`), §5 (update `ScanOptions` + `scanFiles()`) |
+| `docs/id/commands/ts/scan.md` | Update §3 Interface CLI (tambah `--folder`), §4 Aturan (tambah rule 10 untuk `--folder`), §4.1 (path bersubsidi saat `--folder`), §5 (update `ScanOptions` + `scanFiles()`) |
 
 ## 7. Keterbatasan v1
 
@@ -344,7 +344,7 @@ src/functions/commands/scan-file.ts
 - Tidak ada `--folder` di subcommand lain (`log`, `doctor` tidak
   memindai file; tidak ada kebutuhan).
 - `--folder` tidak mempengaruhi `--limit` — limit diterapkan setelah
-  semua filter (aturan §4 `scan/file.md`).
+  semua filter (aturan §4 `ts/scan.md`).
 - Tidak ada validasi bahwa folder masih berada di dalam project root
   secara eksplisit (bila user menulis path absolut yang kebetulan
   mengarah ke folder di luar project root, path relatif akan
@@ -363,7 +363,7 @@ src/functions/commands/scan-file.ts
   tertentu).
 - `--folder` mendukung glob (`--folder "src/*/tests"`) — v2,
   butuh library glob atau implementasi sendiri (sama dengan
-  `--include` glob di §7 `scan/file.md`).
+  `--include` glob di §7 `ts/scan.md`).
 
 ## 9. Definition of Done
 
@@ -414,7 +414,7 @@ src/functions/commands/scan-file.ts
   valid untuk `zhi audit:functions` (entri flat tanpa `/`).
 
 **Kombinasi dengan flag lain:**
-- `zhi scan:file --folder src/functions --ext ts` hanya menampilkan
+- `zhi scan:file --folder src/functions` hanya menampilkan
   file `.ts` di dalam `src/functions/`.
 - `zhi scan:file --folder --limit 5` menampilkan 5 file pertama dari
   subtree `src/`, path bersubsidi.

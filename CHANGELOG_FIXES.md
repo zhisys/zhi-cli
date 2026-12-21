@@ -4,6 +4,30 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #16 — Migrasi docs ke `ts/` + hapus flag `--ext` (`scan:file` kini hardcode `{ts,tsx,mjs}`)
+
+**Migrasi dokumen (2026-12-22):**
+- `docs/id/commands/scan/file.md` → `docs/id/commands/ts/scan.md`
+- `docs/id/commands/audit/functions.md` → `docs/id/commands/ts/functions.md`
+- Folder `scan/` & `audit/` dihapus (kosong setelah migrasi).
+- Semua cross-reference diperbaiki: `docs/id/flags/{folder,limit,print,save}.md`,
+  `docs/id/commands/health.md`, JSDoc di 8 file `src/` (scan-file,
+  audit-functions, constants, types, functions — 2 lokasi per file).
+
+**Perubahan perilaku `zhi scan:file`:**
+- Flag `--ext` **dihapus**. Argument `--ext <x>` kini → exit 2 (USAGE,
+  unknown flag) — handler memakai jalur `unknown[]` yang sama seperti
+  `--symbols` (hapus 2026-12-22).
+- `DEFAULT_SCAN_EXTS` berubah `["ts","tsx"]` → `["ts","tsx","mjs"]`
+  (`src/constants/commands/scan-file.ts`) — set tidak dapat di-override
+  dari CLI; `mjs` kini ikut dipindai otomatis.
+- Usage string di `scan-file.ts` tak lagi menyebut `--ext`.
+- `ScanFileJsonOutput.ext` kini selalu `["ts","tsx","mjs"]` (envelope).
+
+| Tanggal | File | Masalah | Akar | Fix | Verifikasi | Pelajaran | Log Keyword | Deploy |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-22 | `docs/id/commands/{scan,audit}/` → `ts/`, `src/constants/commands/scan-file.ts`, `src/cli/commands/scan-file.ts`, `src/types/commands/scan-file.ts`, 8 JSDoc refs | docs `scan`/`audit` bertingkat padahal command tunggal; `--ext` bikin cakupan scan tak deterministik lintas project | — | migrasi folder + hapus `--ext` + hardcode `{ts,tsx,mjs}` | `typecheck` hijau; `scan:file --ext mjs` → EXIT=2; `scan:file --print` → `ext: ["ts","tsx","mjs"]`, total 52 file (mjs terhitung 1); `--ext --folder` → EXIT=2 | flag yang sudah dihapus tetap harus consume nilai-nya agar parser tak salah-menafsir argumen berikutnya | `scan:file`, `--ext`, `mjs`, `ts/scan.md` | PENDING verifikasi |
+
 ## Fix #15 — `zhi health --fix`: tambah fase quarantine (rename file liar ke prefix `_`) + check `flag-excess`/`cmd-excess` sadar-quarantine
 
 `--fix` kini berjalan dalam 2 fase. **Fase 1** rename file liar

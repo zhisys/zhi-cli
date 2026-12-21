@@ -10,7 +10,7 @@
 **belum memiliki perilaku terdefinisi** — ia hanya dikenali, tidak
 dilakukan apa-apa. Dua subcommand (`zhi log`, `zhi scan:file`) sudah
 mengimplementasikan `--print` secara *lokal* di parser-nya masing-masing
-(§5 `docs/id/commands/log.md`, §5 `docs/id/commands/scan/file.md`), tanpa
+(§5 `docs/id/commands/log.md`, §5 `docs/id/commands/ts/scan.md`), tanpa
 mengacu ke flag global — sehingga perilaku `--print` saat ini **berbeda-beda
 per subcommand** dan belum ada kontrak terpusat.
 

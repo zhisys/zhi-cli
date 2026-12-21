@@ -1,5 +1,5 @@
 /**
- * Types for `zhi scan:file` — see docs/id/commands/scan/file.md.
+ * Types for `zhi scan:file` — see docs/id/commands/ts/scan.md.
  * Type-only module: no runtime values.
  */
 
@@ -26,7 +26,7 @@ export interface ScanOptions {
 export type ScanResult = readonly string[];
 
 // ---------------------------------------------------------------------------
-// Detail symbol mode (default output) — see docs/id/commands/scan/file.md §4.2
+// Detail symbol mode (default output) — see docs/id/commands/ts/scan.md §4.2
 // `--paths` opts out to path-list mode; without it, detail symbol is default.
 // ---------------------------------------------------------------------------
 
@@ -102,8 +102,8 @@ export interface ScanFileJsonOutput {
    *  project-root-relative path, same convention as `path` in
    *  `ScannedFileSymbols`). */
   readonly root: string;
-  /** The `--ext` values actually used (default `["ts", "tsx"]` when
-   *  the flag was not given). */
+  /** Always `["ts", "tsx", "mjs"]` — the extension set is hardcoded in
+   *  `DEFAULT_SCAN_EXTS` (`--ext` removed 2026-12-22). */
   readonly ext: readonly string[];
   /** Total number of files that matched the scan (before `--limit`). */
   readonly total: number;

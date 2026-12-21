@@ -1,5 +1,5 @@
 /**
- * Constants for `zhi scan:file` — see docs/id/commands/scan/file.md.
+ * Constants for `zhi scan:file` — see docs/id/commands/ts/scan.md.
  */
 
 import {
@@ -7,8 +7,13 @@ import {
   GITIGNORE_RECOMMENDED,
 } from "../shared/gitignore-entries.js";
 
-/** Default extensions scanned when no `--ext` flag is given. */
-export const DEFAULT_SCAN_EXTS: readonly string[] = ["ts", "tsx"];
+/**
+ * Fixed set of extensions scanned by `zhi scan:file`
+ * (docs/id/commands/ts/scan.md §2 decision #2). The `--ext` flag was
+ * removed on 2026-12-22 — the set is hardcoded and cannot be changed
+ * from the CLI.
+ */
+export const DEFAULT_SCAN_EXTS: readonly string[] = ["ts", "tsx", "mjs"];
 
 /**
  * Default folder when `--folder` is given without an explicit value
@@ -26,7 +31,7 @@ export const DEFAULT_SCAN_FOLDER: string = "src";
  *
  * Everything else (node_modules/, dist/, .output/, .zhi/, .env, *.log, …)
  * is sourced from `gitignore-entries.ts` so there is a single source of truth
- * — see docs/id/commands/scan/file.md §4 rule 3.
+ * — see docs/id/commands/ts/scan.md §4 rule 3.
  */
 export const SCAN_ALWAYS_IGNORED: readonly string[] = [".git"];
 

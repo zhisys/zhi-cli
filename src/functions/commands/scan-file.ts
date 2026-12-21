@@ -1,5 +1,5 @@
 /**
- * File scanner for `zhi scan:file` — see docs/id/commands/scan/file.md.
+ * File scanner for `zhi scan:file` — see docs/id/commands/ts/scan.md.
  *
  * Iterative DFS (no recursion), prunes ignored directories, matches
  * extensions case-insensitively, returns alphabetically-sorted relative
@@ -98,7 +98,7 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
     }
     // Normalize backslashes (Windows) → forward slashes so the prefix
     // composes correctly with the posix-join path segments produced by
-    // the DFS walk below (docs/id/commands/scan/file.md §4 rule 2).
+    // the DFS walk below (docs/id/commands/ts/scan.md §4 rule 2).
     folderPrefix = path.relative(projectRoot, root).split(path.sep).join("/"); // e.g. "src" or "src/functions"
     // A result path "." (i.e. the folder itself, which is a directory and
     // therefore never pushed onto the stack) is not reachable in practice;

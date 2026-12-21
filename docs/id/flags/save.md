@@ -145,7 +145,7 @@ menggunakan input yang salah.
 - File dengan suffix **tidak saling menimpa** antar nilai `--folder`
   yang berbeda; tapi nilai sama (mis. `--folder` dan `--folder src`)
   menimpa file yang sama — overwrite, konsisten aturan §4.
-- **Konsekuensi untuk `audit:functions` (§4a `audit/functions.md`):**
+- **Konsekuensi untuk `audit:functions` (§4a `ts/functions.md`):**
   pipeline baru dengan `--folder`:
   ```
   zhi scan:file --folder src/functions --save

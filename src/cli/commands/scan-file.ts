@@ -1,5 +1,5 @@
 /**
- * Handler for `zhi scan:file` — see docs/id/commands/scan/file.md.
+ * Handler for `zhi scan:file` — see docs/id/commands/ts/scan.md.
  * `--folder` — see docs/id/flags/folder.md.
  * `--paths` — opt-out to path-list mode (default is detail symbol mode).
  */
@@ -23,13 +23,13 @@ import type {
 
 /**
  * Parsed arguments specific to `zhi scan:file`.
- * `--ext` is repeatable; any occurrence *replaces* the default set
- * (not additive) — see proposal §2 decision #3.
+ * `--ext` was removed on 2026-12-22 (extension set `{ts,tsx,mjs}` is
+ * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/commands/ts/scan.md §2
+ * decision #2–3); any `--ext` occurrence is an unknown flag → USAGE.
  * `--folder` is value-taking with a default (`src`) — see
  * docs/id/flags/folder.md §5.1.
  */
 export interface ScanFileFlags {
-  ext: string[]; // empty array = use DEFAULT_SCAN_EXTS
   root: string | undefined;
   folder: string | undefined; // undefined = flag not given at all
   limit: number | undefined;
@@ -41,7 +41,6 @@ export interface ScanFileFlags {
 
 export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
   const flags: ScanFileFlags = {
-    ext: [],
     root: undefined,
     folder: undefined,
     limit: undefined,
@@ -95,14 +94,17 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
         break;
       }
       case "--ext": {
+        // --ext was removed on 2026-12-22 (extension set {ts,tsx,mjs} is
+        // hardcoded in DEFAULT_SCAN_EXTS, docs/id/commands/ts/scan.md §2).
+        // Consume its value (if any) and flag both as unknown → USAGE (2).
         i += 1;
         const value = i < argv.length ? (argv[i] as string) : undefined;
-        i += 1;
-        if (value === undefined || value === "" || value.includes("/")) {
-          flags.unknown.push("--ext");
-          if (value !== undefined) flags.unknown.push(value);
-        } else {
-          flags.ext.push(value.replace(/^\./, "")); // strip leading dot if given
+        if (value !== undefined && !value.startsWith("-")) {
+          i += 1;
+        }
+        flags.unknown.push("--ext");
+        if (value !== undefined && !value.startsWith("-")) {
+          flags.unknown.push(value);
         }
         break;
       }
@@ -211,7 +213,7 @@ export async function handleScanFile(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi scan:file] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi scan:file [--ext <ext>]... [--root <path>] [--folder <dir>] [--limit <n>] [--paths] [--print] [--save]` +
+        `\n  Usage: zhi scan:file [--root <path>] [--folder <dir>] [--limit <n>] [--paths] [--print] [--save]` +
         `\n  Note: --folder and --root are mutually exclusive (docs/id/flags/folder.md §4).`,
     );
     return ExitCode.USAGE;
@@ -226,7 +228,7 @@ export async function handleScanFile(
     return ExitCode.USAGE;
   }
 
-  const ext = flags.ext.length > 0 ? flags.ext : [...DEFAULT_SCAN_EXTS];
+  const ext = [...DEFAULT_SCAN_EXTS];
 
   const options: ScanOptions = { ext };
   if (flags.root !== undefined) options.root = flags.root;

@@ -1,6 +1,6 @@
 /**
  * Rule engine for `zhi audit:functions` — see
- * docs/id/commands/audit/functions.md §3 (Daftar Aturan).
+ * docs/id/commands/ts/functions.md §3 (Daftar Aturan).
  *
  * Granularity is **per-function, not per-file** (§1 "Granularitas").
  * Each function declaration found in a file is the unit of audit:
