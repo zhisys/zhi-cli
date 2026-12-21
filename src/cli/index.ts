@@ -13,61 +13,7 @@
 
 import process from "node:process";
 import { ExitCode } from "../constants/exit-codes.js";
-
-// ---------------------------------------------------------------------------
-// Flag parsing (strict, no external deps)
-// ---------------------------------------------------------------------------
-
-interface CliFlags {
-  dryRun: boolean;
-  force: boolean;
-  print: boolean;
-  command: string | undefined;
-  unknown: string[];
-}
-
-function parseFlags(argv: readonly string[]): CliFlags {
-  const flags: CliFlags = {
-    dryRun: false,
-    force: false,
-    print: false,
-    command: undefined,
-    unknown: [],
-  };
-
-  for (const arg of argv) {
-    switch (arg) {
-      case "--dry-run":
-        flags.dryRun = true;
-        break;
-      case "--force":
-        flags.force = true;
-        break;
-      case "--print":
-        flags.print = true;
-        break;
-      case "--version":
-      case "-v":
-        flags.command = "version";
-        break;
-      case "--help":
-      case "-h":
-        flags.command = "help";
-        break;
-      default:
-        if (flags.command === undefined && !arg.startsWith("-")) {
-          flags.command = arg;
-        } else if (arg.startsWith("-")) {
-          flags.unknown.push(arg);
-        } else {
-          flags.unknown.push(arg);
-        }
-        break;
-    }
-  }
-
-  return flags;
-}
+import { parseFlags } from "../functions/parse-flags.js";
 
 // ---------------------------------------------------------------------------
 // Main

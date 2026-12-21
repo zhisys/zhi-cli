@@ -34,8 +34,10 @@
 
 ## Repo Layout
 ```
-src/cli/            — CLI entry point and subcommand modules
+src/cli/            — CLI entry point and subcommand dispatch
 src/constants/      — shared constants (exit codes, config defaults)
+src/functions/      — pure utility functions (no I/O, no state)
+src/types/          — type-only modules (interfaces & type aliases, no runtime code)
 scripts/            — build guards (postbuild-check.mjs)
 templates/          — copy-only data templates
 .output/            — scratch output dir (gitignored)

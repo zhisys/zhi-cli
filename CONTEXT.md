@@ -10,7 +10,9 @@
 | `.gitignore` | `node_modules/`, `dist/`, `.output/` |
 | `scripts/postbuild-check.mjs` | Verifies `dist/cli/index.js` exists, non-empty, has shebang; no `.cjs`/`.cts` under `dist/` |
 | `src/constants/exit-codes.ts` | `ExitCode` const: 0 OK / 1 FAIL / 2 USAGE / 3 ENV_GUARD |
-| `src/cli/index.ts` | Shebang entry; parses `--dry-run`, `--force`, `--print`; strict `.js` relative imports |
+| `src/cli/index.ts` | Shebang entry; dispatches commands; strict `.js` relative imports |
+| `src/functions/parse-flags.ts` | Pure `parseFlags()` — top-level flag parsing, no I/O |
+| `src/types/cli.ts` | `CliFlags` interface — type-only module |
 | `AGENTS.md` | Agent conventions: Node ≥ 22, no `any`/`@ts-ignore`, copy-only templates, exit codes 0–3, `.output/` isolation |
 
 ## Dependencies
