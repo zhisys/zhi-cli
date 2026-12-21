@@ -164,7 +164,8 @@ placeholder-nya).
   (bukan parsing AST `typescript`, cukup string-search). File yang
   sengaja kosong (0 byte / 1 baris kosong) dianggap perlu diisi.
   Bentuk placeholder acuan: JSDoc 8 baris + `export {};`
-  (contoh nyata: `src/types/flags/folder.ts`, 279 byte, Fix #3).
+  (contoh nyata: `src/types/flags/folder.ts`, 279 byte, commit
+  `106ec5f`).
 - Tidak mem-*git commit* file yang dibuat — user tetap commit
   manual (atau `zhi sync` v2 akan mengisi bagian ini).
 
