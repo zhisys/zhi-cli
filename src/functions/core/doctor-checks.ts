@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { findProjectRoot } from "./ensure-zhi-dir.js";
-import type { DoctorCheck } from "../types/doctor.js";
+import type { DoctorCheck } from "../../types/core/doctor.js";
 
 // ---------------------------------------------------------------------------
 // Context passed to every check (keeps them pure-ish, testable)

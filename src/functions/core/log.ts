@@ -9,8 +9,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { LogEntry } from "../types/log.js";
-import { LOG_MAX_ENTRIES } from "../constants/log-limits.js";
+import type { LogEntry } from "../../types/core/log.js";
+import { LOG_MAX_ENTRIES } from "../../constants/core/log-limits.js";
 import { ensureZhiDir } from "./ensure-zhi-dir.js";
 
 const LOG_FILE_NAME = "log.json";

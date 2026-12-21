@@ -36,10 +36,21 @@
 ```
 src/cli/            — CLI entry point and subcommand dispatch
 src/constants/      — shared constants (exit codes, config defaults)
+                      subfolders: core/ · commands/ (empty, 1:1 rule) · flags/ (empty)
 src/functions/      — pure utility functions (no I/O, no state)
+                      subfolders: core/ · commands/ (empty, 1:1 rule) · flags/
 src/types/          — type-only modules (interfaces & type aliases, no runtime code)
+                      subfolders: core/ · commands/ (empty, 1:1 rule) · flags/ (empty)
 scripts/            — build guards (postbuild-check.mjs)
 templates/          — copy-only data templates
 .output/            — scratch output dir (gitignored)
 dist/               — tsc output (gitignored)
 ```
+
+**File placement rule** (see `docs/id/src-structure.md` for full mapping):
+- `{functions|constants|types}/commands/` — only for files whose base name
+  (without `.ts`) exactly matches a file in `cli/commands/` (1:1 mapping).
+  Empty at present; all current files live in `core/`.
+- `{functions|constants|types}/core/` — shared utilities and domain logic
+  used by ≥2 subcommands.
+- `{functions|constants|types}/flags/` — flag parsers and flag configs.

@@ -18,9 +18,9 @@
  */
 
 import process from "node:process";
-import { ExitCode } from "../constants/exit-codes.js";
-import { parseFlags } from "../functions/parse-flags.js";
-import { appendLog } from "../functions/log.js";
+import { ExitCode } from "../constants/core/exit-codes.js";
+import { parseFlags } from "../functions/flags/parse-flags.js";
+import { appendLog } from "../functions/core/log.js";
 import { handleAuditFunctions } from "./commands/audit-functions.js";
 import { handleDoctor } from "./commands/doctor.js";
 import { handleLog } from "./commands/log.js";

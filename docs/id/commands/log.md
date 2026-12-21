@@ -102,9 +102,9 @@ $ zhi log --limit 5
 
 | File | Isi |
 |---|---|
-| `src/functions/ensure-zhi-dir.ts` | Deteksi root project + buat `.zhi/` bila perlu (pure-ish: I/O terbatas fs) |
-| `src/functions/log.ts` | `appendLog(entry)`, `readLog(limit?, since?)`, `clearLog()` — satu-satunya tempat menulis/membaca `.zhi/log.json` |
-| `src/types/log.ts` | `interface LogEntry { cmd, args, ts, exit }` |
+| `src/functions/core/ensure-zhi-dir.ts` | Deteksi root project + buat `.zhi/` bila perlu (pure-ish: I/O terbatas fs) |
+| `src/functions/core/log.ts` | `appendLog(entry)`, `readLog(limit?, since?)`, `clearLog()` — satu-satunya tempat menulis/membaca `.zhi/log.json` |
+| `src/types/core/log.ts` | `interface LogEntry { cmd, args, ts, exit }` |
 | `src/cli/index.ts` | Panggil `appendLog` setelah `main()` selesai; dispatch `log` ke handler baru |
 | `src/cli/commands/log.ts` | Handler subcommand `zhi log` (tampil/clear/since) |
 | `.gitignore` | Tambah `.zhi/` |

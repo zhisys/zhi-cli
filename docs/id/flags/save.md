@@ -61,11 +61,11 @@ perilaku semua command tidak berubah.
 
 | Subcommand | File | Isi (JSON) |
 |---|---|---|
-| `zhi log` | `.output/log.json` | `LogEntry[]` (sesuai `src/types/log.ts`) |
-| `zhi scan:file` (detail, default) | `.output/scan-file.json` | `ScanFileJsonOutput` (envelope; sesuai `src/types/scan.ts`) |
-| `zhi scan:file --paths` | `.output/scan-file-paths.json` | `string[]` (path relatif; sesuai `src/types/scan.ts`) |
-| `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/doctor.ts`) |
-| `zhi audit:functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/audit.ts`) |
+| `zhi log` | `.output/log.json` | `LogEntry[]` (sesuai `src/types/core/log.ts`) |
+| `zhi scan:file` (detail, default) | `.output/scan-file.json` | `ScanFileJsonOutput` (envelope; sesuai `src/types/core/scan.ts`) |
+| `zhi scan:file --paths` | `.output/scan-file-paths.json` | `string[]` (path relatif; sesuai `src/types/core/scan.ts`) |
+| `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/core/doctor.ts`) |
+| `zhi audit:functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/core/audit.ts`) |
 
 **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan nilai
 `--folder` yang efektif (default `src` bila flag tanpa nilai). Aturan
@@ -178,7 +178,7 @@ menggunakan input yang salah.
 |---|---|
 | `src/cli/commands/scan-file.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = basis + suffix. Basis: mode detail (default) = `scan-file`, mode `--paths` = `scan-file-paths`. Helper `folderSuffix(folder)`: `folder.replace(/[\\/]/g, "_")`. Contoh: `--folder src/functions` (mode detail) → `scan-file_src_functions.json`; `--folder src/functions --paths` → `scan-file-paths_src_functions.json`. |
 | `src/cli/commands/audit-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `audit-functions${suffix}.json`. |
-| `src/functions/output-dir.ts` | Tidak berubah — `saveJsonFile(name, data)` sudah menerima nama dinamis. |
+| `src/functions/core/output-dir.ts` | Tidak berubah — `saveJsonFile(name, data)` sudah menerima nama dinamis. |
 
 ## 5. Dampak terhadap Kode yang Sudah Ada
 
@@ -186,9 +186,9 @@ menggunakan input yang salah.
 |---|---|
 | `src/cli/commands/log.ts` | Tambah `save: boolean` di `LogSubFlags` + parser; cabang output: tulis `.output/log.json` bila `flags.save`. Tidak menyentuh path `clear` (keputusan #10). |
 | `src/cli/commands/scan-file.ts` | Tambah `save: boolean` di `ScanFileFlags` + parser; tulis `.output/scan-file.json` bila `flags.save`. |
-| `src/types/log.ts` | Tambah `save: boolean` di `LogSubFlags`. |
-| File baru (usulan) | `src/functions/output-dir.ts` (atau serupa) — helper `saveJsonFile(name, data)`: bikin `.output/` bila perlu, tulis file, kembalikan error. Dipakai dua command; mencegah duplikasi. |
-| `src/cli/index.ts`, `src/functions/parse-flags.ts` | **Tidak berubah** — `--save` tidak global (lihat §3). |
+| `src/types/core/log.ts` | Tambah `save: boolean` di `LogSubFlags`. |
+| File baru (usulan) | `src/functions/core/output-dir.ts` (atau serupa) — helper `saveJsonFile(name, data)`: bikin `.output/` bila perlu, tulis file, kembalikan error. Dipakai dua command; mencegah duplikasi. |
+| `src/cli/index.ts`, `src/functions/flags/parse-flags.ts` | **Tidak berubah** — `--save` tidak global (lihat §3). |
 
 ## 6. Keterbatasan v1
 

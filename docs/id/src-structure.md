@@ -21,10 +21,10 @@ Cakupan: reorganisasi `src/` dari layout datar menjadi layout bersarang
    - `constants/` → khusus konstanta & variable
    - `types/` → khusus `type` & `interface` (type-only, tanpa runtime code)
 2. **Segmentasi `core` / `commands` / `flags`** di tiap kategori:
-   - `core/` — dipakai lintas perintah (dipakai oleh ≥2 subcommand, atau
-     merupakan utilitas fundamental)
-   - `commands/` — spesifik satu subcommand (1:1 dengan nama command di
-     `src/cli/commands/`)
+   - `core/` — utilitas fundamental & logika yang dipakai ≥2 subcommand
+   - `commands/` — **hanya** file yang namanya persis sama (base name,
+     tanpa `.ts`) dengan file di `src/cli/commands/`. Syarat 1:1 mapping.
+     Saat ini tidak ada file yang memenuhi syarat, jadi folder ini kosong.
    - `flags/` — parser & konfigurasi flag (dipakai oleh command handler,
      bukan logika domain)
 3. **Dependensi satu arah** — `core` tidak boleh import dari
@@ -48,45 +48,48 @@ src/
 │       ├── log.ts
 │       └── scan-file.ts
 ├── functions/
-│   ├── core/                           # utilitas bersama
+│   ├── core/                           # utilitas bersama & logika domain
 │   │   ├── ensure-zhi-dir.ts           # findProjectRoot, ensureZhiDir
 │   │   ├── output-dir.ts             # saveJsonFile, ensureOutputDir
 │   │   ├── scan.ts                   # scanFiles, extractSymbols
-│   │   └── log.ts                    # appendLog, readLog, clearLog, readLast, readSince
-│   ├── commands/                       # handler helper per subcommand
+│   │   ├── log.ts                    # appendLog, readLog, clearLog, readLast, readSince
 │   │   ├── audit-rules.ts            # auditFile (logika domain audit:functions)
-│   │   ├── audit-targets.ts          # penentuan target audit (per command)
+│   │   ├── audit-targets.ts          # resolveAuditTargets (penentuan target audit)
 │   │   └── doctor-checks.ts          # runDoctorChecks (logika domain doctor)
+│   ├── commands/                       # kosong — placeholder (1:1 rule, belum ada yang cocok)
 │   └── flags/                          # parser & konfigurasi flag
 │       └── parse-flags.ts            # parseFlags (global flags)
 ├── constants/
 │   ├── core/
 │   │   ├── exit-codes.ts             # ExitCode (OK/FAIL/USAGE/ENV_GUARD)
-│   │   ├── gitignore-entries.ts      # GITIGNORE_MANDATORY/RECOMMENDED
-│   │   └── log-limits.ts             # LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
-│   ├── commands/
+│   │   ��── gitignore-entries.ts      # GITIGNORE_MANDATORY/RECOMMENDED
+│   │   ├── log-limits.ts             # LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
 │   │   └── scan.ts                  # DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER,
 │   │                                  # SCAN_ALWAYS_IGNORED, SCAN_IGNORED_DIR_NAMES
+│   ├── commands/                       # kosong — placeholder
 │   └── flags/
 │       └── (kosong untuk saat ini)  # konfigurasi flag bila ada di masa depan
 └── types/
     ├── core/
     │   ├── cli.ts                    # CliFlags
     │   ├── gitignore.ts              # GitignoreSpec
-    │   └── log.ts                    # LogEntry, LogSubFlags
-    ├── commands/
+    │   ├── log.ts                    # LogEntry, LogSubFlags
     │   ├── audit.ts                  # AuditStatus, AuditDetail, AuditFunctionFinding,
     │   │                                AuditFileReport, AuditFunctionsFlags
     │   ├── doctor.ts                 # DoctorStatus, DoctorCheck, DoctorFlags
     │   └── scan.ts                   # ScanOptions, ScanResult, ScannedSymbol*,
     │                                   ScannedFileSymbols, ScanFileJsonOutput
+    ├── commands/                       # kosong — placeholder
     └── flags/
         └── (kosong untuk saat ini)  # tipe konfigurasi flag bila ada
 ```
 
-> **Catatan:** `constants/flags/` dan `types/flags/` saat ini kosong —
-> dibiarkan sebagai placeholder agar skema tetap 3-segmen konsisten.
-> Isi saat ada flag baru yang butuh konfigurasi (mis. validasi `--limit`).
+> **Catatan:** `commands/` di `functions/`, `constants/`, dan `types/`
+> saat ini kosong — dibiarkan sebagai placeholder.
+> Rule: file masuk `commands/` **hanya** jika base-nya persis sama
+> dengan file di `cli/commands/` (1:1 mapping). Saat ini tidak ada
+> yang memenuhi syarat. `flags/` diisi saat ada flag baru yang butuh
+> konfigurasi (mis. validasi `--limit`).
 
 ## 3. Mapping File Lama → File Baru
 
@@ -98,10 +101,16 @@ src/
 | `functions/output-dir.ts` | `functions/core/` | dipakai oleh semua handler yang perlu `saveJsonFile` → utilitas bersama |
 | `functions/scan.ts` | `functions/core/` | dipakai oleh `audit:functions` & `scan:file` → logika bersama |
 | `functions/log.ts` | `functions/core/` | dipakai oleh `zhi log` (tambah dipanggil dari `cli/index.ts`) → logika bersama |
-| `functions/audit-rules.ts` | `functions/commands/` | logika domain **hanya** untuk `audit:functions` |
-| `functions/audit-targets.ts` | `functions/commands/` | penentuan target audit, spesifik command |
-| `functions/doctor-checks.ts` | `functions/commands/` | logika domain **hanya** untuk `doctor` |
+| `functions/audit-rules.ts` | `functions/core/` | logika domain `audit:functions` — bukan 1:1 nama command, tetap `core/` |
+| `functions/audit-targets.ts` | `functions/core/` | penentuan target audit — bukan 1:1 nama command, tetap `core/` |
+| `functions/doctor-checks.ts` | `functions/core/` | logika domain `doctor` — bukan 1:1 nama command, tetap `core/` |
 | `functions/parse-flags.ts` | `functions/flags/` | parser global flag (bukan logika command) |
+
+> **Rule 1:1** — file masuk `{functions|constants|types}/commands/`
+> **hanya** jika base name-nya (tanpa `.ts`) persis sama dengan file
+> di `cli/commands/`. Nama command saat ini: `audit-functions`, `doctor`,
+> `log`, `scan-file`. Karena `audit-rules.ts` ≠ `audit-functions.ts`,
+> `doctor-checks.ts` ≠ `doctor.ts`, dst. — semuanya masuk `core/`.
 
 ### `src/constants/` (semua ke subfolder)
 
@@ -110,7 +119,7 @@ src/
 | `constants/exit-codes.ts` | `constants/core/` | dipakai oleh semua handler (dispatch, error mapping) → konstanta bersama |
 | `constants/gitignore-entries.ts` | `constants/core/` | dipakai oleh audit/scan untuk filtering → konstanta bersama |
 | `constants/log-limits.ts` | `constants/core/` | batas log yang dipakai `functions/core/log.ts` → konstanta bersama |
-| `constants/scan.ts` | `constants/commands/` | konstanta default spesifik `scan:file` & `audit:functions` |
+| `constants/scan.ts` | `constants/core/` | konstanta default spesifik `scan:file` & `audit:functions` — bukan 1:1 nama command, tetap `core/` |
 
 ### `src/types/` (semua ke subfolder)
 
@@ -119,13 +128,14 @@ src/
 | `types/cli.ts` | `types/core/` | `CliFlags` dipakai oleh `cli/index.ts` (dispatch) → tipe bersama |
 | `types/gitignore.ts` | `types/core/` | `GitignoreSpec` dipakai oleh `constants/core/gitignore-entries.ts` |
 | `types/log.ts` | `types/core/` | `LogEntry`/`LogSubFlags` dipakai oleh `functions/core/log.ts` & `cli/commands/log.ts` |
-| `types/audit.ts` | `types/commands/` | spesifik `audit:functions` |
-| `types/doctor.ts` | `types/commands/` | spesifik `doctor` |
-| `types/scan.ts` | `types/commands/` | spesifik `scan:file` & `audit:functions` (shared antar keduanya) |
+| `types/audit.ts` | `types/core/` | spesifik `audit:functions` — bukan 1:1 nama command, tetap `core/` |
+| `types/doctor.ts` | `types/core/` | spesifik `doctor` — bukan 1:1 nama command, tetap `core/` |
+| `types/scan.ts` | `types/core/` | spesifik `scan:file` & `audit:functions` (shared antar keduanya) |
 
-> `types/scan.ts` masuk `commands/` karena dipakai oleh 2 command yang
-> sama konteksnya (scan + audit). Jika di masa depan ada command lain yang
-> berbeda konteks memakai tipe scan, pertimbangkan naik ke `core/`.
+> **Rule 1:1 di `types/`** — sama: file masuk `types/commands/` hanya jika
+> namanya persis sama dengan nama file di `cli/commands/`
+> (mis. `scan-file.ts`, `audit-functions.ts`). Karena `scan.ts` ≠
+> `scan-file.ts` dan `audit.ts` ≠ `audit-functions.ts`, semuanya tetap `core/`.
 
 ## 4. Aturan Dependensi (import graph)
 
@@ -135,9 +145,7 @@ cli/  ──→  constants/{core,commands,flags}
 cli/  ──→  types/{core,commands,flags}
 
 functions/commands/  ──→  functions/core/       ✓
-functions/commands/  ──→  constants/commands/   ✓
 functions/commands/  ──→  constants/core/       ✓
-functions/commands/  ──→  types/commands/       ✓
 functions/commands/  ──→  types/core/           ✓
 functions/commands/  ──✗──→ functions/flags/   ✗  (flags bukan logika domain)
 
@@ -150,6 +158,7 @@ functions/core/      ──→  constants/core/       ✓
 functions/core/      ──→  types/core/           ✓
 functions/core/      ──✗──→ constants/commands/ ✗  (core tidak tahu command)
 functions/core/      ──✗──→ types/commands/     ✗  (core tidak tahu command)
+functions/core/      ──✗──→ functions/flags/    ✗  (core tidak depend pada parser)
 
 constants/*          ──→  types/*               ✓  (type-only import)
 constants/*          ──✗──→ functions/*         ✗  (konstanta tidak memanggil fungsi)
@@ -157,19 +166,27 @@ constants/*          ──✗──→ functions/*         ✗  (konstanta tida
 types/*              ──✗──→ (import apa pun runtime) ✗  (type-only module)
 ```
 
-**Prinsip utama:** dependensi selalu mengalir **dari spesifik ke umum**
-(`commands → core`, `cli → semua`). `core/` tidak boleh pernah import
-modul `commands/` atau `flags/`.
+**Prinsip utama:**
+- Dependensi selalu mengalir **dari spesifik ke umum** (`commands → core`,
+  `cli → semua`). `core/` tidak boleh pernah import modul
+  `commands/` atau `flags/`.
+- Saat ini `functions/commands/`, `constants/commands/`, dan
+  `types/commands/` kosong, sehingga aturan di atas berlaku sebagai
+  constraint preventif.
 
 ## 5. Aturan Penamaan
 
 1. **kebab-case** untuk nama file: `scan-file.ts`, `exit-codes.ts`,
    `parse-flags.ts` — bukan camelCase.
-2. Nama file `functions/commands/` **mirip 1:1** dengan command:
-   - `src/cli/commands/scan-file.ts` (handler) ↔
-     `src/functions/commands/audit-rules.ts` (logika domain)
-   - Jika satu command punya beberapa modul domain, gunakan prefiks
-     command: `audit-rules.ts`, `audit-targets.ts`.
+2. **Rule 1:1 untuk `commands/`** — file masuk
+   `{functions|constants|types}/commands/` **hanya** jika base name-nya
+   (tanpa `.ts`) **persis sama** dengan nama file di `cli/commands/`.
+   - Nama command saat ini: `audit-functions`, `doctor`, `log`, `scan-file`
+   - Jadi `functions/commands/scan-file.ts` valid, tapi
+     `functions/commands/scan.ts` **tidak valid** (bukan 1:1) → masuk `core/`
+   - Jika satu command di masa depan butuh modul domain terpisah, beri
+     nama yang persis sama dengan file command-nya (mis.
+     `cli/commands/scan-file.ts` + `functions/commands/scan-file.ts`)
 3. Nama export **PascalCase** untuk tipe, **camelCase** untuk
    fungsi/const.
 4. Tipe di `types/` wajib `export interface` atau `export type` —
@@ -208,6 +225,10 @@ modul `commands/` atau `flags/`.
       (verifikasi: `grep -r "functions/commands" src/functions/core/ src/functions/flags/` → kosong)
 - [ ] Tidak ada file `core/` yang import `commands/` atau `flags/`
       (verifikasi: `grep -r "commands\|flags" src/*/core/` → kosong)
+- [ ] Verifikasi rule 1:1 — setiap file di `{functions|constants|types}/commands/`
+      punya base name yang sama dengan file di `cli/commands/`
+      (verifikasi: untuk tiap `X.ts` di `*/commands/`, cek `cli/commands/X.ts`
+      ada; folder `commands/` kosong saat ini → otomatis lulus)
 - [ ] `types/` tetap type-only (grep `export const` di `types/` → tidak ada)
 - [ ] `AGENTS.md` §Repo Layout ter-update
 - [ ] `docs/id/` — semua referensi path ke `src/functions/*` di
