@@ -23,6 +23,7 @@ import { ExitCode } from "../constants/exit-codes.js";
 import { parseFlags } from "../functions/parse-flags.js";
 import { appendLog } from "../functions/log.js";
 import { handleLog } from "./commands/log.js";
+import { handleScanFile } from "./commands/scan-file.js";
 
 // ---------------------------------------------------------------------------
 // Main
@@ -65,6 +66,8 @@ async function main(): Promise<ExitCode> {
       return ExitCode.OK;
     case "log":
       return handleLog(subcommandArgs);
+    case "scan:file":
+      return handleScanFile(subcommandArgs);
     default:
       console.error(`[zhi] Unknown command: "${subcommand}"`);
       return ExitCode.USAGE;
@@ -83,6 +86,7 @@ function printHelp(): void {
     "  help          Show this help",
     "  version       Show version",
     "  log           Show recorded command history (see .zhi/log.json)",
+    "  scan:file     Scan for .ts/.tsx files (or --ext …) in the project",
     "",
     "Options:",
     "  --dry-run     Preview actions without executing",
