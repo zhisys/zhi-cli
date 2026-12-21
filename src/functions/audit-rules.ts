@@ -2,17 +2,21 @@
  * Rule engine for `zhi audit:functions` — see
  * docs/id/commands/audit/functions.md §3 (Daftar Aturan).
  *
- * Each rule is a pure function over (rel path, file name, content) and
- * returns the findings it triggered. Rules are additive & failure-tolerant
- * (§3): one rule that cannot evaluate a file contributes nothing, it
- * never stops the others.
+ * Granularity is **per-function, not per-file** (§1 "Granularitas").
+ * Each function declaration found in a file is the unit of audit:
+ *
+ * - Scope **(a) per-function** rules (tipe, I/O, penamaan, dokumentasi,
+ *   state) receive the name + the line-slice of that function
+ *   (declaration line → closing block).
+ * - Scope **(b) per-file** rules (konvensi modul, konstanta) receive the
+ *   whole file; their hits are attached to the **first** function of the
+ *   file (stable order = source order) so they are not duplicated across
+ *   the file's other functions.
+ *
+ * A file that contains **no** function declaration yields no findings
+ * at all (§1): it is dropped from the report, not flagged.
  *
  * v1 is regex-based (no AST, zero new dependencies) — see §6.
- *
- * Conventions (AGENTS.md):
- * - `zero any`: no `: any` / `as any` anywhere (§3 "Tipe").
- * - `@ts-expect-error` is skipped deliberately (§3 "Tipe"): it is the
- *   sanctioned suppression — only `@ts-ignore` counts as a violation.
  */
 
 import type { AuditDetail, AuditFinding, AuditStatus } from "../types/audit.js";
@@ -29,17 +33,38 @@ export interface RuleHit {
   status: Exclude<AuditStatus, "info" | "ok">;
 }
 
-export interface Rule {
-  slug: string;
-  /** Returns the hits this rule triggered (empty = passed). */
-  check(rel: string, name: string, content: string): RuleHit[];
+/**
+ * The slice of one function: its name and the line range it occupies
+ * (1-based, both endpoints inclusive), plus whether it is `export`ed.
+ */
+export interface FunctionScope {
+  name: string;
+  startLine: number;
+  endLine: number;
+  exported: boolean;
 }
 
-type CheckResult = {
-  ok: boolean;
-  hits: RuleHit[];
-  status: "ok" | "warn" | "error" | "info";
-};
+export type RuleScope = "function" | "file";
+
+export interface Rule {
+  slug: string;
+  /** Which level the rule is evaluated at (§5: per-function vs per-file). */
+  scope: RuleScope;
+  /**
+   * Returns the hits this rule triggered.
+   * - `scope === "function"`: `slice` is the function's lines (1-based).
+   * - `scope === "file"`:     `slice` is the whole file's lines.
+   * `line` in returned hits is relative to `slice` (file rules must
+   * return file-absolute lines; function rules return slice-relative
+   * lines and the engine converts them).
+   */
+  check(
+    rel: string,
+    name: string,
+    scope: FunctionScope | undefined,
+    slice: string[],
+  ): RuleHit[];
+}
 
 const STATUS_RANK: Record<AuditStatus, number> = {
   ok: 0,
@@ -68,9 +93,14 @@ const EXIT_CODE_CONSTANTS = new Set(["OK", "FAIL", "USAGE", "ENV_GUARD"]);
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Find lines matching `re`; returns 1-based line numbers with trimmed snippets. */
-function findLines(content: string, re: RegExp): Array<{ line: number; snippet: string }> {
-  const lines = content.split("\n");
+/**
+ * Find lines matching `re` inside `lines`; returns slice-relative
+ * (1-based) line numbers with trimmed snippets.
+ */
+function findLines(
+  lines: string[],
+  re: RegExp,
+): Array<{ line: number; snippet: string }> {
   const hits: Array<{ line: number; snippet: string }> = [];
   for (let i = 0; i < lines.length; i++) {
     const text = lines[i] ?? "";
@@ -125,27 +155,72 @@ function isInsideStringLiteral(line: string, needle: string): boolean {
   return inSingle || inDouble || inTemplate;
 }
 
-/** Exported function declaration names. */
-function exportedFunctionNames(content: string): string[] {
-  const re = /export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g;
-  const out: string[] = [];
+/**
+ * Extract every **function declaration** in a file with its line range.
+ *
+ * v1 is regex-based (§6 limitation): this catches `function name(`,
+ * including `export`/`async` modifiers. Function expressions and arrow
+ * functions at module level are NOT captured — a file containing only
+ * those is treated as "no function" and dropped from the report (§1).
+ *
+ * The end line is found by walking from the declaration line and
+ * counting unbalanced braces until the function's own closing `}`.
+ */
+export function extractFunctions(content: string): FunctionScope[] {
+  const lines = content.split("\n");
+  // Top-level only: the declaration must start at column 0 of its line
+  // (optionally prefixed by `export`/`async`). This rejects both nested
+  // function expressions and the word "function" appearing inside string
+  // literals (which are always indented, e.g. inside a regex or doc).
+  const re = /^(?:export\s+(?:async\s+)?)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm;
+  const out: FunctionScope[] = [];
   let m: RegExpExecArray | null;
-  while ((m = re.exec(content)) !== null) out.push(m[1] as string);
+  while ((m = re.exec(content)) !== null) {
+    const decl = m[0];
+    const name = m[1] as string;
+    const exported = decl.startsWith("export");
+    const startLine = content.slice(0, m.index).split("\n").length; // 1-based
+    out.push({ name, startLine, endLine: findFunctionEnd(lines, startLine), exported });
+  }
   return out;
 }
 
+/**
+ * Walks from `startLine` (1-based) counting braces; returns the line of
+ * the closing `}` that ends this function's own block. Best-effort:
+ * string-literal braces are not fully tracked (v1, §6).
+ */
+function findFunctionEnd(lines: string[], startLine: number): number {
+  let depth = 0;
+  let started = false;
+  for (let i = startLine; i < lines.length; i++) {
+    const text = (lines[i] ?? "").replace(/\/\/.*$/, "");
+    for (const c of text) {
+      if (c === "{") {
+        depth += 1;
+        started = true;
+      } else if (c === "}") {
+        depth -= 1;
+        if (started && depth === 0) return i + 1;
+      }
+    }
+  }
+  return lines.length; // fall back to EOF when unbalanced
+}
+
 // ---------------------------------------------------------------------------
-// Rules (§3 table order)
+// Rules (§3 table order; each tagged with its scope)
 // ---------------------------------------------------------------------------
 
-/** Konvensi modul: relative imports must carry an extension (`.js`). */
+/** Konvensi modul (per-file): relative imports must carry an extension. */
 const importExtensions: Rule = {
   slug: "import-extensions",
-  check(_rel, _name, content) {
-    const code = stripComments(content);
+  scope: "file",
+  check(_rel, _name, _scope, slice) {
+    const code = stripComments(slice.join("\n")).split("\n");
     const hits: RuleHit[] = [];
     for (const h of findLines(code, /['"]\.\.?\/[^'"]+['"]/)) {
-      const lineText = code.split("\n")[h.line - 1] ?? "";
+      const lineText = code[h.line - 1] ?? "";
       const m = lineText.match(/['"](\.[^'"]+)['"]/);
       const spec = m?.[1] ?? "";
       if (spec !== "" && !/\.\w+$/.test(spec)) {
@@ -156,11 +231,12 @@ const importExtensions: Rule = {
   },
 };
 
-/** Konvensi modul: no `require(` / `module.exports` (ESM-only). */
+/** Konvensi modul (per-file): no `require(` / `module.exports` (ESM-only). */
 const esmOnly: Rule = {
   slug: "esm-only",
-  check(_rel, _name, content) {
-    const code = stripComments(content);
+  scope: "file",
+  check(_rel, _name, _scope, slice) {
+    const code = stripComments(slice.join("\n")).split("\n");
     const hits = [
       ...findLines(code, /\brequire\s*\(/),
       ...findLines(code, /\bmodule\.exports\b/),
@@ -174,11 +250,12 @@ const esmOnly: Rule = {
   },
 };
 
-/** Tipe: zero `any` (error); `as unknown as T` is warn (§3 "Tipe"). */
+/** Tipe (per-function): zero `any` (error); `as unknown as T` warn. */
 const noAny: Rule = {
   slug: "no-any",
-  check(_rel, _name, content) {
-    const code = stripComments(content);
+  scope: "function",
+  check(_rel, _name, _scope, slice) {
+    const code = stripComments(slice.join("\n")).split("\n");
     const errHits = findLines(code, /:\s*any\b|as\s+any\b/).map(
       (h): RuleHit => ({ rule: "no-any", line: h.line, snippet: h.snippet, status: "error" }),
     );
@@ -190,24 +267,19 @@ const noAny: Rule = {
 };
 
 /**
- * Tipe: `@ts-ignore` is an error. `@ts-expect-error` is skipped
- * intentionally (§3 "Tipe" + §6): it is the sanctioned form.
+ * Tipe (per-function): `@ts-ignore` is an error; `@ts-expect-error` is
+ * skipped intentionally (§3 "Tipe" + §6): it is the sanctioned form.
  */
 const noTsIgnore: Rule = {
   slug: "no-ts-ignore",
-  check(_rel, _name, content) {
-    // Only real suppression directives in code matter — mentions of
-    // `@ts-ignore` inside string literals (regexes, docs, test fixtures)
-    // do not. A directive is either `// @ts-ignore` (line comment) or
-    // `/* @ts-ignore */` (block comment).
-    const code = stripComments(content);
-    const lines = code.split("\n");
+  scope: "function",
+  check(_rel, _name, _scope, slice) {
+    // Only real suppression directives count; a mention inside a string
+    // literal (e.g. a regex or test fixture in a rule/audit module)
+    // does not. `@ts-expect-error` is skipped on purpose (§3 "Tipe").
     const hits: RuleHit[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const t = lines[i] ?? "";
-      // Only real suppression directives count; a mention inside a string
-      // literal (e.g. a regex or test fixture in a rule/audit module) does
-      // not. The directive must not sit inside quotes.
+    for (let i = 0; i < slice.length; i++) {
+      const t = slice[i] ?? "";
       if (isInsideStringLiteral(t, "@ts-ignore")) continue;
       if (t.includes("@ts-ignore")) {
         hits.push({
@@ -222,12 +294,13 @@ const noTsIgnore: Rule = {
   },
 };
 
-/** I/O: write calls only in the exception set (§2 #10). */
+/** I/O (per-function): write calls only in the exception set (§2 #10). */
 const ioWrite: Rule = {
   slug: "io-write",
-  check(_rel, name, content) {
+  scope: "function",
+  check(_rel, name, _scope, slice) {
     if (IO_WRITE_EXCEPTIONS.has(name)) return [];
-    const code = stripComments(content);
+    const code = stripComments(slice.join("\n")).split("\n");
     const pats = [/\bfs\.writeFileSync\b/, /\bfs\.appendFileSync\b/, /\bfs\.mkdirSync\b/, /\bprocess\.exit\s*\(/];
     const hits: RuleHit[] = [];
     for (const p of pats) {
@@ -239,12 +312,13 @@ const ioWrite: Rule = {
   },
 };
 
-/** I/O: read-only fs calls outside the exception set → warn. */
+/** I/O (per-function): read-only fs calls outside the exception set. */
 const fsReadOnly: Rule = {
   slug: "fs-read-only",
-  check(_rel, name, content) {
+  scope: "function",
+  check(_rel, name, _scope, slice) {
     if (IO_READ_EXCEPTIONS.has(name)) return [];
-    const code = stripComments(content);
+    const code = stripComments(slice.join("\n")).split("\n");
     const pats = [/\bfs\.readFileSync\b/, /\bfs\.statSync\b/, /\bfs\.readdirSync\b/, /\bfs\.existsSync\b/];
     const hits: RuleHit[] = [];
     for (const p of pats) {
@@ -257,21 +331,18 @@ const fsReadOnly: Rule = {
 };
 
 /**
- * Konstanta: hardcoded exit-code literals outside `exit-codes.ts` → warn.
- * Lines that *define* the constant set (e.g. `new Set(["OK", …])` or
- * `const ExitCode = { OK: 0, … }`) are exempt — only *usages* of the
- * bare literals as values count.
+ * Konstanta (per-file): hardcoded exit-code literals outside
+ * `exit-codes.ts` → warn. Definition lines are exempt.
  */
 const hardcodedConstants: Rule = {
   slug: "hardcoded-constants",
-  check(_rel, name, content) {
+  scope: "file",
+  check(_rel, name, _scope, slice) {
     if (name === "exit-codes.ts") return [];
-    const code = stripComments(content);
-    const lines = code.split("\n");
+    const code = stripComments(slice.join("\n")).split("\n");
     const hits: RuleHit[] = [];
-    for (let i = 0; i < lines.length; i++) {
-      const lineText = lines[i] ?? "";
-      // Definition lines carry the identifiers next to the literals; skip them.
+    for (let i = 0; i < code.length; i++) {
+      const lineText = code[i] ?? "";
       if (/\b(?:const|let|var)\s/.test(lineText) || lineText.includes("new Set") || lineText.includes("as const")) {
         continue;
       }
@@ -291,9 +362,10 @@ const hardcodedConstants: Rule = {
   },
 };
 
-/** Penamaan: file name must be kebab-case (no `_`, no uppercase). */
+/** Penamaan (per-file): file name must be kebab-case. */
 const fileKebabCase: Rule = {
   slug: "file-kebab-case",
+  scope: "file",
   check(rel, name) {
     const base = name.replace(/\.ts$/, "");
     if (!/[_A-Z]/.test(base)) return [];
@@ -308,25 +380,30 @@ const fileKebabCase: Rule = {
   },
 };
 
-/** Penamaan: exported functions must be camelCase. */
+/** Penamaan (per-function): this function must be camelCase. */
 const functionCamelCase: Rule = {
   slug: "function-camelcase",
-  check(_rel, _name, content) {
-    const bad = exportedFunctionNames(content).filter((n) => !/^[a-z_$][\w$]*$/.test(n));
-    return bad.map((n): RuleHit => ({
-      rule: "function-camelcase",
-      line: 0,
-      snippet: `function "${n}" is not camelCase`,
-      status: "error",
-    }));
+  scope: "function",
+  check(_rel, _name, scope) {
+    if (scope === undefined) return [];
+    if (/^[a-z_$][\w$]*$/.test(scope.name)) return [];
+    return [
+      {
+        rule: "function-camelcase",
+        line: scope.startLine,
+        snippet: `function "${scope.name}" is not camelCase`,
+        status: "error",
+      },
+    ];
   },
 };
 
-/** Penamaan: no default export. */
+/** Penamaan (per-file): no default export. */
 const explicitExport: Rule = {
   slug: "explicit-export",
-  check(_rel, _name, content) {
-    return findLines(content, /export\s+default\b/).map((h): RuleHit => ({
+  scope: "file",
+  check(_rel, _name, _scope, slice) {
+    return findLines(slice, /export\s+default\b/).map((h): RuleHit => ({
       rule: "explicit-export",
       line: h.line,
       snippet: h.snippet,
@@ -335,98 +412,87 @@ const explicitExport: Rule = {
   },
 };
 
-/** Dokumentasi: every exported function has a JSDoc block above it. */
+/**
+ * Dokumentasi (per-function): an exported function must have a JSDoc
+ * block (`/** … *\/`) directly above it. The block sits *above* the
+ * declaration, outside the function's own slice — so this rule is
+ * evaluated specially in `auditFunctions` via `jsdocHitsFor()` using
+ * the file lines. Its `check()` is a no-op (never called by the engine
+ * for this slug — see the `rule.slug === "jsdoc"` branch).
+ */
 const jsdoc: Rule = {
   slug: "jsdoc",
-  check(_rel, _name, content) {
-    const lines = content.split("\n");
-    const hits: RuleHit[] = [];
-    for (const n of exportedFunctionNames(content)) {
-      const declIdx = lines.findIndex(
-        (l) => l.includes(`function ${n}(`) && l.includes("export"),
-      );
-      if (declIdx === -1) continue;
-      let j = declIdx - 1;
-      while (j >= 0 && (lines[j] ?? "").trim() === "") j--;
-      if (!(j >= 0 && (lines[j] ?? "").includes("*/"))) {
-        hits.push({
-          rule: "jsdoc",
-          line: declIdx + 1,
-          snippet: `exported function "${n}" has no JSDoc`,
-          status: "error",
-        });
-      }
-    }
-    return hits;
+  scope: "function",
+  check() {
+    // No-op: handled by jsdocHitsFor() in auditFunctions().
+    return [];
   },
 };
 
 /**
- * Dokumentasi: incomplete `@param`/`@returns` documentation.
- * A function that has parameters but no `@param`, or that returns a
- * value but no `@returns`, is a warn (§3 "Dokumentasi").
+ * Dokumentasi (per-function): incomplete `@param`/`@returns` doc.
+ * Evaluated against the file lines (passed as `slice` by the engine).
  */
 const jsdocTags: Rule = {
   slug: "jsdoc-tags",
-  check(_rel, _name, content) {
-    const lines = content.split("\n");
-    const hits: RuleHit[] = [];
-    for (const n of exportedFunctionNames(content)) {
-      const declIdx = lines.findIndex(
-        (l) => l.includes(`function ${n}(`) && l.includes("export"),
-      );
-      if (declIdx === -1) continue;
-      // Collect the JSDoc block above the declaration.
-      let j = declIdx - 1;
-      const block: string[] = [];
-      while (j >= 0) {
-        const t = (lines[j] ?? "").trim();
-        if (t.endsWith("*/")) {
-          let k = j;
-          while (k >= 0 && !(lines[k] ?? "").includes("/**")) k--;
-          for (let p = k; p <= j; p++) block.push((lines[p] ?? "").trim());
-          break;
-        }
-        j--;
+  scope: "function",
+  check(_rel, _name, scope, slice) {
+    if (scope === undefined) return [];
+    const lines = slice;
+    const issues: string[] = [];
+    // Find the JSDoc block above the declaration line (file-absolute).
+    let j = scope.startLine - 2; // line before the declaration (0-based)
+    const block: string[] = [];
+    while (j >= 0) {
+      const t = (lines[j] ?? "").trim();
+      if (t.endsWith("*/")) {
+        let k = j;
+        while (k >= 0 && !(lines[k] ?? "").includes("/**")) k--;
+        for (let p = k; p <= j; p++) block.push((lines[p] ?? "").trim());
+        break;
       }
-      const hasParam = block.some((l) => l.startsWith("@param"));
-      const hasReturns = block.some((l) => l.startsWith("@returns"));
-      const takesParams = /\(\s*\w/.test(
-        (lines[declIdx] ?? "") + " " + (lines[declIdx + 1] ?? ""),
-      );
-      const returnsVoid =
-        (lines[declIdx] ?? "").includes(": void") ||
-        (lines[declIdx + 1] ?? "").includes(": void");
-
-      const issues: string[] = [];
-      if (takesParams && !hasParam) issues.push("missing @param");
-      if (!returnsVoid && !hasReturns) issues.push("missing @returns");
-      if (issues.length > 0) {
-        hits.push({
-          rule: "jsdoc-tags",
-          line: declIdx + 1,
-          snippet: `"${n}": ${issues.join(", ")}`,
-          status: "warn",
-        });
-      }
+      j--;
     }
-    return hits;
+    const hasParam = block.some((l) => l.startsWith("@param"));
+    const hasReturns = block.some((l) => l.startsWith("@returns"));
+    const takesParams = /\(\s*\w/.test(
+      (lines[scope.startLine - 1] ?? "") + " " + (lines[scope.startLine] ?? ""),
+    );
+    const returnsVoid =
+      (lines[scope.startLine - 1] ?? "").includes(": void") ||
+      (lines[scope.startLine] ?? "").includes(": void");
+
+    if (takesParams && !hasParam) issues.push("missing @param");
+    if (!returnsVoid && !hasReturns) issues.push("missing @returns");
+    if (issues.length > 0) {
+      return [
+        {
+          rule: "jsdoc-tags",
+          line: scope.startLine,
+          snippet: `"${scope.name}": ${issues.join(", ")}`,
+          status: "warn",
+        },
+      ];
+    }
+    return [];
   },
 };
 
-/** State: no top-level `let`/`var` mutable state. */
+/** State (per-file): no top-level `let`/`var` mutable state. */
 const noMutableState: Rule = {
   slug: "no-mutable-state",
-  check(_rel, _name, content) {
-    // `var` anywhere → warn; top-level `let` with reassignment → error.
-    const varHits = findLines(content, /^\s*var\s+/m).map((h): RuleHit => ({
+  scope: "file",
+  check(_rel, _name, _scope, slice) {
+    // `var` anywhere → warn; top-level `let` with an initializer → error
+    // (heuristic, v1 regex — see §6).
+    const varHits = findLines(slice, /^\s*var\s+/).map((h): RuleHit => ({
       rule: "no-mutable-state",
       line: h.line,
       snippet: h.snippet,
       status: "warn",
     }));
     if (varHits.length > 0) return varHits;
-    return findLines(content, /^let\s+[A-Za-z_$][\w$]*\s*=/m).map((h): RuleHit => ({
+    return findLines(slice, /^let\s+[A-Za-z_$][\w$]*\s*=/).map((h): RuleHit => ({
       rule: "no-mutable-state",
       line: h.line,
       snippet: h.snippet,
@@ -454,40 +520,100 @@ export const AUDIT_RULES: readonly Rule[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Per-file evaluation
+// Per-function evaluation
 // ---------------------------------------------------------------------------
 
 /**
- * Run every rule against one file and produce a single `AuditFinding`.
+ * Evaluate the **JSDoc-presence** rule for one function against the
+ * *file* lines (the JSDoc block sits above the declaration, outside the
+ * function's own slice). Kept separate so the generic engine stays simple.
+ */
+function jsdocHitsFor(
+  name: string,
+  scope: FunctionScope,
+  fileLines: string[],
+): RuleHit[] {
+  let j = scope.startLine - 2;
+  while (j >= 0 && (fileLines[j] ?? "").trim() === "") j--;
+  if (j < 0 || !(fileLines[j] ?? "").includes("*/")) {
+    return [
+      {
+        rule: "jsdoc",
+        line: scope.startLine,
+        snippet: `exported function "${name}" has no JSDoc`,
+        status: "error",
+      },
+    ];
+  }
+  return [];
+}
+
+/**
+ * Run every rule against one **function** and produce one `AuditFinding`.
  * Pure: reads only the supplied `content`.
+ *
+ * Per-function rules receive the function's line slice; per-file rules
+ * receive the whole file and their hits are attributed to this function
+ * only when it is the **first** function in the file (§1, §4).
  *
  * @param rel - project-root-relative path (e.g. `src/functions/scan.ts`)
  * @param content - full file content (UTF-8)
- * @returns the finding for this file (status, triggered rules, details)
+ * @returns one finding per function; the array is empty when the file
+ *          has no function declaration (§1: dropped, not flagged).
  */
-export function auditFile(rel: string, content: string): AuditFinding {
+export function auditFunctions(rel: string, content: string): AuditFinding[] {
   const name = rel.split("/").pop() as string;
-  const allHits: RuleHit[] = [];
-  for (const rule of AUDIT_RULES) {
-    allHits.push(...rule.check(rel, name, content));
+  const fileLines = content.split("\n");
+  const functions = extractFunctions(content);
+
+  if (functions.length === 0) {
+    // §1: a file with no function declaration is dropped from the report.
+    return [];
   }
 
-  // Empty file → info, no rules applied (§3).
-  if (content.trim() === "") {
-    return { file: rel, status: "info", rules: [], details: [] };
+  const findings: AuditFinding[] = [];
+  for (let fIdx = 0; fIdx < functions.length; fIdx++) {
+    const fn = functions[fIdx] as FunctionScope;
+    const sliceStart = fn.startLine - 1; // 0-based
+    const slice = fileLines.slice(sliceStart, fn.endLine);
+
+    const allHits: RuleHit[] = [];
+
+    for (const rule of AUDIT_RULES) {
+      if (rule.slug === "jsdoc") {
+        if (fn.exported) {
+          allHits.push(...jsdocHitsFor(fn.name, fn, fileLines));
+        }
+        continue;
+      }
+      if (rule.scope === "function") {
+        for (const h of rule.check(rel, name, fn, slice)) {
+          allHits.push({ ...h, line: h.line === 0 ? h.line : sliceStart + h.line });
+        }
+      } else {
+        // Per-file rule: only the FIRST function carries the file-level hits
+        // (§1: avoid duplicating across the file's other functions).
+        if (fIdx === 0) {
+          for (const h of rule.check(rel, name, undefined, fileLines)) {
+            allHits.push(h);
+          }
+        }
+      }
+    }
+
+    let status: AuditStatus = "ok";
+    for (const h of allHits) {
+      if (STATUS_RANK[h.status] > STATUS_RANK[status]) status = h.status;
+    }
+    const rules = [...new Set(allHits.map((h) => h.rule))];
+    const details: AuditDetail[] = allHits.map((h) => ({
+      rule: h.rule,
+      line: h.line,
+      snippet: h.snippet,
+    }));
+
+    findings.push({ file: rel, func: fn.name, status, rules, details });
   }
 
-  let status: AuditStatus = "ok";
-  for (const hit of allHits) {
-    if (STATUS_RANK[hit.status] > STATUS_RANK[status]) status = hit.status;
-  }
-
-  const rules = [...new Set(allHits.map((h) => h.rule))];
-  const details: AuditDetail[] = allHits.map((h) => ({
-    rule: h.rule,
-    line: h.line,
-    snippet: h.snippet,
-  }));
-
-  return { file: rel, status, rules, details };
+  return findings;
 }

@@ -4,6 +4,24 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #5 — `zhi audit:functions` granularitas per-function
+
+Upgrade implementasi Fix #4 dari per-file ke **per-function** sesuai
+`docs/id/commands/audit/functions.md` §1 "Granularitas: per-function"
+(commit `12f1852`): unit audit-nya function declaration, bukan file.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-21 |
+| **File** | `src/types/audit.ts` (`AuditFinding` + field `func`), `src/functions/audit-rules.ts` (rewrite: `extractFunctions()`, aturan ber-scope `function`/`file`, `jsdocHitsFor()`), `src/cli/commands/audit-functions.ts` (loop per-function, format `path · funcName`, konklusi hitung function) |
+| **Masalah** | Implementasi Fix #4 masih per-file (satu `AuditFinding` per file, tanpa nama function) — tidak selaras dengan spec per-function di doc `12f1852` |
+| **Akar** | — (implementasi mengikuti spec dokumen; bug regex juga terdeteksi: `extractFunctions()` versi awal menangkap kata "function" di string literal → nama palsu `name`/`declaration`) |
+| **Fix** | (1) `extractFunctions()` hanya ambil deklarasi di kolom 0 (`^(?:export\s+(?:async\s+)?)?function …` + `m` flag) — menolak nested expression & string-literal. (2) Aturan di-tag scope: `function` (tipe/I/O/penamaan-function/dokumentasi/state-fn) dievaluasi per slice function; `file` (konvensi modul/konstanta/kebab/export) dilaporkan sekali, di function **pertama** file. (3) File tanpa function declaration → tidak menghasilkan finding (di-drop, bukan di-flag). (4) `AuditFinding.func` = nama function; output teks `path · funcName`; konklusi "N functions across M files" |
+| **Verifikasi** | typecheck + build hijau. 43 finding di 8 file (sebelumnya 8 finding per-file). `any` di test function → 1 error `no-any` + exit 1. File hanya constant → 0 kemunculan di output. `--print --save` identik, JSON parseable, semua entri punya `func`. Input hilang → exit 1, entri 0 → exit 0, flag tak dikenal → exit 2 |
+| **Pelajaran** | Regex `function\s+(\w+)` tanpa anchor `^` + `m` flag menangkap kata "function" yang muncul di string literal/regex di dalam file (false-positive nama function). Anchor kolom-0 adalah guard yang murah dan efektif untuk v1 regex |
+| **Log Keyword** | `extractFunctions`, `audit-rules.ts`, `per-function`, `func`, `jsdocHitsFor`, `12f1852` |
+| **Deploy** | ✅ LIVE 2026-12-21 (commit lokal; push belum) |
+
 ## Fix #4 — Implementasi `zhi audit:functions`
 
 Implementasi proposal `docs/id/commands/audit/functions.md`: subcommand audit

@@ -8,7 +8,7 @@ import path from "node:path";
 
 import { ExitCode } from "../../constants/exit-codes.js";
 import { saveJsonFile } from "../../functions/output-dir.js";
-import { auditFile } from "../../functions/audit-rules.js";
+import { auditFunctions } from "../../functions/audit-rules.js";
 import {
   AUDIT_FUNCTIONS_ROOT,
   resolveAuditTargets,
@@ -53,14 +53,14 @@ export function parseAuditFunctionsArgs(
 // ---------------------------------------------------------------------------
 
 const LABEL_WIDTH = 7; // length of "[warn]"/"[error]"/"[info]" + padding
-const FILE_WIDTH = 36;
+const TARGET_WIDTH = 46; // "path · funcName" column
 
 function formatFindingLine(finding: AuditFinding): string {
   const label = `[${finding.status}]`.padEnd(LABEL_WIDTH);
-  const name = finding.file.padEnd(FILE_WIDTH);
+  const target = `${finding.file} · ${finding.func}`.padEnd(TARGET_WIDTH);
   const rules =
     finding.rules.length > 0 ? finding.rules.join(", ") : "no-rules-applied";
-  return `  ${label} ${name} ${rules}`;
+  return `  ${label} ${target} ${rules}`;
 }
 
 function summarize(findings: readonly AuditFinding[]): {
@@ -74,6 +74,11 @@ function summarize(findings: readonly AuditFinding[]): {
     counts[f.status] += 1;
   }
   return counts;
+}
+
+/** Distinct file count across per-function findings. */
+function countFiles(findings: readonly AuditFinding[]): number {
+  return new Set(findings.map((f) => f.file)).size;
 }
 
 // ---------------------------------------------------------------------------
@@ -121,23 +126,23 @@ export async function handleAuditFunctions(
     return ExitCode.OK;
   }
 
+  // Per-function granularity (§1): one finding per function declaration.
+  // Files with no function declaration are dropped (no finding emitted).
   const findings: AuditFinding[] = [];
+  let auditedFiles = 0;
   for (const abs of resolved.targets) {
     let content: string;
     try {
       content = fs.readFileSync(abs, "utf8");
     } catch {
-      // Unreadable file → info, not error (§3: failure-tolerant).
-      findings.push({
-        file: path.join(AUDIT_FUNCTIONS_ROOT, path.basename(abs)),
-        status: "info",
-        rules: [],
-        details: [],
-      });
+      // Unreadable file → contributes no findings (failure-tolerant, §3).
       continue;
     }
-    const rel = path.relative(resolved.projectRoot, abs).split(path.sep).join("/");
-    findings.push(auditFile(rel, content));
+    const rel =
+      path.relative(resolved.projectRoot, abs).split(path.sep).join("/");
+    const fileFindings = auditFunctions(rel, content);
+    if (fileFindings.length > 0) auditedFiles += 1;
+    findings.push(...fileFindings);
   }
 
   const summary = summarize(findings);
@@ -154,15 +159,16 @@ export async function handleAuditFunctions(
     );
     if (summary.error > 0) {
       console.log(
-        `zhi audit:functions: ${summary.error} violation(s) found in ${findings.length} files.`,
+        `zhi audit:functions: ${summary.error} violation(s) found in ${findings.length} functions across ${countFiles(findings)} files.`,
       );
     } else {
       console.log(
         summary.warn > 0
-          ? `zhi audit:functions: no errors, ${summary.warn} warning(s) in ${findings.length} files.`
-          : `zhi audit:functions: all ${findings.length} files passed.`,
+          ? `zhi audit:functions: no errors, ${summary.warn} warning(s) in ${findings.length} functions across ${countFiles(findings)} files.`
+          : `zhi audit:functions: all ${findings.length} functions passed.`,
       );
     }
+    void auditedFiles;
   }
 
   if (flags.save) {
