@@ -45,13 +45,13 @@ mengubah status `cmd-orphan`).
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Apakah `--fix` tersedia di subcommand lain? | **Tidak** — hanya `zhi health`. `--fix` adalah bagian dari *perbaikan struktur*, bukan efek-samping data seperti `--save`. |
-| 2 | File apa saja yang ditulis? | Hanya modul placeholder di `src/{functions,constants,types}/{commands,flags}/*.ts` yang ada di daftar `shared/commands.ts` & `shared/flags.ts` tapi isinya masih kosong (0 byte) atau hanya JSDoc header tanpa export. File yang sudah berisi logika nyata **tidak disentuh**. |
+| 2 | File apa saja yang ditulis? | Modul placeholder di `src/{functions,constants,types}/{commands,flags}/*.ts` yang ada di daftar `COMMAND_BASE_NAMES` (`shared/commands.ts`) dan di `COMING_FLAGS` + `IMPLEMENTED_FLAGS` **yang punya proposal `docs/id/flags/<name>.md`** (`shared/flags.ts`). File yang sudah ada (apa pun isinya — placeholder JSDoc, logika nyata, apa pun) **tidak disentuh** → `[skip]`. Flag tanpa proposal (mis. `ext`, `force`, `paths`, `root`, `since`) tidak dapat modul baru — membuat placeholder justru menambah pelanggaran `flag-1to1-*`. |
 | 3 | Apa yang ditulis di tiap file? | JSDoc header + komentar "reserved placeholder" + export kosong, sesuai `src-structure.md` §2 catatan placeholder. Bentuknya di §3. |
 | 4 | Apakah `--fix` mengubah `shared/commands.ts` & `shared/flags.ts`? | **Ya** — satu kali, saat implementasi (bagian dari §4): isi daftar base-name berdasarkan kondisi terkini `src/`. Setelah itu, `--fix` hanya membaca keduanya, tidak menulis ulang. |
 | 5 | Apakah `--fix` mengubah exit code? | **Tidak** — `--fix` adalah *efek samping tambahan* seperti `--save`; exit code tetap mengikuti hasil cek (keputusan #4 `health.md`: ada `error` → 1, `warn`/`skip`/`ok` → 0). |
 | 6 | Apakah `--fix` bisa digabung dengan `--print`/`--save`? | **Ya** — independen: `--fix` menulis file, `--print`/`--save` mengontrol stdout/file JSON. `zhi health --fix --save` = perbaiki lalu simpan laporan. |
 | 7 | Apakah `--fix` bersifat idempoten? | **Ya** — menjalankan `--fix` dua kali menghasilkan byte identik; tidak ada timestamp, run-id, atau field yang berubah antar-run (aturan determinism, pola sama dengan `zhi init` keputusan #12). |
-| 8 | Apakah `--fix` butuh konfirmasi? | **Tidak di v1** — user yang mengetik `--fix` sudah eksplisit meminta perubahan. Jika ada file yang akan di-*overwrite*, `--fix` menolak dengan `error` (exit 1) dan pesan daftar file yang tidak kosong. |
+| 8 | Apakah `--fix` butuh konfirmasi? | **Tidak di v1** — user yang mengetik `--fix` sudah eksplisit meminta perubahan. `--fix` tidak pernah menulis ke file yang sudah ada, jadi tidak ada risiko overwrite — bila file sudah ada, `[skip]` dan lanjut. |
 | 9 | Apakah `--fix` mem-*warn* bila tidak ada file yang perlu dibuat? | **Ya** — satu baris `ok` di laporan: `[ok] fix 0 file(s) to create`. |
 
 ## 3. Bentuk JSDoc Placeholder
@@ -135,12 +135,13 @@ placeholder-nya).
 
 | Daftar | Base name | Modul yang dibuat `--fix` | Status terkini |
 |---|---|---|---|
-| `COMMAND_BASE_NAMES` | `init` | `functions/commands/init.ts`, `constants/commands/init.ts`, `types/commands/init.ts` | `constants/commands/init.ts` & `functions/commands/init.ts` **belum ada** → dibuat placeholder; `types/` sudah ada → `[skip]` |
-| `COMMAND_BASE_NAMES` | `audit-functions` | `constants/commands/audit-functions.ts` | **belum ada** → dibuat placeholder (`functions/` & `types/` sudah ada sejak Fix #4 → `[skip]`) |
-| `COMMAND_BASE_NAMES` | `health` | `constants/commands/health.ts` | **belum ada** → dibuat placeholder (`functions/` & `types/` sudah ada sejak Fix #11 → `[skip]`) |
-| `COMMAND_BASE_NAMES` | `doctor`, `log`, `scan-file` | modul di ketiga kategori | semua sudah ada & berisi logika nyata → `[skip]`, tidak disentuh |
+| `COMMAND_BASE_NAMES` | `init` | `functions/commands/init.ts`, `constants/commands/init.ts`, `types/commands/init.ts` | `constants/commands/init.ts` **belum ada** → dibuat placeholder; `functions/` & `types/` sudah ada → `[skip]` |
+| `COMMAND_BASE_NAMES` | `audit-functions` | modul di ketiga kategori | `constants/commands/audit-functions.ts` **belum ada** → dibuat; `functions/` dibuat (placeholder baru); `types/` sudah ada → `[skip]` |
+| `COMMAND_BASE_NAMES` | `health` | modul di ketiga kategori | `constants/commands/health.ts` **belum ada** → dibuat; `functions/` & `types/` sudah ada → `[skip]` |
+| `COMMAND_BASE_NAMES` | `doctor`, `log`, `scan-file` | modul di ketiga kategori | `constants/commands/doctor.ts` **belum ada** → dibuat; sisanya sudah ada → `[skip]` |
 | `COMING_FLAGS` (`fix`) | `fix` | `functions/flags/fix.ts`, `constants/flags/fix.ts`, `types/flags/fix.ts` | **belum ada** (hanya proposal) → dibuat placeholder |
-| `IMPLEMENTED_FLAGS` | `folder`, `limit`, `print`, `save` | modul di ketiga kategori | sudah ada & berisi logika nyata → `[skip]` |
+| `IMPLEMENTED_FLAGS` (punya proposal) | `folder`, `limit`, `print`, `save` | modul di ketiga kategori | sudah ada → `[skip]` |
+| `IMPLEMENTED_FLAGS` (tanpa proposal) | `ext`, `force`, `paths`, `root`, `since` | — | **tidak dibuat** — membuat modul flag tanpa proposal justru melanggar `flag-1to1-*` |
 
 > **Catatan sinkronisasi**: daftar di `shared/commands.ts` &
 > `shared/flags.ts` adalah *deklarasi* — tidak otomatis terisi.
@@ -158,8 +159,18 @@ placeholder-nya).
 > `COMING_FLAGS` — placeholder bukan pengganti implementasi,
 > hanya reservasi modul agar rule 1:1 `flags/` (ada proposal
 > `docs/id/flags/fix.md` ↔ ada modul di `*/flags/`) terpenuhi
-> secara statis. Implementasi nyata datang kemudian; placeholder
-> akan di-*overwrite* saat itu (deteksi "logika nyata" §7).
+> secara statis. Implementasi nyata datang kemudian dan
+> mengganti isi placeholder saat domain logic-nya dipecah dari
+> handler (rule 1:1 tetap terjaga).
+
+> **Catatan filter proposal**: `IMPLEMENTED_FLAGS` berisi flag
+> yang sudah di-parse oleh minimal satu handler (`ext`, `force`,
+> `folder`, `limit`, `paths`, `print`, `root`, `save`, `since`),
+> tapi hanya 4 yang punya proposal `docs/id/flags/<name>.md`
+> (`folder`, `limit`, `print`, `save`). `--fix` hanya membuat
+> modul untuk flag yang punya proposal — membuat
+> `functions/flags/ext.ts` dst. tanpa proposal baru akan
+> menambah pelanggaran `flag-1to1-*`, bukan menghapusnya.
 
 ## 5. Perilaku Rinci
 
@@ -172,15 +183,17 @@ placeholder-nya).
 2. Untuk tiap base name, pastikan `functions/commands/<name>.ts`,
    `constants/commands/<name>.ts`, dan `types/commands/<name>.ts`
    ada; bila file belum ada → tulis JSDoc placeholder (§3). Bila
-   ada tapi kosong / hanya JSDoc + `export {}` → tulis ulang (isi
-   baru = isi lama, idempoten). Bila ada dan berisi logika nyata →
-   `[skip]` + `warn` (bukan `error`), lanjut.
-3. Ulangi untuk `COMING_FLAGS` + `IMPLEMENTED_FLAGS` di
-   `functions/flags/`, `constants/flags/`, `types/flags/`.
-   Catatan: `IMPLEMENTED_FLAGS` (`folder`, `limit`, `print`,
-   `save`) sudah punya modul berisi logika nyata di ketiga
-   kategori → semua `[skip]`. Yang benar-benar dibuat hanya
-   modul `fix` dari `COMING_FLAGS`.
+   file sudah ada (apa pun isinya) → `[skip]`, lanjut. File yang
+   sudah ada tidak pernah di-*overwrite* (keputusan #2 & #8).
+3. Ulangi untuk `COMING_FLAGS` + `IMPLEMENTED_FLAGS` **yang punya
+   proposal `docs/id/flags/<name>.md`** di `functions/flags/`,
+   `constants/flags/`, `types/flags/`. Flag tanpa proposal
+   (`ext`, `force`, `paths`, `root`, `since`) dilewati — membuat
+   modul baru untuk flag tanpa proposal justru menambah pelanggaran
+   `flag-1to1-*`. Catatan: `IMPLEMENTED_FLAGS` yang punya proposal
+   (`folder`, `limit`, `print`, `save`) sudah punya modul di ketiga
+   kategori → semua `[skip]`. Yang benar-benar dibuat hanya modul
+   `fix` dari `COMING_FLAGS`.
 4. Cetak hasil ke stdout (mode teks) sebagai bagian dari laporan
    `zhi health` normal — tidak ada output terpisah.
 5. Exit code: `OK` (0) bila 0 `error`; `FAIL` (1) bila ada `error`
@@ -191,23 +204,22 @@ placeholder-nya).
 
 ```
 [zhi health --fix]
-  [ok]    fix created functions/commands/init.ts
-  [ok]    fix created constants/commands/init.ts
-  [skip]  fix types/commands/init.ts already has content
-  [ok]    fix created constants/commands/audit-functions.ts
-  [skip]  fix functions/commands/audit-functions.ts already has content
-  [skip]  fix types/commands/audit-functions.ts already has content
-  [ok]    fix created constants/commands/health.ts
-  [skip]  fix functions/commands/health.ts already has content
-  [skip]  fix types/commands/health.ts already has content
-  [skip]  fix functions/commands/doctor.ts already has content
-  ... (doctor/log/scan-file × 3 kategori → [skip])
-  [ok]    fix created functions/flags/fix.ts
-  [ok]    fix created constants/flags/fix.ts
-  [ok]    fix created types/flags/fix.ts
-  [skip]  fix functions/flags/folder.ts already has content
+  [ok]    fix created src/functions/commands/audit-functions.ts
+  [ok]    fix created src/constants/commands/audit-functions.ts
+  [skip]  fix src/types/commands/audit-functions.ts already exists
+  [skip]  fix src/functions/commands/doctor.ts already exists
+  [ok]    fix created src/constants/commands/doctor.ts
+  ...
+  [ok]    fix created src/constants/commands/health.ts
+  [ok]    fix created src/constants/commands/init.ts
+  [skip]  fix src/constants/commands/log.ts already exists
+  [skip]  fix src/constants/commands/scan-file.ts already exists
+  [ok]    fix created src/functions/flags/fix.ts
+  [ok]    fix created src/constants/flags/fix.ts
+  [ok]    fix created src/types/flags/fix.ts
+  [skip]  fix src/functions/flags/folder.ts already exists
   ... (folder/limit/print/save × 3 kategori → [skip])
-  8 file(s) created, 16 file(s) skipped
+  37 ok · 2 warn · 0 error · 27 skip
 ```
 
 ## 6. Dampak terhadap Kode
@@ -232,13 +244,14 @@ placeholder-nya).
   diperbaiki sekaligus.
 - Tidak membuat file di luar `src/{functions,constants,types}/{commands,flags}/` —
   bila ada base name yang perlu modul di `shared/`, itu out-of-scope.
-- Deteksi "sudah berisi logika nyata" berbasis heuristik:
-  file > **1 baris** ATAU mengandung `export function`/`export const`
-  (bukan parsing AST `typescript`, cukup string-search). File yang
-  sengaja kosong (0 byte / 1 baris kosong) dianggap perlu diisi.
-  Bentuk placeholder acuan: JSDoc 8 baris + `export {};`
-  (contoh nyata: `src/types/flags/folder.ts`, 279 byte, commit
-  `106ec5f`).
+- Kondisi skip = **keberadaan file** (bukan inspeksi isi): file yang
+  sudah ada — placeholder JSDoc, logika nyata, apa pun — tidak
+  pernah ditulis ulang. Konsekuensi: `--fix` tidak bisa
+  *memperbarui* placeholder lama jadi bentuk §3; bila bentuk
+  placeholder berubah, file lama tetap apa adanya sampai diganti
+  manual. Deteksi sederhana ini sengaja lebih aman daripada
+  heuristik string-search (risiko overwrite logika nyata = hilangnya
+  kerja, bukan hanya ganti komentar).
 - Tidak mem-*git commit* file yang dibuat — user tetap commit
   manual (atau `zhi sync` v2 akan mengisi bagian ini).
 
@@ -256,9 +269,15 @@ placeholder-nya).
     "Type-only module: no runtime values" — sejak implementasi
     `audit:functions` v1, Fix #4); `--fix` tidak menyentuh,
     `[skip]` di output.
-  - Tiap base name di `COMMAND_BASE_NAMES` & (`IMPLEMENTED_FLAGS`
-    + `COMING_FLAGS`) sudah punya modul placeholder di ketiga
-    kategori (`functions/`, `constants/`, `types/`).
+  - `--fix` tidak membuat modul `*/flags/` untuk flag tanpa
+    proposal (mis. `ext`, `force`, `paths`, `root`, `since`) —
+    `flag-1to1-*` tetap melaporkan flag tersebut sebagai
+    *belum punya modul*, bukan menambah pelanggaran baru.
+  - Tiap base name di `COMMAND_BASE_NAMES` sudah punya modul di
+    ketiga kategori (`functions/`, `constants/`, `types/`); tiap
+    flag di `COMING_FLAGS` + `IMPLEMENTED_FLAGS` yang punya
+    proposal `docs/id/flags/<name>.md` juga sudah punya modul di
+    ketiga kategori.
 - `cmd-orphan` tetap `warn` untuk `audit-functions` pasca `--fix`
   — cek ini hanya verifikasi `functions/commands/`, bukan
   `constants/commands/`; gap-fill `constants/commands/` tidak

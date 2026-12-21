@@ -26,5 +26,11 @@ export interface HealthCheck {
 export interface HealthFlags {
   print: boolean;
   save: boolean;
+  /**
+   * Auto-repair mode (docs/id/flags/fix.md): create placeholder
+   * modules for missing `commands/`/`flags/` files declared in
+   * `src/constants/shared/{commands,flags}.ts`.
+   */
+  fix: boolean;
   unknown: string[];
 }

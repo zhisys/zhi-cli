@@ -1,0 +1,10 @@
+/**
+ * Placeholder for `zhi init` — reserved module
+ * (docs/id/src-structure.md §2: "file placeholder sengaja
+ * dipertahankan agar rule 1:1 bisa diverifikasi secara statis").
+ *
+ * Filled in when the domain logic for `zhi init` is split out
+ * of its handler. No runtime values until then.
+ */
+
+export {};

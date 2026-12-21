@@ -5,19 +5,20 @@
  */
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
-import { runHealthChecks } from "../../functions/commands/health.js";
+import { runFix, runHealthChecks } from "../../functions/commands/health.js";
 import { saveJsonFile } from "../../functions/flags/save.js";
 import type { HealthCheck, HealthFlags } from "../../types/commands/health.js";
 
 /**
  * Parsed arguments specific to `zhi health`.
- * `--print` and `--save` are subcommand-local (per print.md §3 / save.md §3);
- * anything else lands in `unknown`.
+ * `--print`, `--save`, and `--fix` are subcommand-local (per print.md §3 /
+ * save.md §3 / fix.md §2); anything else lands in `unknown`.
  */
 export function parseHealthArgs(argv: readonly string[]): HealthFlags {
   const flags: HealthFlags = {
     print: false,
     save: false,
+    fix: false,
     unknown: [],
   };
 
@@ -28,6 +29,9 @@ export function parseHealthArgs(argv: readonly string[]): HealthFlags {
         break;
       case "--save":
         flags.save = true;
+        break;
+      case "--fix":
+        flags.fix = true;
         break;
       default:
         flags.unknown.push(arg);
@@ -82,12 +86,17 @@ export async function handleHealth(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi health] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi health [--print] [--save]`,
+        `\n  Usage: zhi health [--print] [--save] [--fix]`,
     );
     return ExitCode.USAGE;
   }
 
-  const checks = runHealthChecks();
+  let checks = runHealthChecks();
+  if (flags.fix) {
+    // --fix runs after the checks so its results are merged into the
+    // same HealthCheck[] report (fix.md §2 decision #6, §5 step 4).
+    checks = checks.concat(runFix());
+  }
   const summary = summarize(checks);
 
   if (flags.print) {

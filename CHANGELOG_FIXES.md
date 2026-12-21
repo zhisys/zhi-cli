@@ -4,6 +4,28 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #12 — `zhi health --fix`: auto-create placeholder modules per `docs/id/flags/fix.md`
+
+Implementasi proposal `docs/id/flags/fix.md` (commit `3edab0e`): flag `--fix`
+di `zhi health` membuat file placeholder di `src/{functions,constants,
+types}/{commands,flags}/*.ts` berdasarkan `COMMAND_BASE_NAMES`
+(`constants/shared/commands.ts`) dan `COMING_FLAGS` + `IMPLEMENTED_FLAGS`
+yang punya proposal (`constants/shared/flags.ts`). File yang sudah ada
+tidak pernah ditulis ulang — kondisi skip = keberadaan file, bukan inspeksi
+isi.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-22 |
+| **File** | `src/types/commands/health.ts` (`fix: boolean` di `HealthFlags`), `src/cli/commands/health.ts` (`parseHealthArgs` kenal `--fix`; hasil `runFix()` di-campur ke `HealthCheck[]`; usage string `[--print] [--save] [--fix]`), `src/functions/commands/health.ts` (baru — `runFix(cwd)`, `commandPlaceholder()`, `flagPlaceholder()`, `writePlaceholder()`), file placeholder baru: `src/functions/commands/audit-functions.ts`, `src/constants/commands/{audit-functions,doctor,health,init}.ts`, `src/{functions,constants,types}/flags/fix.ts`, `docs/id/flags/fix.md` (sinkronisasi §2/§4/§5/§7/§8 dengan perilaku akhir), `docs/id/commands/health.md` (§2 #7, §4 matriks flag, §5, §7, §8) |
+| **Masalah** | Gap struktur: `COMMAND_BASE_NAMES` memuat `init`/`audit-functions`/`health` tapi modulnya belum ada di `constants/commands/`; `fix` ada di `COMING_FLAGS` tapi tidak ada `*/flags/fix.ts`. Setiap gap menambah `warn`/`error` di `zhi health` tanpa cara otomatis untuk menutupnya |
+| **Akar** | — (fitur baru, bukan bug) |
+| **Fix** | `runFix(cwd)` (modul domain, `functions/commands/health.ts`): untuk tiap base name `COMMAND_BASE_NAMES` × 3 kategori dan tiap `COMING_FLAGS` + `IMPLEMENTED_FLAGS`-yang-punya-proposal × 3 kategori, tulis placeholder JSDoc (§3 fix.md) hanya bila file belum ada; `fs.existsSync` = skip. Filter proposal: flag tanpa `docs/id/flags/<name>.md` (mis. `ext`, `force`, `paths`, `root`, `since`) tidak dibuatkan modul — membuat placeholder baru justru menambah pelanggaran `flag-1to1-*`. Exit code tidak dipengaruhi `--fix` (keputusan #5 fix.md) |
+| **Verifikasi** | `tsc --noEmit` + `npm run build` (postbuild-check) hijau. `zhi health --fix` run 1: 37 ok / 2 warn (`cmd-orphan` audit-functions + `flag-orphan-proposal` fix — keduanya hilang setelah fix) / 0 error / 27 skip, exit 0; 8 file dibuat (`functions/commands/audit-functions.ts`, `constants/commands/{audit-functions,doctor,health,init}.ts`, 3× `*/flags/fix.ts`), 27 file di-`[skip]`. Re-run: 32 ok / 0 warn / 0 error / 34 skip, exit 0 (idempoten). `zhi health` plain pasca-fix: exit 0. `zhi health --fix --save` → `.output/health.json` 66 entri (33 `fix`), pesan saved di stderr, exit 0 |
+| **Pelajaran** | (1) Bug kritis versi awal: heuristik "logika nyata" berbasis regex named-export (`export function|const|class`) melewatkan `export type`/`export interface` → `types/commands/*.ts` & `constants/*.ts` DI-OVERWRITE dengan placeholder. Di-revert `git checkout --`. Solusi akhir: skip = keberadaan file saja (lebih aman, tanpa risiko overwrite). (2) Membuat placeholder untuk flag tanpa proposal melanggar `flag-1to1-*` — filter proposal wajib. (3) Komentar JSDoc `*/flags/...` di `runFix` memutus block comment (`*/` di tengah) → syntax error cascade; hindari `*/` literal di dalam komentar |
+| **Log Keyword** | `runFix`, `commandPlaceholder`, `flagPlaceholder`, `writePlaceholder`, `hasRealContent`, `zhi health --fix`, `docs/id/flags/fix.md`, `COMING_FLAGS`, `IMPLEMENTED_FLAGS`, `flag-1to1-*`, `skip = existence` |
+| **Deploy** | ✅ LIVE 2026-12-22 (commit lokal; push belum) |
+
 ## Fix #11 — `zhi health` subcommand: verifikasi kepatuhan struktur `src/` terhadap `src-structure.md`
 
 Implementasi dari `docs/id/commands/health.md` (proposal commit `2f07e16`). Subcommand baru yang menjalankan 33 cek (31 cek id, 30 aktif + `dep-cli-any` skip permanen) dalam 6 kelompok: struktur folder, rule 1:1 commands/flags (dengan allow-list `audit-rules`/`audit-targets`), dependensi import (regex v1), kepatuhan `tsconfig.json`/`package.json`, dan hygiene nama file. Pure read (node:fs), tanpa AST.

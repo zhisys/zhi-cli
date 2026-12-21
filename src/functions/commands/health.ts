@@ -16,6 +16,11 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { COMMAND_BASE_NAMES } from "../../constants/shared/commands.js";
+import {
+  COMING_FLAGS,
+  IMPLEMENTED_FLAGS,
+} from "../../constants/shared/flags.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import type { HealthCheck, HealthStatus } from "../../types/commands/health.js";
 
@@ -790,6 +795,162 @@ function checkHygiene(ctx: HealthContext): HealthCheck[] {
         : `.cjs/.cts file(s) present: ${cjsFiles.join(", ")} — AGENTS.md forbids automatic .cjs/.cts conversion`,
     ),
   );
+
+  return results;
+}
+
+// ---------------------------------------------------------------------------
+// --fix (docs/id/flags/fix.md): auto-create placeholder modules
+// ---------------------------------------------------------------------------
+
+/**
+ * JSDoc placeholder written by `--fix` for a missing command module
+ * (fix.md §3). Deterministic: no timestamp, so re-runs are byte-identic
+ * (decision #7).
+ */
+function commandPlaceholder(command: string): string {
+  return (
+    `/**\n` +
+    ` * Placeholder for \`zhi ${command}\` — reserved module\n` +
+    ` * (docs/id/src-structure.md §2: "file placeholder sengaja\n` +
+    ` * dipertahankan agar rule 1:1 bisa diverifikasi secara statis").\n` +
+    ` *\n` +
+    ` * Filled in when the domain logic for \`zhi ${command}\` is split out\n` +
+    ` * of its handler. No runtime values until then.\n` +
+    ` */\n\n` +
+    `export {};\n`
+  );
+}
+
+/**
+ * JSDoc placeholder written by `--fix` for a missing flag module
+ * (fix.md §3).
+ */
+function flagPlaceholder(flag: string): string {
+  return (
+    `/**\n` +
+    ` * Placeholder for the \`--${flag}\` flag (docs/id/flags/${flag}.md).\n` +
+    ` * Reserved until the flag's behaviour is implemented.\n` +
+    ` */\n\n` +
+    `export {};\n`
+  );
+}
+
+/**
+ * Creates a placeholder file if it does not exist; never overwrites an
+ * existing file (fix.md §2 #2 / §7: "File yang sudah berisi logika
+ * nyata tidak di-overwrite"). Existence alone is the skip condition —
+ * even a committed JSDoc-only placeholder is left byte-identical,
+ * which also keeps re-runs idempotent (fix.md §2 #7).
+ */
+function writePlaceholder(
+  root: string,
+  relDir: string,
+  fileBaseName: string,
+  content: string,
+): HealthCheck {
+  const dir = path.join(root, relDir);
+  const filePath = path.join(dir, `${fileBaseName}.ts`);
+  const relPath = relDir.replace(/\\/g, "/") + `/${fileBaseName}.ts`;
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(filePath, content, "utf8");
+    return makeCheck("fix", "ok", `created ${relPath}`);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return makeCheck(
+      "fix",
+      "error",
+      `could not write ${fileBaseName}.ts: ${message}`,
+    );
+  }
+}
+
+/**
+ * Runs the `--fix` repair pass (fix.md §5). Returns one `HealthCheck`
+ * per file inspected (id `fix`).
+ *
+ * - `COMMAND_BASE_NAMES` → ensures `functions/commands/<name>.ts`,
+ *   `constants/commands/<name>.ts`, `types/commands/<name>.ts` exist.
+ * - `COMING_FLAGS` + `IMPLEMENTED_FLAGS` that have a proposal doc in
+ *   `docs/id/flags/` → same for the three `flags/` subfolders
+ *   (`functions/`, `constants/`, `types/`). Flags without a proposal
+ *   doc get NO new modules — creating them would introduce
+ *   `flag-1to1-*` violations instead of resolving them.
+ *
+ * Existing files are never overwritten — `[skip]` instead
+ * (fix.md §2 #2, §7). The function is idempotent (fix.md §2 #7).
+ */
+export function runFix(cwd: string = process.cwd()): HealthCheck[] {
+  const root = findProjectRoot(cwd);
+  if (root === undefined) {
+    return [
+      makeCheck(
+        "fix",
+        "error",
+        "no project root found; cannot create placeholder modules",
+      ),
+    ];
+  }
+  const results: HealthCheck[] = [];
+
+  // Command modules: 3 categories × COMMAND_BASE_NAMES.
+  for (const name of COMMAND_BASE_NAMES) {
+    for (const category of ["functions", "constants", "types"] as const) {
+      const relDir = `src/${category}/commands`;
+      const filePath = path.join(root, relDir, `${name}.ts`);
+      if (fs.existsSync(filePath)) {
+        results.push(
+          makeCheck(
+            "fix",
+            "skip",
+            `${relDir}/${name}.ts already exists`,
+          ),
+        );
+        continue;
+      }
+      results.push(
+        writePlaceholder(root, relDir, name, commandPlaceholder(name)),
+      );
+    }
+  }
+
+  // Flag modules: 3 categories × (COMING_FLAGS + IMPLEMENTED_FLAGS that
+  // have a proposal doc in docs/id/flags/). Flags without a proposal
+  // (e.g. ext, force, paths, root, since) must NOT get new modules —
+  // creating them would introduce flag-1to1-* violations instead of
+  // resolving them.
+  const flagProposalsDir = path.join(root, "docs", "id", "flags");
+  const proposalNames = new Set(
+    listDir(flagProposalsDir)
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => f.replace(/\.md$/, "")),
+  );
+  const flagNames: readonly string[] = [
+    ...COMING_FLAGS.map((entry) => entry.flag),
+    ...IMPLEMENTED_FLAGS.filter((name) => proposalNames.has(name)),
+  ];
+  for (const name of flagNames) {
+    for (const category of ["functions", "constants", "types"] as const) {
+      const relDir = `src/${category}/flags`;
+      const filePath = path.join(root, relDir, `${name}.ts`);
+      if (fs.existsSync(filePath)) {
+        results.push(
+          makeCheck(
+            "fix",
+            "skip",
+            `${relDir}/${name}.ts already exists`,
+          ),
+        );
+        continue;
+      }
+      results.push(
+        writePlaceholder(root, relDir, name, flagPlaceholder(name)),
+      );
+    }
+  }
 
   return results;
 }
