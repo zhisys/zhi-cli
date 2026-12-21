@@ -20,11 +20,13 @@ dan menampilkan hasil pemindaian. Default extension yang dipindai adalah
   sebagai input pipeline `zhi audit:functions` (audit.md §1, §4
   Prasyarat).
 - **Mode symbol (`--symbols`, target implementasi)** — output:
-  `ScannedFileSymbols[]` — inventaris **function / type / constant**
-  per file (bukan hanya path). Dipakai oleh `docs/id/commands/audit/
-  functions.md` §1a sebagai data *independen* untuk menghitung call-site
-  tiap function di seluruh `src/`, tanpa bergantung `audit:functions`
-  untuk mengisi angka itu (lihat §7 v2).
+  `ScanFileJsonOutput` (objek JSON envelope: `root`, `ext`, `total`,
+  `truncated`, `files: ScannedFileSymbols[]`) — inventaris
+  **function / type / constant** per file (bukan hanya path). Dipakai
+  oleh `docs/id/commands/audit/functions.md` §1a sebagai data
+  *independen* untuk menghitung call-site tiap function di seluruh
+  `src/`, tanpa bergantung `audit:functions` untuk mengisi angka itu
+  (lihat §7 v2).
 
 ## 2. Keputusan Desain
 
@@ -35,12 +37,12 @@ dan menampilkan hasil pemindaian. Default extension yang dipindai adalah
 | 3 | Extension lain | Override via flag `--ext` (repeatable: `--ext js --ext jsx`) |
 | 4 | Root scan | CWD secara default; `--root <path>` untuk override |
 | 5 | Output default | Teks: daftar path relatif, satu per baris |
-| 6 | Output JSON | `--print`: array string (path relatif) — mode path list. Mode symbol (`--symbols --print`) → `ScannedFileSymbols[]`. |
+| 6 | Output JSON | `--print`: array string (path relatif) — mode path list. Mode symbol (`--symbols --print`) → objek `ScanFileJsonOutput` (envelope; lihat §4.2). |
 | 7 | Batas hasil | `--limit <n>` (default tak terbatas); entri terlama? tidak — hanya membatasi total, bukan window temporal |
 | 8 | Sort | alfabetis (path relatif, case-sensitive) |
 | 9 | Follow symlink | Tidak (hindari siklus & keluar dari project) |
 | 10 | Exit code | `0` sukses (termasuk 0 hasil), `2` USAGE (argumen salah), `3` ENV_GUARD (root tidak ada / bukan directory) |
-| 11 | Mode symbol (`--symbols`) | Mengambil *nama & metadata* function/type/constant per file (regex-based, v1) — bukan call-site cross-file (itu tetap domain `audit:functions`, lihat §7 v2). Output shape: `ScannedFileSymbols[]` (§4.2). |
+| 11 | Mode symbol (`--symbols`) | Mengambil *nama & metadata* function/type/constant per file (regex-based, v1) — bukan call-site cross-file (itu tetap domain `audit:functions`, lihat §7 v2). Output shape: `ScanFileJsonOutput` (envelope `root`/`ext`/`total`/`truncated`/`files`), tiap `files[]` berisi `ScannedFileSymbols` (§4.2). |
 | 12 | Apakah `--symbols` mengubah exit code? | Tidak — tetap `0` bila scan sukses (termasuk 0 file), `2`/`3` sesuai #10; mode-nya tidak menambah exit code baru. |
 
 ## 3. Interface CLI
@@ -129,21 +131,42 @@ adalah *nama file* flat, bukan symbol.
 
 ### 4.2 Mode symbol (`--symbols`)
 
-Flag `--symbols` menambah ekstraksi symbol per file (regex, v1). Output:
-array `ScannedFileSymbols` — satu entri per file yang punya minimal 1
-symbol terdeteksi. File tanpa function/type/constant (mis. re-export
-saja, atau file kosong) tidak muncul.
+Flag `--symbols` menambah ekstraksi symbol per file (regex, v1). Output
+JSON: objek `ScanFileJsonOutput` — envelope berisi metadata scan
+(`root`, `ext`, `total`, `truncated`) + `files: ScannedFileSymbols[]`
+(satu entri per file yang punya minimal 1 symbol terdeteksi; file tanpa
+function/type/constant tidak masuk array).
 
 **Tipe output** (`src/types/scan.ts`, mode symbol):
 
 ```ts
 export type SymbolKind = "type" | "interface";
 
-export interface ScannedFunction {
+/**
+ * Shared metadata for every symbol entry (function, type, or
+ * constant): the declaration's name, whether it is `export`ed, and
+ * its source-line range (1-based, both endpoints inclusive).
+ */
+export interface ScannedSymbolBase {
   readonly name: string;
   /** Present only when the declaration carries the `export` keyword. */
   readonly exported?: true;
-  /** Present only when the declaration carries the `async` keyword. */
+  /** 1-based line of the declaration. */
+  readonly startLine: number;
+  /**
+   * 1-based line of the declaration's closing delimiter (`}` / `;` /
+   * end-of-expression). For single-line declarations, `startLine ===
+   * endLine`. Best-effort in v1 (regex, not AST — see §7).
+   */
+  readonly endLine: number;
+}
+
+export interface ScannedFunction extends ScannedSymbolBase {
+  /**
+   * Present only when the declaration is `async` — either a
+   * `async function`/`export async function` declaration or an
+   * arrow constant of the form `const f = async (…) => …`.
+   */
   readonly isAsync?: true;
   /**
    * Present only when the declaration is an arrow-function constant,
@@ -153,18 +176,12 @@ export interface ScannedFunction {
   readonly isArrow?: true;
 }
 
-export interface ScannedType {
-  readonly name: string;
+export interface ScannedType extends ScannedSymbolBase {
   /** `"type"` for `type X = …`, `"interface"` for `interface X { … }`. */
   readonly kind: SymbolKind;
-  /** Present only when the declaration carries the `export` keyword. */
-  readonly exported?: true;
 }
 
-export interface ScannedConstant {
-  readonly name: string;
-  /** Present only when the declaration carries the `export` keyword. */
-  readonly exported?: true;
+export interface ScannedConstant extends ScannedSymbolBase {
   /**
    * Explicit type annotation text, when present and short (≤ 40 chars).
    * Absent (key omitted) when the constant has no annotation — full
@@ -183,45 +200,122 @@ export interface ScannedFileSymbols {
   /** Present only when at least one top-level constant was found. */
   readonly constants?: readonly ScannedConstant[];
 }
+
+/**
+ * Top-level JSON envelope for `zhi scan:file --symbols --print`.
+ * Carries the scan context alongside the per-file symbol inventory so
+ * consumers can verify the scan matched the parameters they requested.
+ */
+export interface ScanFileJsonOutput {
+  /** The `--root` value actually used (default: CWD, resolved to a
+   *  project-root-relative path, same convention as `path` in
+   *  `ScannedFileSymbols`). */
+  readonly root: string;
+  /** The `--ext` values actually used (default `["ts", "tsx"]` when
+   *  the flag was not given). */
+  readonly ext: readonly string[];
+  /** Total number of files that matched the scan (before `--limit`). */
+  readonly total: number;
+  /**
+   * `true` when `--limit` was given and the actual match count
+   * exceeded it — `files` then contains only the first `limit`
+   * entries (stable sort order, §2 #8), and `total` reflects the
+   * pre-truncation count.
+   */
+  readonly truncated: boolean;
+  /** Per-file symbol inventory (only files with ≥1 symbol found). */
+  readonly files: readonly ScannedFileSymbols[];
+}
 ```
+
+**Field `ScanFileJsonOutput`**
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| `root` | `string` | Nilai `--root` yang dipakai (default CWD), di-resolve ke path relatif project (konvensi sama dengan `path` di `ScannedFileSymbols`) |
+| `ext` | `readonly string[]` | Nilai `--ext` yang dipakai — default `["ts","tsx"]` bila flag tak diberikan (keputusan #2) |
+| `total` | `number` | Jumlah file yang cocok dengan scan, **sebelum** `--limit` diterapkan |
+| `truncated` | `boolean` | `true` bila `--limit` diberikan dan `total > limit` — `files` hanya berisi `limit` entri pertama (urutan sort stabil, §2 #8) |
+| `files` | `readonly ScannedFileSymbols[]` | Inventaris symbol per-file (hanya file dengan ≥1 symbol) |
+
+**Field `ScannedFileSymbols`**
 
 | Field | Keterangan |
 |---|---|
-| `path` | Path relatif file (sama dengan mode path list, relatif terhadap `--root`) |
-| `functions[].name` | Nama function: declaration (`function nama(`) **atau** constant arrow-function (`const nama = (…) => …` / `const nama = async (…) => …`); regex top-level (kolom-0) seperti `extractFunctions()` di `audit-rules.ts` |
-| `functions[].exported` | `true` bila deklarasi diawali `export` (hanya diisi saat `true`; key di-omit saat `false` — `exactOptionalPropertyTypes`) |
-| `functions[].isAsync` | `true` bila deklarasi `export async function` / `async function`, **atau** constant arrow `const nama = async (…) => …` (key di-omit saat `false`) |
-| `functions[].isArrow` | `true` hanya untuk bentuk constant arrow-function (key di-omit untuk `function` declaration biasa — declaration tak pernah `isArrow`) |
-| `types[].kind` | `"type"` untuk `type Nama = …`, `"interface"` untuk `interface Nama { … }` |
-| `types[].exported` | `true` bila diawali `export` |
-| `constants[].name` | Nama `const` top-level module (regex `const NAMA = …`); tidak termasuk `const` di dalam function body |
-| `constants[].exported` | `true` bila diawali `export` |
-| `constants[].inferredType` | Isi annotation eksplisit (mis. `string`, `number`, `Map<string, X>`) bila ada dan pendek (≤ 40 char); `undefined` bila tanpa annotation (inference penuh adalah v2/AST, §7) |
+| `path` | Path relatif file (relatif terhadap `--root`) |
+| `functions` / `types` / `constants` | Ada hanya bila non-empty (key di-omit — `exactOptionalPropertyTypes`) |
+
+**Field bersama `ScannedSymbolBase`** (diwarisi `ScannedFunction`,
+`ScannedType`, `ScannedConstant`)
+
+| Field | Keterangan |
+|---|---|
+| `name` | Nama symbol |
+| `exported` | `true` bila diawali `export` (key di-omit saat tak di-export — `exactOptionalPropertyTypes`) |
+| `startLine` | Baris deklarasi (1-based) |
+| `endLine` | Baris penutup (`}` / `;` / akhir expression, 1-based); `startLine === endLine` untuk declaration satu baris |
+
+**Field khusus**
+
+| Field | Keterangan |
+|---|---|
+| `ScannedFunction.isAsync` | `true` bila `async function` / `export async function` **atau** arrow constant `const nama = async (…) => …` |
+| `ScannedFunction.isArrow` | `true` hanya untuk bentuk arrow constant; declaration `function` biasa tak pernah `isArrow` |
+| `ScannedType.kind` | `"type"` untuk `type Nama = …`, `"interface"` untuk `interface Nama { … }` |
+| `ScannedConstant.inferredType` | Isi annotation eksplisit (mis. `string`, `Map<string, X>`) bila ada dan pendek (≤ 40 char); key di-omit bila tanpa annotation (inference penuh = v2/AST, §7) |
 
 **Teks (default)**: satu blok per file, path sebagai header, lalu satu baris
 per symbol (prefix `[fn]`/`[ty]`/`[ct]` + nama, tandai `*` bila exported,
-`~` bila async (`isAsync`), `=>` bila arrow (`isArrow`)):
+`~` bila async (`isAsync`), `=>` bila arrow (`isArrow`)), diikuti range
+baris `[startLine-endLine]`:
 
 ```
 src/functions/scan.ts
-  [ty]  * ScanOptions
-  [ty]  * ScanResult
-  [fn]  *~ scanFiles
+  [ty]  * ScanOptions        [12-14]
+  [ty]  * ScanResult         [16-17]
+  [fn]  *~ scanFiles         [22-58]
 src/cli/commands/audit-functions.ts
-  [fn]  * parseAuditFunctionsArgs
-  [fn]  *~=> handleAuditFunctions
+  [fn]  * parseAuditFunctionsArgs   [26-49]
+  [fn]  *~=> handleAuditFunctions   [83-188]
 src/constants/exit-codes.ts
-  [ct]  * ExitCode
+  [ct]  * ExitCode           [3-8]
 ```
 
-**JSON (`--symbols --print`)**: `ScannedFileSymbols[]` persis seperti blok
-tipe di atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
-(aturan `--print` §4 `print.md`).
+**JSON (`--symbols --print`)**: objek `ScanFileJsonOutput` (envelope
+`root`/`ext`/`total`/`truncated`/`files`) persis seperti blok tipe di
+atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
+(aturan `--print` §4 `print.md`). Contoh:
+
+```json
+{
+  "root": "src/functions",
+  "ext": ["ts"],
+  "total": 8,
+  "truncated": false,
+  "files": [
+    {
+      "path": "src/functions/scan.ts",
+      "types": [
+        { "name": "ScanOptions", "exported": true, "kind": "type", "startLine": 12, "endLine": 14 },
+        { "name": "ScanResult",  "exported": true, "kind": "type", "startLine": 16, "endLine": 17 }
+      ],
+      "functions": [
+        { "name": "scanFiles", "exported": true, "isAsync": true, "startLine": 22, "endLine": 58 }
+      ]
+    }
+  ]
+}
+```
 
 **Aturan v1 (regex, bukan AST — lihat §7):**
 - Hanya **top-level** declaration (kolom-0, anchor `^`) — function/
   constant di dalam function body atau nested expression tidak dihitung
   (konsisten dengan `extractFunctions()` di `audit-rules.ts`, Fix #5).
+- `startLine` = baris deklarasi; `endLine` = baris penutup blok
+  (`}` / `;` / akhir expression) via brace-walking sederhana (best-effort
+  v1, sama pendekatannya dengan `findFunctionEnd()` di
+  `audit-rules.ts` — string-literal braces tidak di-tracked penuh).
+  Untuk declaration satu baris, `endLine === startLine`.
 - **Dua bentuk function** masuk `functions[]`:
   - **Declaration** — `function nama(` / `export (async) function nama(`
     → `isArrow` di-omit.
@@ -247,9 +341,9 @@ tipe di atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
 
 | File | Isi |
 |---|---|
-| `src/types/scan.ts` | `interface ScanOptions { ext, root, limit, print, symbols }`; `type ScanResult = readonly string[]` (mode path list); tipe mode symbol: `SymbolKind`, `ScannedFunction`, `ScannedType`, `ScannedConstant`, `ScannedFileSymbols` (§4.2) |
+| `src/types/scan.ts` | `interface ScanOptions { ext, root, limit, print, symbols }`; `type ScanResult = readonly string[]` (mode path list); tipe mode symbol: `SymbolKind`, `ScannedSymbolBase`, `ScannedFunction`, `ScannedType`, `ScannedConstant`, `ScannedFileSymbols`, `ScanFileJsonOutput` (§4.2) |
 | `src/constants/scan.ts` | `DEFAULT_SCAN_EXTS = ["ts", "tsx"]`; `SCAN_ALWAYS_IGNORED = new Set([".git"])` — satu-satunya pengecualian di luar `gitignore-entries.ts` (git menangani sendiri, tidak perlu di-gitignore oleh project) |
-| `src/functions/scan.ts` | `scanFiles(options): Promise<string[]>` — DFS iteratif (bukan rekursif, hindari stack overflow di tree dalam), filter extension + pola dari `gitignore-entries.ts` + `SCAN_ALWAYS_IGNORED`, sort, limit. Membangun `Set<string>` pola dari `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED` + `SCAN_ALWAYS_IGNORED` sekali saat modul dimuat (bukan per-panggilan), lalu matching per-segment path (pola berakhir `/` = cocok di level directory mana pun di bawah root; pola `*` = glob sederhana). Helper `extractSymbols(content): ScannedFileSymbols \| null` (mode symbol, §4.2): regex top-level (kolom-0) untuk — (a) function declaration (`^export\s+(async\s+)?function\s+NAMA`), (b) arrow constant (`^export\s+const\s+NAMA\s*=\s*(async\s*)?\(`) → masuk `functions[]` dengan `isArrow: true` (`isAsync: true` bila ada `async`), (c) type alias (`^export\s+type\s+NAMA`), (d) interface (`^export\s+interface\s+NAMA`), (e) constant top-level lain (`^export\s+const\s+NAMA\s*(?::\s*(.+?))?\s*=` yang **bukan** arrow function → masuk `constants[]`). Anchor kolom-0, konsisten dengan `extractFunctions()` di `audit-rules.ts` (Fix #5), tetapi lebih luas: ikut menangkap arrow constant. |
+| `src/functions/scan.ts` | `scanFiles(options): Promise<string[]>` — DFS iteratif (bukan rekursif, hindari stack overflow di tree dalam), filter extension + pola dari `gitignore-entries.ts` + `SCAN_ALWAYS_IGNORED`, sort, limit. Membangun `Set<string>` pola dari `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED` + `SCAN_ALWAYS_IGNORED` sekali saat modul dimuat (bukan per-panggilan), lalu matching per-segment path (pola berakhir `/` = cocok di level directory mana pun di bawah root; pola `*` = glob sederhana). Helper `extractSymbols(content): ScannedFileSymbols \| null` (mode symbol, §4.2): regex top-level (kolom-0) untuk — (a) function declaration (`^export\s+(async\s+)?function\s+NAMA`), (b) arrow constant (`^export\s+const\s+NAMA\s*=\s*(async\s*)?\(`) → masuk `functions[]` dengan `isArrow: true` (`isAsync: true` bila ada `async`), (c) type alias (`^export\s+type\s+NAMA`), (d) interface (`^export\s+interface\s+NAMA`), (e) constant top-level lain (`^export\s+const\s+NAMA\s*(?::\s*(.+?))?\s*=` yang **bukan** arrow function → masuk `constants[]`). Anchor kolom-0, konsisten dengan `extractFunctions()` di `audit-rules.ts` (Fix #5), tetapi lebih luas: ikut menangkap arrow constant. Setiap match mengisi `ScannedSymbolBase` (`startLine` = baris match; `endLine` via brace-walking, best-effort v1). Handler `--symbols` merangkai semua `ScannedFileSymbols[]` + `root`/`ext`/`total`/`truncated` (dari `--limit` vs. jumlah file cocok) menjadi satu objek `ScanFileJsonOutput` sebelum `JSON.stringify` (mode `--print`) atau menulis `.output/scan-file-symbols.json` (bila `--save`, mengikuti pola `save.md` §4). |
 | `src/cli/commands/scan-file.ts` | Handler: parse arg khusus `scan:file` (`--ext` repeatable, `--root`, `--limit`, `--print`, `--symbols`), panggil `scanFiles` (+ `extractSymbols` bila `--symbols`), output teks/JSON, kembalikan `ExitCode` |
 | `src/cli/index.ts` | Dispatch `scan:file` (dicatat sebagai satu string, bukan dua arg) |
 
@@ -312,7 +406,9 @@ flag global tetap diverifikasi terpisah di `index.ts`).
 - `zhi scan:file --ext js` (tanpa ts/tsx) hanya menampilkan `.js`.
 - `zhi scan:file --print` menghasilkan JSON array valid `string[]`
   (diverifikasi dengan `JSON.parse`).
-- `zhi scan:file --limit N` menghasilkan ≤ N baris.
+- `zhi scan:file --limit N` menghasilkan ≤ N baris (mode symbol:
+  `ScanFileJsonOutput.truncated === true` + `files.length === N`
+  + `total` = angka pre-truncation, §4.2).
 - Semua pola di `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED`
   (`node_modules/`, `dist/`, `.output/`, `.zhi/`, `.env`, `.env.*`,
   `*.log`) serta `.git/` tidak pernah muncul di hasil — diverifikasi
@@ -326,14 +422,24 @@ flag global tetap diverifikasi terpisah di `index.ts`).
 - `zhi scan:file --symbols --root src/functions` menghasilkan blok teks
   per file (header path + `[fn]`/`[ty]`/`[ct]` + nama, tandai `*` bila
   exported, `~` bila async (`isAsync`), `=>` bila arrow
-  (`isArrow`)); file tanpa symbol sama sekali tidak muncul.
-- `zhi scan:file --symbols --print` menghasilkan `ScannedFileSymbols[]`
-  yang 100% `JSON.parse()`-able — semua entri punya `path`; field
-  `functions`/`types`/`constants` ada hanya bila non-empty
-  (`exactOptionalPropertyTypes`: key di-omit, bukan `undefined`).
-  Untuk arrow constant: `functions[]` entry punya `isArrow: true`
-  (+ `isAsync: true` bila ada `async`); untuk declaration biasa:
-  kedua key itu di-omit (bukan `false`).
+  (`isArrow`), diikuti range `[startLine-endLine]`); file tanpa symbol
+  sama sekali tidak muncul.
+- `zhi scan:file --symbols --print` menghasilkan objek
+  `ScanFileJsonOutput` yang 100% `JSON.parse()`-able — semua entri
+  `files[]` punya `path` + `startLine`/`endLine` (via
+  `ScannedSymbolBase`); field `functions`/`types`/`constants` ada hanya
+  bila non-empty (`exactOptionalPropertyTypes`: key di-omit, bukan
+  `undefined`). Untuk arrow constant: `functions[]` entry punya
+  `isArrow: true` (+ `isAsync: true` bila ada `async`); untuk
+  declaration biasa: kedua key itu di-omit (bukan `false`).
+- Envelope `ScanFileJsonOutput`: `root` = nilai `--root` yang dipakai
+  (default CWD, di-resolve ke path relatif project); `ext` = nilai
+  `--ext` (default `["ts","tsx"]` bila flag tak diberikan); `total` =
+  jumlah file cocok **sebelum** `--limit`; `truncated` = `true` hanya
+  bila `--limit` diberikan **dan** `total > limit` (verifikasi:
+  `--limit 1 --symbols` pada root dengan ≥2 file → `truncated: true`,
+  `files.length === 1`, `total` tetap angka pre-truncation; tanpa
+  `--limit` → `truncated: false` selalu).
 - Untuk `src/functions/` pada saat dokumen ini ditulis, hasil harus
   memuat: `scanFiles` (`exported`, `isAsync`), `runDoctorChecks`,
   `findProjectRoot`, `ensureZhiDir`, `logFilePath`, `readLog`,
