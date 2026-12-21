@@ -1,6 +1,9 @@
-# Proposal: `zhi audit:functions` — Function Quality Audit
+# `zhi audit:functions` — Function Quality Audit
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** — `zhi audit:functions` live sejak Fix #4;
+> upgrade bentuk output per-file (`AuditFileReport[]`) live sejak Fix #6.
+> §1a di-refresh 2026-12-21 menggunakan data `.output/scan-file-symbols.json`
+> (output `zhi scan:file --symbols --root src/functions --save`, Fix #7).
 > Dibuat: 2026-12-21.
 
 ## 1. Ringkasan
@@ -43,6 +46,23 @@ zhi audit:functions
       lihat §4 `--print` (JSON)): satu baris per function (bukan per file)
 ```
 
+> **Catatan (Fix #7).** Sejak implementasi `--symbols` mode di `scan:file`,
+> ada jalur alternatif untuk data inventaris symbol yang lebih kaya:
+>
+> ```
+> zhi scan:file --symbols --root src/functions --save
+>     → .output/scan-file-symbols.json
+>       (objek ScanFileJsonOutput: envelope + files: ScannedFileSymbols[])
+> ```
+>
+> `ScanFileJsonOutput` mencakup `startLine`/`endLine` per symbol,
+> `isAsync`/`isArrow` untuk function, dan `inferredType` untuk constant —
+> data yang `audit:functions` (grep-based, v1) hitung ulang secara
+> independen. Target v2 (§7) adalah membuat `audit:functions` mengonsumsi
+> `ScannedFileSymbols[]` langsung, menghapus duplikasi regex di dua command.
+> Hingga saat itu, kedua jalur tetap berjalan paralel: `scan:file`
+> (I/O) → `audit:functions` (analisa).
+
 Ini membuat `scan:file` dan `audit:functions` saling terkait: `scan:file`
 bertanggung jawab **mengumpulkan** daftar file (I/O), `audit:functions`
 bertanggung jawab **menganalisa** (pure analysis). Jika `.output/scan-file.json`
@@ -70,39 +90,106 @@ blok). Konsekuensi:
 
 ## 1a. Inventaris Fungsi di `src/functions/`
 
-Berikut daftar semua function yang di-export di `src/functions/`, apakah
-function tersebut di-export atau tidak (semua function di folder ini
-di-export eksplisit sesuai aturan §3 "Export eksplisit"), dan berapa
-banyak kali function itu dipanggil di seluruh `src/`:
+> **Sumber data (Fix #7):** §1a ini di-refresh 2026-12-21 dari
+> `.output/scan-file-symbols.json` (output `zhi scan:file --symbols
+> --root src/functions --save`). Angka call-site dihitung via grep
+> `src/**/*.ts` (mendekati target v2 di §7: `audit:functions` kelak
+> mengonsumsi `ScannedFileSymbols[]` langsung, tanpa grep ulang).
 
-| File | Function | Export | Dipakai di (jumlah call-site) |
+Berikut daftar semua function yang di-export di `src/functions/`,
+apakah function tersebut di-export atau tidak (semua function di folder
+ini di-export eksplisit sesuai aturan §3 "Export eksplisit"), dan
+berapa banyak kali function itu dipanggil di seluruh `src/`:
+
+### Function yang di-export
+
+| File | Function | Bentuk | Baris | Dipakai di (jumlah call-site) |
+|---|---|---|---|---|
+| `audit-rules.ts` | `extractFunctions` | `export function` | 175–192 | 1 — `audit-rules.ts` (internal: `auditFile`) |
+| `audit-rules.ts` | `auditFile` | `export function` | 590–663 | 1 — `cli/commands/audit-functions.ts` |
+| `audit-targets.ts` | `resolveAuditTargets` | `export function` | 40–81 | 1 — `cli/commands/audit-functions.ts` |
+| `doctor-checks.ts` | `runDoctorChecks` | `export function` | 471–511 | 1 — `cli/commands/doctor.ts` |
+| `ensure-zhi-dir.ts` | `findProjectRoot` | `export function` | 13–25 | 5 — `ensure-zhi-dir.ts` (internal), `doctor-checks.ts`, `output-dir.ts`, `audit-targets.ts`, `cli/commands/scan-file.ts` |
+| `ensure-zhi-dir.ts` | `ensureZhiDir` | `export function` | 28–36 | 1 — `log.ts` (internal) |
+| `log.ts` | `logFilePath` | `export function` | 20–24 | 3 — `log.ts` (internal: `readLog`, `appendLog`, `clearLog`) |
+| `log.ts` | `readLog` | `export function` | 31–67 | 3 — `log.ts` (internal: `appendLog`, `readLast`, `readSince`) |
+| `log.ts` | `appendLog` | `export function` | 76–86 | 1 — `cli/index.ts` |
+| `log.ts` | `readLast` | `export function` | 89–91 | 1 — `cli/commands/log.ts` |
+| `log.ts` | `readSince` | `export function` | 94–100 | 1 — `cli/commands/log.ts` |
+| `log.ts` | `clearLog` | `export function` | 103–109 | 1 — `cli/commands/log.ts` |
+| `output-dir.ts` | `ensureOutputDir` | `export function` | 24–32 | 1 — `output-dir.ts` (internal: `saveJsonFile`) |
+| `output-dir.ts` | `saveJsonFile` | `export function` | 43–53 | 4 — `cli/commands/{doctor,log,scan-file,audit-functions}.ts` |
+| `parse-flags.ts` | `parseFlags` | `export function` | 31–75 | 1 — `cli/index.ts` |
+| `scan.ts` | `scanFiles` | `export async function` | 33–95 | 2 — `cli/commands/scan-file.ts` (dipanggil 2×: scan utama + re-scan tanpa limit) |
+| `scan.ts` | `extractSymbols` | `export function` | 203–324 | 1 — `cli/commands/scan-file.ts` (mode `--symbols`, Fix #7) |
+
+### Function yang tidak di-export (private / internal)
+
+> Function di bawah ini **tidak** masuk laporan `audit:functions`
+> (unit audit = function declaration, tapi v1 hanya mendeteksi
+> `function nama(` — arrow constant dan helper private tidak
+> diekstrak oleh `extractFunctions()` di `audit-rules.ts`). Daftar
+> ini berasal dari `scan:file --symbols` (Fix #7) yang lebih luas.
+
+| File | Function | Baris | Catatan |
 |---|---|---|---|
-| `doctor-checks.ts` | `runDoctorChecks` | ✅ `export function` | 1 — `cli/commands/doctor.ts` |
-| `ensure-zhi-dir.ts` | `findProjectRoot` | ✅ `export function` | 3 — `ensure-zhi-dir.ts` (internal), `doctor-checks.ts`, `output-dir.ts` |
-| `ensure-zhi-dir.ts` | `ensureZhiDir` | ✅ `export function` | 1 — `log.ts` |
-| `log.ts` | `logFilePath` | ✅ `export function` | 3 — `log.ts` (internal) |
-| `log.ts` | `readLog` | ✅ `export function` | 3 — `log.ts` (internal) |
-| `log.ts` | `appendLog` | ✅ `export function` | 1 — `cli/index.ts` |
-| `log.ts` | `readLast` | ✅ `export function` | 1 — `cli/commands/log.ts` |
-| `log.ts` | `readSince` | ✅ `export function` | 1 — `cli/commands/log.ts` |
-| `log.ts` | `clearLog` | ✅ `export function` | 1 — `cli/commands/log.ts` |
-| `output-dir.ts` | `ensureOutputDir` | ✅ `export function` | 1 — `output-dir.ts` (internal) |
-| `output-dir.ts` | `saveJsonFile` | ✅ `export function` | 3 — `cli/commands/doctor.ts`, `cli/commands/log.ts`, `cli/commands/scan-file.ts` |
-| `parse-flags.ts` | `parseFlags` | ✅ `export function` | 1 — `cli/index.ts` |
-| `scan.ts` | `scanFiles` | ✅ `export async function` | 1 — `cli/commands/scan-file.ts` |
+| `audit-rules.ts` | `findLines` | 106–109 | helper pure |
+| `audit-rules.ts` | `stripComments` | 121–142 | helper pure |
+| `audit-rules.ts` | `isInsideStringLiteral` | 149–162 | helper pure |
+| `audit-rules.ts` | `findFunctionEnd` | 199–215 | helper brace-walk |
+| `audit-rules.ts` | `jsdocHitsFor` | 552–570 | helper JSDoc scan |
+| `doctor-checks.ts` | `makeCheck` | 31–37 | helper |
+| `doctor-checks.ts` | `fileExists` | 39–46 | fs read-only |
+| `doctor-checks.ts` | `readJsonFile` | 48–63 | fs read-only |
+| `doctor-checks.ts` | `nodeMajorVersion` | 66–69 | helper pure |
+| `doctor-checks.ts` | `readInstalledVersion` | 72–81 | fs read-only |
+| `doctor-checks.ts` | `readRequiredVersion` | 84–106 | fs read-only |
+| `doctor-checks.ts` | `satisfiesRange` | 113–129 | helper pure |
+| `doctor-checks.ts` | `checkNodeVersion` | 137–151 | check |
+| `doctor-checks.ts` | `checkNodeEngines` | 153–193 | check |
+| `doctor-checks.ts` | `checkNodeModules` | 199–224 | check |
+| `doctor-checks.ts` | `checkTscAvailable` | 226–265 | check |
+| `doctor-checks.ts` | `checkPackageJson` | 271–284 | check |
+| `doctor-checks.ts` | `checkTypeModule` | 286–300 | check |
+| `doctor-checks.ts` | `checkTsConfig` | 304–313 | check |
+| `doctor-checks.ts` | `checkSrcCli` | 315–327 | check |
+| `doctor-checks.ts` | `checkDist` | 329–342 | check |
+| `doctor-checks.ts` | `checkDistShebang` | 344–368 | check |
+| `doctor-checks.ts` | `checkTemplates` | 370–378 | check |
+| `doctor-checks.ts` | `checkOutputDir` | 380–398 | check |
+| `doctor-checks.ts` | `checkZhiDir` | 404–417 | check |
+| `doctor-checks.ts` | `checkAgentsMd` | 419–431 | check |
+| `doctor-checks.ts` | `checkGitignore` | 433–461 | check |
+| `scan.ts` | `findBlockEnd` | 110–147 | helper brace-walk (Fix #7) |
+| `scan.ts` | `findExpressionEnd` | 158–189 | helper semicolon-walk (Fix #7) |
+| `scan.ts` | `extractSymbols`* | 203–324 | *exported, di atas sudah dihitung; tercantum di sini untuk kelengkapan range |
 
-**Ringkasan:** 13 function total, semuanya `export function` /
-`export async function` (tidak ada default export). Tidak ada function
-yang tidak di-export (private tanpa `export`).
+**Ringkasan (data Fix #7, 2026-12-21):**
 
 | Metrik | Nilai |
 |---|---|
-| Total function | 13 |
-| Export eksplisit | 13 (100%) |
-| Tidak di-export (private) | 0 |
-| Total call-site di seluruh `src/` | 22 |
-| Paling sering dipanggil | `findProjectRoot`, `logFilePath`, `readLog`, `saveJsonFile` (masing-masing 3×) |
-| Paling jarang dipanggil | `runDoctorChecks`, `ensureZhiDir`, `appendLog`, `readLast`, `readSince`, `clearLog`, `ensureOutputDir`, `parseFlags`, `scanFiles` (masing-masing 1×) |
+| Function total di `src/functions/` | 39 |
+| Export eksplisit | 17 |
+| Non-exported (private) | 22 |
+| `async` function | `scanFiles`, `handleScanFile` (di `scan-file.ts`, bukan di `src/functions/`) |
+| Arrow constant di `src/functions/` | 0 (semua function di folder ini berupa `function` declaration) |
+| Total call-site exported di seluruh `src/` | 30 |
+| Paling sering dipanggil | `findProjectRoot` (5×), `saveJsonFile` (4×) |
+| Paling jarang dipanggil | 12 function (masing-masing 1×) |
+
+> **Perubahan vs. tabel lama (pra-Fix #7):**
+> - `extractFunctions`, `auditFile`, `resolveAuditTargets`, `extractSymbols`
+>   sebelumnya **tidak** tercantum (tabel lama hanya 13 function; sekarang
+>   17 exported + 22 private = 39 total).
+> - `findProjectRoot` naik dari 3× → **5×** (ditambah `audit-targets.ts`
+>   dan `cli/commands/scan-file.ts`).
+> - `saveJsonFile` naik dari 3× → **4×** (ditambah
+>   `cli/commands/audit-functions.ts`).
+> - `scanFiles` naik dari 1× → **2×** (dipanggil dua kali di
+>   `scan-file.ts`: scan utama + re-scan tanpa limit untuk `truncated`).
+> - `logFilePath` tetap 3× (internal `log.ts`), tapi sekarang `readLog`
+>   tercatat 3× (internal: `appendLog`, `readLast`, `readSince` —
+>   sebelumnya hanya dicatat 3× dengan catatan "internal" tanpa rincian).
 
 ## 2. Keputusan Desain
 
@@ -116,7 +203,7 @@ yang tidak di-export (private tanpa `export`).
 | 6 | Exit code `zhi audit:functions`? | **0** bila *tidak ada* temuan `error`. **1 (FAIL)** bila ada minimal 1 temuan `error`. Temuan `warn`/`info`/`ok` saja → exit 0. `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 #4 & `--save` §2 #5). |
 | 7 | Apa yang diaudit? | Daftar aturan di §3 — dikelompokkan: konvensi modul, tipe, I/O, penamaan, konstanta. |
 | 8 | Apakah ada flag `--fix`? | **Tidak di v1** (lihat §7). `audit:functions` hanya mendiagnosis; perbaiki manual. |
-| 9 | Data dari mana? | Dari `.output/scan-file.json` yang dihasilkan `zhi scan:file --ext ts --root src/functions --save`. Jika file belum ada → exit 1 + instruksi. |
+| 9 | Data dari mana? | Dari `.output/scan-file.json` yang dihasilkan `zhi scan:file --ext ts --root src/functions --save`. Jika file belum ada → exit 1 + instruksi. **Alternatif (Fix #7):** `scan:file --symbols --save` menghasilkan `.output/scan-file-symbols.json` (`ScanFileJsonOutput`) yang berisi inventaris symbol lengkap per file — target v2 (§7) adalah membuat `audit:functions` mengonsumsi file ini sebagai sumber data utama, sehingga tidak perlu grep ulang call-site. |
 | 10 | File mana yang **tidak** diaudit? | `src/functions/output-dir.ts` & `src/functions/log.ts` (yang memang mengandung I/O fs write) — aturan "no I/O" di `src/functions/` mengasumsikan fungsi *pure*; I/O fs write di `log.ts` & `output-dir.ts` adalah pengecualian yang sudah didokumentasikan di `doctor.md` §5 catatan. |
 
 ## 3. Daftar Aturan (Rules)
@@ -440,6 +527,13 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
   bentuk seperti itu (tanpa satu pun `function` declaration) dianggap
   "tanpa function" dan dikeluarkan dari daftar (lihat §1). AST (v2)
   akan menangkap semua bentuk function.
+- **Cakupan §1a lebih luas dari `audit:functions`** — `scan:file
+  --symbols` (Fix #7) mendeteksi arrow constant (`isArrow: true`) dan
+  private helper (non-exported `function`) yang `extractFunctions()`
+  di `audit-rules.ts` sengaja abaikan. §1a di atas mencantumkan
+  keduanya, tapi unit audit `audit:functions` tetap hanya
+  `function` declaration (sesuai §1). Perbedaan cakupan ini
+  di-dokumentasikan di `scan/file.md` §4.2 "Aturan v1".
 - **No cross-file analysis** — siklus import, dead code, function
   yang tidak digunakan di luar file-nya sendiri: belum bisa di v1.
 - **Tidak memeriksa `src/types/` atau `src/constants/`** — scope hanya
@@ -460,6 +554,17 @@ overwrite; aturan `save.md` §4), pesan sukses ke stderr.
   `zhi audit:functions` bisa dijalankan satu-perintah. Flag `--require-scan`
   untuk memaksa prasyarat eksplisit (CI: pastikan `scan:file` sudah
   dijalankan terpisah; tidak auto-generate).
+- **Konsumsi `ScanFileJsonOutput` (Fix #7)** — `scan:file --symbols`
+  menghasilkan `.output/scan-file-symbols.json` (envelope
+  `ScanFileJsonOutput`: `root`, `ext`, `total`, `truncated`,
+  `files: ScannedFileSymbols[]`). Target: `audit:functions`
+  (v2) membaca file ini langsung untuk inventaris symbol (nama,
+  `startLine`/`endLine`, `isAsync`/`isArrow`, `inferredType`)
+  dan menghitung call-site per function di seluruh `src/`
+  (angka kolom "Dipakai di" §1a) — menggantikan grep-based
+  `extractFunctions()` yang sengaja hanya `function` declaration.
+  Dampak: satu sumber kebenaran, tanpa duplikasi regex di dua
+  command; arrow constant ikut diaudit (bukan hanya declaration).
 - **AST parsing** (pakai `typescript` API yang sudah ada di `devDependencies`):
   `--ast` flag untuk parsing penuh; regex tetap jadi fallback cepat.
 - **Rekursif** — include `src/functions/**/*.ts` (subfolder).
