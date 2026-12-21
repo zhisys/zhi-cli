@@ -26,7 +26,7 @@ lingkungan ini, dan kalau tidak, apa yang salah?"**
 | 5 | `zhi doctor` dukung `--save`? | **Ya, v1** — hasil diagnosis adalah *data* yang bermakna untuk disimpan (mirip `scan:file`), mengikuti aturan `docs/id/flags/save.md` → `.output/doctor.json`. |
 | 6 | Exit code `zhi doctor`? | **0** bila *semua* cek lulus **atau** hanya ada `warn`. **1 (FAIL)** bila ada cek `error` (lingkungan memang tidak sehat). `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 keputusan #4 & `--save` §2 keputusan #5). |
 | 7 | Cek apa saja? | Daftar di §3 — dikelompokkan: runtime, build tooling, project layout, optional. |
-| 8 | Apakah ada flag `--fix`? | **Tidak di v1** (lihat §7). `doctor` hanya mendiagnosis; perbaiki manual atau lewat command lain. |
+| 8 | Apakah ada flag `--fix`? | **Tidak** — `--fix` hanya dimiliki `zhi health` (proposal `docs/id/flags/fix.md`; `COMING_FLAGS` di `src/constants/shared/flags.ts` merujuk ke situ). `doctor` hanya mendiagnosis; perbaiki manual atau lewat command lain. Lihat juga `COMMAND_FLAG_MATRIX` di `src/constants/shared/commands.ts` (baris `doctor`: hanya `print` & `save` dikenal, tidak ada entri `fix`). |
 
 ## 3. Daftar Cek (Checks)
 

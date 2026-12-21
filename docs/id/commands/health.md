@@ -84,7 +84,7 @@ tanpa eksekusi `tsc` — pola sama dengan `audit:functions` v1
 | 4 | Exit code? | **0** bila tak ada cek `error`. **1 (FAIL)** bila ada ≥1 cek `error` (ada `warn` tetap 0 — `warn` hanya sinyal, bukan pelanggaran). `--print`/`--save` tidak mengubah exit code. |
 | 5 | Cek apa saja? | 6 kelompok di §3: (a) struktur folder, (b) rule 1:1 commands, (c) rule 1:1 flags, (d) dependensi import, (e) kepatuhan `tsconfig`/`package.json`, (f) hygiene nama file. |
 | 6 | Apakah ada flag selektif (`--only`, `--skip`)? | **Tidak di v1** — semua aturan dijalankan sekaligus. Masuk v2 (§7). |
-| 7 | Apakah `zhi health` perlu `--fix`? | **Tidak di v1** — hanya mendiagnosis; solusi berupa pesan `detail` (mis. "pindah file ke `shared/`"). `--fix` masuk v2. |
+| 7 | Apakah `zhi health` perlu `--fix`? | **Ya, v1 (coming flag)** — `--fix` otomatis membuat file placeholder di `src/{functions,constants,types}/commands/` berdasarkan `COMMAND_BASE_NAMES` (`src/constants/shared/commands.ts`), dan di `src/{functions,constants,types}/flags/` berdasarkan `COMING_FLAGS` (`src/constants/shared/flags.ts` — flag yang masih proposal, modul placeholder-nya dibuat). File yang sudah berisi logika nyata tidak di-*overwrite* (`[skip]`). Idempoten; exit code tidak berubah. Detail: `docs/id/flags/fix.md`. `error` tetap manual (memerlukan keputusan arsitektur). |
 | 8 | Apakah rule 1:1 commands punya pengecualian? | **Ya** — `audit-rules.ts` & `audit-targets.ts` (domain `audit:functions`, hanya dipanggil handler-nya) sah di `functions/commands/` walau bukan 1:1 nama file. Ditetapkan via allow-list eksplisit (keputusan #9). |
 | 9 | Allow-list di mana? | Hardcoded di `src/functions/commands/health.ts` sebagai `const COMMAND_DOMAIN_ALLOWLIST = ["audit-rules", "audit-targets"]` — keputusan arsitektur, bukan deteksi otomatis. |
 | 10 | Apakah `zhi health` perlu `skip` di exit code? | **Tidak di v1** — `skip` hanya untuk cek yang tak relevan di lingkungan ini (mis. folder `templates/` tak ada di `src/`). Exit code tetap 0/1/2 (USAGE) sesuai `AGENTS.md` table. |
@@ -238,19 +238,20 @@ zhi health: 1 warning, structure is compliant.
   berbeda.
 - Baris ringkasan + konklusi di akhir, ke stdout.
 
-### Dukungan flag `--print` & `--save`
+### Dukungan flag `--print`, `--save`, & `--fix`
 
 | Flag | Berfungsi di `zhi health`? | Efek |
 |---|---|---|
 | `--print` | Ya | stdout diganti array JSON `HealthCheck[]` |
 | `--save` | Ya | hasil JSON (identik `--print`) ditulis ke `.output/health.json`, overwrite |
+| `--fix` | Ya (coming — proposal `docs/id/flags/fix.md`) | otomatis buat file placeholder di `src/{functions,constants,types}/commands/` untuk base name di `COMMAND_BASE_NAMES` (`src/constants/shared/commands.ts`) dan di `src/{functions,constants,types}/flags/` untuk base name di `COMING_FLAGS` (`src/constants/shared/flags.ts` — flag yang belum diimplementasi, modulnya masih placeholder). File berisi logika nyata tidak disentuh (`[skip]`). Hasil fix di-campur ke laporan `HealthCheck[]` sebelum output. Tidak mengubah exit code (keputusan #5 `fix.md`). Idempoten (keputusan #7 `fix.md`). |
 
 **Parser lokal.** Sesuai keputusan per-subcommand di `print.md` §2
-keputusan #1 & `save.md` §2 keputusan #1, kedua flag di-parse oleh
-parser lokal `zhi health` (`parseHealthArgs`, §5), **bukan** oleh
-`parse-flags.ts` global. Konsekuensi: `zhi --print health` /
-`zhi --save health` (flag di depan subcommand) → exit 2 (USAGE),
-perilaku sama dengan `doctor` & `init`.
+keputusan #1, `save.md` §2 keputusan #1, & `fix.md` §2, ketiga flag
+di-parse oleh parser lokal `zhi health` (`parseHealthArgs`, §5),
+**bukan** oleh `parse-flags.ts` global. Konsekuensi: `zhi --print health` /
+`zhi --save health` / `zhi --fix health` (flag di depan subcommand)
+→ exit 2 (USAGE), perilaku sama dengan `doctor` & `init`.
 
 **Matriks kombinasi.**
 
@@ -260,9 +261,14 @@ perilaku sama dengan `doctor` & `init`.
 | `--print` | JSON | — | — | 0 / 1* |
 | `--save` | daftar cek teks | ditulis | `[zhi health] saved .output/health.json (N checks)` | 0 / 1* |
 | `--print --save` | JSON (≡ isi file) | ditulis | pesan saved | 0 / 1* |
+| `--fix` | daftar cek teks + baris fix | — | pesan per file | 0 / 1* |
+| `--fix --save` | daftar cek teks + baris fix | ditulis (isi = pasca-fix) | pesan saved | 0 / 1* |
+| `--fix --print` | JSON (≡ isi file, pasca-fix) | — | — | 0 / 1* |
+| `--fix --print --save` | JSON (≡ isi file, pasca-fix) | ditulis | pesan saved | 0 / 1* |
 
 \* Exit code ditentukan hasil cek (keputusan #4: ada `error` → 1,
-`warn`/`skip`/`ok` → 0) dan **tidak dipengaruhi** oleh flag.
+`warn`/`skip`/`ok` → 0) dan **tidak dipengaruhi** oleh flag
+(termasuk `--fix` — keputusan #5 `fix.md`).
 
 **Aturan channel** (mengikuti `print.md` §4 & `save.md` §4):
 
@@ -272,12 +278,12 @@ perilaku sama dengan `doctor` & `init`.
 - Kegagalan `--save` (error filesystem, tak ada project root) → exit 1
   (FAIL), pesan ke stderr; daftar cek tetap dicetak sesuai flag yang ada.
 
-**Flag tak dikenal.** Flag di luar `--print`/`--save` (mis. `--json`,
-`--fix`, `--only`) masuk `unknown` → exit 2 (USAGE), dengan pesan:
+**Flag tak dikenal.** Flag di luar `--print`/`--save`/`--fix`
+(mis. `--json`, `--only`) masuk `unknown` → exit 2 (USAGE), dengan pesan:
 
 ```
 [zhi health] Unknown option(s): <…>
-  Usage: zhi health [--print] [--save]
+  Usage: zhi health [--print] [--save] [--fix]
 ```
 
 ### `--print` (JSON)
@@ -311,9 +317,9 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/health.ts` (baru) | Handler: `parseHealthArgs` (mengenal `--print`, `--save`) + `handleHealth(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts` & `init.ts`. Handler yang melakukan I/O `--save` (via `saveJsonFile` dari `functions/flags/save.ts`) — **modul domain tidak menyentuh filesystem untuk save** (aturan §4 `src-structure.md`: `functions/commands/` → `functions/flags/` = ✗). |
+| `src/cli/commands/health.ts` (baru) | Handler: `parseHealthArgs` (mengenal `--print`, `--save`, `--fix`) + `handleHealth(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts` & `init.ts`. Handler yang melakukan I/O `--save` (via `saveJsonFile` dari `functions/flags/save.ts`) — **modul domain tidak menyentuh filesystem untuk save** (aturan §4 `src-structure.md`: `functions/commands/` → `functions/flags/` = ✗). Bila `flags.fix` → panggil `runFix(root)` dari modul domain, hasil di-campur ke `HealthCheck[]` sebelum output (detail `fix.md` §6). |
 | `src/functions/commands/health.ts` (baru) | `runHealthChecks(root: string): Promise<HealthCheck[]>` — implementasi seluruh aturan §3 sebagai fungsi pure-per-aturan yang menerima context (`root`, hasil `readdir` rekursif `src/`, isi `tsconfig.json`, isi `package.json`) dan mengembalikan `HealthCheck[]`. Tiap aturan terisolasi (satu fungsi per cek id) agar mudah diuji & ditambah. `COMMAND_DOMAIN_ALLOWLIST` (§3.2) di-declare di sini. I/O terbatas `node:fs` read-only (pola sama dengan `doctor.ts`). |
-| `src/types/commands/health.ts` (baru) | `type HealthStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface HealthCheck { id: string; status: HealthStatus; detail: string }`; `interface HealthFlags { print: boolean; save: boolean; unknown: string[] }`. |
+| `src/types/commands/health.ts` (baru) | `type HealthStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface HealthCheck { id: string; status: HealthStatus; detail: string }`; `interface HealthFlags { print: boolean; save: boolean; fix: boolean; unknown: string[] }`. |
 | `src/cli/index.ts` | Tambah `case "health"` → `handleHealth(subcommandArgs)`. |
 | `src/functions/flags/save.ts` | **Tidak berubah** — sudah ada (`saveJsonFile`, `ensureOutputDir`); handler `health` memanggilnya. Pola preseden (semua via `cli/`, bukan modul domain): `doctor.ts` (`saveJsonFile("doctor.json", checks)`), `log.ts` (`"log.json"`), `scan-file.ts` (`scanSaveName(...)`), `audit-functions.ts` (`auditSaveName(...)`). `init.ts` bukan preseden `--save` (keputusan #5 `init.md` — `--save` ditolak), tapi tetap preseden handler di `cli/`. |
 | `docs/id/flags/print.md` §4 | Tambah baris `zhi health` ke tabel bentuk output (default teks = satu cek per baris; `--print` = `HealthCheck[]` sesuai `src/types/commands/health.ts`). |
@@ -352,10 +358,6 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
 
 ## 7. Arah v2
 
-- `--fix` — perbaiki otomatis untuk `warn` tertentu (mis. membuat
-  file placeholder `cli/commands/X.ts` kosong + JSDoc header, atau
-  membuat `docs/id/flags/Y.md` kosong) dengan konfirmasi; `error`
-  tetap manual (memerlukan keputusan arsitektur).
 - `--only <group>` / `--skip <group>` — filter aturan
   (`structure`, `1to1-cmd`, `1to1-flag`, `deps`, `tsconfig`,
   `hygiene`). Berguna bila satu kelompok sedang di-refactor dan
@@ -405,6 +407,13 @@ karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
 - `zhi health --print --save` → stdout JSON ≡ isi file.
 - `zhi health --unknown-flag` → exit 2 (USAGE), pesan
   "Unknown option(s)".
+- `zhi health --fix` (coming — `fix.md` §8 DoD) → `constants/commands/`
+  di-*gap-fill* (placeholder `audit-functions.ts`, `health.ts`, `init.ts`
+  bila belum ada); `cmd-orphan` tetap `warn` (cek hanya `functions/commands/`);
+  re-run idempoten, exit 0.
+- `zhi health --fix --save` → `.output/health.json` berisi hasil pasca-fix
+  (31 `ok` + 1 `warn` `cmd-orphan` + 1 `skip`), pesan saved di stderr.
+- `zhi --fix health` (flag di depan subcommand) → exit 2 (USAGE).
 - `zhi --print health` (flag di depan subcommand) → exit 2 (USAGE),
   konsisten pola `doctor` & `init`.
 - Tidak ada file lain yang dibuat/diubah oleh `zhi health` (selain
