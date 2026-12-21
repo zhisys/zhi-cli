@@ -166,13 +166,18 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 
 **Ringkasan (data Fix #7, 2026-12-21):**
 
+> Data diverifikasi terhadap output `zhi audit:functions` (live, 2026-12-21):
+> 46 function declaration di 8 file, semua status `warn` (jsdoc-tags),
+> 0 error — konsisten dengan tabel di atas (46 = 17 exported + 29
+> non-exported).
+
 | Metrik | Nilai |
 |---|---|
-| Function total di `src/functions/` | 39 |
+| Function declaration total di `src/functions/` | 46 |
 | Export eksplisit | 17 |
-| Non-exported (private) | 22 |
-| `async` function | `scanFiles`, `handleScanFile` (di `scan-file.ts`, bukan di `src/functions/`) |
-| Arrow constant di `src/functions/` | 0 (semua function di folder ini berupa `function` declaration) |
+| Non-exported (private/internal) | 29 |
+| `async` function di `src/functions/` | `scanFiles` (1) |
+| Arrow constant di `src/functions/` | 0 (semua berupa `function` declaration) |
 | Total call-site exported di seluruh `src/` | 30 |
 | Paling sering dipanggil | `findProjectRoot` (5×), `saveJsonFile` (4×) |
 | Paling jarang dipanggil | 12 function (masing-masing 1×) |
@@ -180,16 +185,15 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 > **Perubahan vs. tabel lama (pra-Fix #7):**
 > - `extractFunctions`, `auditFile`, `resolveAuditTargets`, `extractSymbols`
 >   sebelumnya **tidak** tercantum (tabel lama hanya 13 function; sekarang
->   17 exported + 22 private = 39 total).
+>   17 exported + 29 non-exported = 46 total).
 > - `findProjectRoot` naik dari 3× → **5×** (ditambah `audit-targets.ts`
 >   dan `cli/commands/scan-file.ts`).
 > - `saveJsonFile` naik dari 3× → **4×** (ditambah
 >   `cli/commands/audit-functions.ts`).
 > - `scanFiles` naik dari 1× → **2×** (dipanggil dua kali di
 >   `scan-file.ts`: scan utama + re-scan tanpa limit untuk `truncated`).
-> - `logFilePath` tetap 3× (internal `log.ts`), tapi sekarang `readLog`
->   tercatat 3× (internal: `appendLog`, `readLast`, `readSince` —
->   sebelumnya hanya dicatat 3× dengan catatan "internal" tanpa rincian).
+> - `logFilePath` tetap 3× (internal `log.ts`), `readLog` tetap 3×
+>   (internal: `appendLog`, `readLast`, `readSince`).
 
 ## 2. Keputusan Desain
 
