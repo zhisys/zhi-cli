@@ -172,25 +172,25 @@ placeholder-nya).
   - `shared/commands.ts` & `shared/flags.ts` berisi daftar §4
     (sebelumnya 0 byte — ini *bagian dari* implementasi, bukan
     pre-condition).
-  - `functions/commands/audit-functions.ts` dibuat (placeholder
-    JSDoc, `export {}`) — satu-satunya modul `functions/commands/`
-    yang belum ada, sesuai `COMMAND_BASE_NAMES`.
   - `constants/commands/` di-*gap-fill*: `audit-functions.ts`,
     `health.ts`, `init.ts` dibuat placeholder (base names ada di
-    daftar tapi modulnya belum ada di `constants/commands/`).
+    `COMMAND_BASE_NAMES` tapi modulnya belum ada di
+    `constants/commands/`).
   - `types/commands/audit-functions.ts` **sudah ada** (sejak
     Fix #4 — tipe `AuditFinding[]`); `--fix` tidak menyentuh,
     `[skip]` di output.
   - Tiap base name di `COMMAND_BASE_NAMES` & `FLAG_BASE_NAMES`
     sudah punya modul placeholder di ketiga kategori
     (`functions/`, `constants/`, `types/`).
+- `cmd-orphan` tetap `warn` untuk `audit-functions` pasca `--fix`
+  — cek ini hanya verifikasi `functions/commands/`, bukan
+  `constants/commands/`; gap-fill `constants/commands/` tidak
+  mengubah status `cmd-orphan`. `warn` hilang saat
+  `functions/commands/audit-functions.ts` dibuat sebagai bagian
+  dari domain `audit:functions` v2.
 - Re-run `zhi health --fix` → byte identik (idempoten), exit 0.
 - `zhi health --fix --save` → `.output/health.json` berisi hasil
-  pasca-fix: 31 `ok` + **1 `warn`** (`cmd-orphan` tetap `warn`
-  untuk `audit-functions` — cek ini hanya memverifikasi
-  `functions/commands/`, bukan `constants/commands/`; `warn`
-  hilang bila di masa depan placeholder `functions/commands/`
-  dibuat sebagai bagian dari domain `audit:functions` v2) +
+  pasca-fix: 31 `ok` + 1 `warn` (`cmd-orphan`, lihat di atas) +
   1 `skip`, pesan saved di stderr.
 - `zhi health --fix --unknown` → exit 2 (USAGE).
 - `zhi --fix health` → exit 2 (flag tak dikenal global, konsisten
