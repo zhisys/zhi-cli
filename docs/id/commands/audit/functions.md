@@ -324,7 +324,7 @@ src/functions/core/doctor-checks.ts
 src/functions/core/ensure-zhi-dir.ts
 src/functions/core/log.ts
 src/functions/core/output-dir.ts
-src/functions/flags/parse-flags.ts
+src/functions/core/parse-flags.ts
 src/functions/core/scan.ts
 ```
 

@@ -188,7 +188,7 @@ menggunakan input yang salah.
 | `src/cli/commands/scan-file.ts` | Tambah `save: boolean` di `ScanFileFlags` + parser; tulis `.output/scan-file.json` bila `flags.save`. |
 | `src/types/core/log.ts` | Tambah `save: boolean` di `LogSubFlags`. |
 | File baru (usulan) | `src/functions/core/output-dir.ts` (atau serupa) — helper `saveJsonFile(name, data)`: bikin `.output/` bila perlu, tulis file, kembalikan error. Dipakai dua command; mencegah duplikasi. |
-| `src/cli/index.ts`, `src/functions/flags/parse-flags.ts` | **Tidak berubah** — `--save` tidak global (lihat §3). |
+| `src/cli/index.ts`, `src/functions/core/parse-flags.ts` | **Tidak berubah** — `--save` tidak global (lihat §3). |
 
 ## 6. Keterbatasan v1
 

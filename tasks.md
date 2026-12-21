@@ -152,4 +152,8 @@ tercommit ke `src/` secara tidak sengaja.
 | T15–T20 | ✅ Selesai | All types moved to subfolders |
 | T21–T27 | ✅ Selesai | All import paths fixed |
 | T28–T37 | ✅ Selesai | Typecheck & runtime test lulus semua; dependensi terbalik bersih |
-| T38–T46 | 🚫 TUNDA | Butuh konfirmasi user — hapus src/ & rename prototype/ |
+| T38–T46 | ✅ Selesai | Eksekusi commit `541efef` — src/ direorganisasi, prototype/ dihapus |
+| T47 | ✅ Selesai | **Rule refinement #2:** `flags/` hanya untuk file yang punya proposal di
+| | | `docs/id/flags/<base-name>.md`. `parse-flags.ts` → `functions/core/`
+| | | (tidak ada proposal `parse-flags.md`). Import di `cli/index.ts` +
+| | | referensi di 4 dokumen di-update. Typecheck & build lulus. |

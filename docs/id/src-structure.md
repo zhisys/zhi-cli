@@ -25,8 +25,11 @@ Cakupan: reorganisasi `src/` dari layout datar menjadi layout bersarang
    - `commands/` — **hanya** file yang namanya persis sama (base name,
      tanpa `.ts`) dengan file di `src/cli/commands/`. Syarat 1:1 mapping.
      Saat ini tidak ada file yang memenuhi syarat, jadi folder ini kosong.
-   - `flags/` — parser & konfigurasi flag (dipakai oleh command handler,
-     bukan logika domain)
+   - `flags/` — **hanya** file yang punya proposal di `docs/id/flags/<nama>.md`
+     (base name tanpa `.ts` sama dengan nama proposal).
+     Saat ini tidak ada file yang memenuhi syarat (tidak ada proposal
+     `parse-flags.md`), jadi folder ini kosong dan `parse-flags.ts`
+     masuk `core/`.
 3. **Dependensi satu arah** — `core` tidak boleh import dari
    `commands`/`flags`; `commands` boleh import `core` & `flags`;
    `flags` boleh import `core`; `cli` boleh import semuanya.
@@ -55,10 +58,12 @@ src/
 │   │   ├── log.ts                    # appendLog, readLog, clearLog, readLast, readSince
 │   │   ├── audit-rules.ts            # auditFile (logika domain audit:functions)
 │   │   ├── audit-targets.ts          # resolveAuditTargets (penentuan target audit)
-│   │   └── doctor-checks.ts          # runDoctorChecks (logika domain doctor)
+│   │   ├── doctor-checks.ts          # runDoctorChecks (logika domain doctor)
+│   │   └── parse-flags.ts            # parseFlags (global flags — tidak ada proposal
+│   │                                  # docs/id/flags/parse-flags.md, jadi tetap core/)
 │   ├── commands/                       # kosong — placeholder (1:1 rule, belum ada yang cocok)
-│   └── flags/                          # parser & konfigurasi flag
-│       └── parse-flags.ts            # parseFlags (global flags)
+│   └── flags/                          # kosong — placeholder (rule: harus ada proposal
+│                                       # docs/id/flags/<nama>.md, saat ini belum ada)
 ├── constants/
 │   ├── core/
 │   │   ├── exit-codes.ts             # ExitCode (OK/FAIL/USAGE/ENV_GUARD)
@@ -104,9 +109,16 @@ src/
 | `functions/audit-rules.ts` | `functions/core/` | logika domain `audit:functions` — bukan 1:1 nama command, tetap `core/` |
 | `functions/audit-targets.ts` | `functions/core/` | penentuan target audit — bukan 1:1 nama command, tetap `core/` |
 | `functions/doctor-checks.ts` | `functions/core/` | logika domain `doctor` — bukan 1:1 nama command, tetap `core/` |
-| `functions/parse-flags.ts` | `functions/flags/` | parser global flag (bukan logika command) |
+| `functions/parse-flags.ts` | `functions/core/` | parser global flag — tidak ada proposal `docs/id/flags/parse-flags.md`, jadi tetap `core/` |
 
-> **Rule 1:1** — file masuk `{functions|constants|types}/commands/`
+> **Rule 1:1 di `flags/`** — file masuk `{functions|constants|types}/flags/`
+> **hanya** jika ada proposal `docs/id/flags/<base-name>.md`. Proposal
+> flag yang ada saat ini: `folder.md`, `limit.md`, `print.md`, `save.md`.
+> Karena tidak ada `parse-flags.md`, `parse-flags.ts` masuk `core/`.
+> Contoh valid di masa depan: bila proposal `--folder` diimplementasi
+> sebagai modul terpisah, `flags/folder.ts` valid.
+>
+> **Rule 1:1 di `commands/`** — file masuk `{functions|constants|types}/commands/`
 > **hanya** jika base name-nya (tanpa `.ts`) persis sama dengan file
 > di `cli/commands/`. Nama command saat ini: `audit-functions`, `doctor`,
 > `log`, `scan-file`. Karena `audit-rules.ts` ≠ `audit-functions.ts`,
@@ -187,9 +199,18 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
    - Jika satu command di masa depan butuh modul domain terpisah, beri
      nama yang persis sama dengan file command-nya (mis.
      `cli/commands/scan-file.ts` + `functions/commands/scan-file.ts`)
-3. Nama export **PascalCase** untuk tipe, **camelCase** untuk
+3. **Rule 1:1 untuk `flags/`** — file masuk
+   `{functions|constants|types}/flags/` **hanya** jika ada proposal
+   `docs/id/flags/<base-name>.md`.
+   - Proposal yang ada saat ini: `folder.md`, `limit.md`, `print.md`, `save.md`
+   - Jadi `flags/folder.ts` valid **jika** modulnya dibuat;
+     `flags/parse-flags.ts` **tidak valid** (tidak ada proposal
+     `parse-flags.md`) → masuk `core/`
+   - Bila di masa depan ada proposal flag baru (mis. `docs/id/flags/paths.md`),
+     barulah file `flags/paths.ts` boleh dibuat
+4. Nama export **PascalCase** untuk tipe, **camelCase** untuk
    fungsi/const.
-4. Tipe di `types/` wajib `export interface` atau `export type` —
+5. Tipe di `types/` wajib `export interface` atau `export type` —
    tidak boleh ada `export const` (kecuali `as const` object seperti
    `ExitCode` di `constants/`).
 

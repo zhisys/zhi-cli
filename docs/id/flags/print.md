@@ -6,7 +6,7 @@
 ## 1. Konteks
 
 `--print` saat ini (sejak bootstrap) adalah flag *global* yang di-parse oleh
-`src/functions/flags/parse-flags.ts` dan dicatat di `CliFlags.print`, tetapi
+`src/functions/core/parse-flags.ts` dan dicatat di `CliFlags.print`, tetapi
 **belum memiliki perilaku terdefinisi** — ia hanya dikenali, tidak
 dilakukan apa-apa. Dua subcommand (`zhi log`, `zhi scan:file`) sudah
 mengimplementasikan `--print` secara *lokal* di parser-nya masing-masing
@@ -86,7 +86,7 @@ Aturan umum:
 | File | Aksi |
 |---|---|
 | `src/types/core/cli.ts` | Hapus field `print: boolean` dari `CliFlags` (tidak ada konsumen global lagi) |
-| `src/functions/flags/parse-flags.ts` | Hapus penanganan `--print` (flag itu kini milik subcommand, bukan global) |
+| `src/functions/core/parse-flags.ts` | Hapus penanganan `--print` (flag itu kini milik subcommand, bukan global) |
 | `src/cli/commands/log.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
 | `src/cli/commands/scan-file.ts` | Tidak berubah — sudah benar (teks default, `--print` JSON) |
 | Subcommand baru | Wajib mendefinisikan `--print` sendiri di parser-nya, default tetap teks, dan mengikuti aturan §4 |
@@ -118,7 +118,7 @@ error (flag tidak dikenal di level global), yang *tepat*, karena
 ## 8. Definition of Done
 
 - `CliFlags.print` dihapus dari `src/types/core/cli.ts` dan
-  `src/functions/flags/parse-flags.ts`; `zhi --print` (tanpa subcommand)
+  `src/functions/core/parse-flags.ts`; `zhi --print` (tanpa subcommand)
   menghasilkan exit code 2 (`USAGE`) dengan pesan flag tidak dikenal.
 - Default output (tanpa flag) semua subcommand tetap **teks**:
   `zhi log` → baris per entri, `zhi scan:file` → baris per path,
