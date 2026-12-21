@@ -1,0 +1,406 @@
+# Proposal: `zhi health` — Verifikasi Kepatuhan Struktur `src/` terhadap `src-structure.md`
+
+> Status: **PROPOSAL** — belum diimplementasikan.
+> Dibuat: 2026-12-22.
+>
+> **State awal (divalidasi 2026-12-22, commit `6eabecb`):**
+> Seluruh aturan §3 `src-structure.md` terpenuhi di `src/`:
+> 10 subfolder ada, rule 1:1 `commands/` & `flags/` bersih, dependensi
+> import sesuai graf §4, `tsconfig.json` & `package.json` sesuai
+> `AGENTS.md`. `zhi health` di commit ini → 29 cek `ok` + 1 `warn`
+> (`cmd-orphan`: `cli/commands/init.ts` belum punya modul domain di
+> `functions/commands/`) + 1 `skip` (`dep-cli-any`), exit 0.
+> (Lihat DoD §8 baris pertama.)
+
+## 1. Ringkasan
+
+`zhi health` adalah subcommand **verifikasi struktur statis** yang
+memeriksa apakah layout `src/` masih mematuhi aturan yang
+terdokumentasi di `docs/id/src-structure.md` (§1–§5), serta aturan
+`tsconfig`/`package.json` yang dikunci `AGENTS.md`, dan melaporkan
+hasilnya sebagai daftar cek berstatus.
+
+**Mengapa command baru, bukan ekstensi `zhi doctor`?**
+Sebagian cek `health` memang tumpang-tindih dengan
+`src/functions/commands/doctor.ts` (`checkTsConfig` — hanya
+*keberadaan* file, bukan isi; `checkTypeModule`, `checkDistShebang`,
+`checkSrcCli`). Tapi dua alasan membuatnya berdiri sendiri, bukan
+menambah grup ke-4 di `doctor.ts`:
+
+1. **Frekuensi & audiens berbeda.** `doctor` = diagnosis mesin
+   sebelum mulai kerja (runtime + tooling). `health` = kepatuhan
+   *sumber kode* terhadap dokumen arsitektur — relevan setiap
+   commit yang menyentuh `src/`, dan outputnya (`HealthCheck[]`)
+   ditujukan untuk agen/CI (`--print`/diff antar-run), bukan
+   manusia yang memperbaiki mesin.
+2. **Sifat `error` berbeda.** Error `doctor` = lingkungan rusak
+   (fix: `npm install`, build ulang). Error `health` = arsitektur
+   bergeser dari `src-structure.md` (fix: keputusan manusia —
+   pindahkan file, buat proposal flag, atau perbarui dokumen).
+   Mencampur keduanya membuat exit code `doctor` tidak bisa
+   dibaca lagi sebagai "lingkungan tidak sehat".
+
+**Mengapa bukan `zhi audit:functions`?** `audit:functions`
+memeriksa *isi* modul (aturan per-function/per-file, regex v1)
+di satu folder (`--folder`); `zhi health` memeriksa *penempatan &
+dependensi antar modul* di seluruh `src/` + `docs/id/flags/`
+(out-of-scope `audit`). `hyg-kebab` memang tumpang-tindih dengan
+aturan `file-kebab-case` di `audit-rules.ts` §(a) — sengaja
+dipertahankan di `health` agar cek struktur tetap self-contained
+(tanpa bergantung pada `--folder`), duplikasi dihapus v2 (§7)
+bila `audit:functions` v2 memakai AST yang sama.
+
+Sebagai perbandingan:
+
+| | `zhi doctor` | `zhi health` |
+|---|---|---|
+| Apa yang diperiksa | Lingkungan: Node, `node_modules`, tooling, file root | Struktur `src/`: penempatan modul, dependensi import, rule 1:1, flag proposals, `tsconfig` |
+| Sumber kebenaran | Prasyarat runtime | `docs/id/src-structure.md` + `AGENTS.md` |
+| Frekuensi | Sebelum kerja di mesin baru | Setiap commit/PR yang menyentuh `src/` |
+| Audiens utama | Manusia yang memperbaiki mesin | Agen/CI (output `--print`), review kepatuhan |
+
+Command ini **hanya membaca** — tidak mengubah state apa pun (tidak
+menulis `.zhi/` kecuali mekanisme log global, tidak menulis
+`.output/` kecuali `--save`, tidak menjalankan build/typecheck). Ia
+menjawab satu pertanyaan: **"apakah `src/` mematuhi
+`src-structure.md`, dan aturan mana yang dilanggar?"**
+
+Pemeriksaan v1 **statis**: `node:fs` (readdir, readFile) + regex
+terhadap import statement + parse `tsconfig.json`. Tanpa parsing AST,
+tanpa eksekusi `tsc` — pola sama dengan `audit:functions` v1
+(§1 `docs/id/commands/audit/functions.md`).
+
+## 2. Keputusan Desain
+
+| # | Pertanyaan | Keputusan |
+|---|---|---|
+| 1 | Apakah `zhi health` mengubah state? | **Tidak** — pure read/analysis. Tidak menulis apa pun selain `.output/health.json` (bila `--save`) dan `.zhi/log.json` (mekanisme log global, bukan efek dari health). |
+| 2 | Apakah `zhi health` mendukung `--print`? | **Ya** — stdout diganti array JSON `HealthCheck[]`, konsisten pola `--print` per-subcommand di `docs/id/flags/print.md` §2 keputusan #1–#4. |
+| 3 | Apakah `zhi health` mendukung `--save`? | **Ya** — hasil JSON (identik `--print`) ditulis ke `.output/health.json`, overwrite; pesan sukses ke stderr (aturan `docs/id/flags/save.md` §2). `health` menghasilkan *data* (laporan kepatuhan), sehingga masuk cakupan `--save` — bukan efek-samping murni seperti `log clear`. |
+| 4 | Exit code? | **0** bila tak ada cek `error`. **1 (FAIL)** bila ada ≥1 cek `error` (ada `warn` tetap 0 — `warn` hanya sinyal, bukan pelanggaran). `--print`/`--save` tidak mengubah exit code. |
+| 5 | Cek apa saja? | 6 kelompok di §3: (a) struktur folder, (b) rule 1:1 commands, (c) rule 1:1 flags, (d) dependensi import, (e) kepatuhan `tsconfig`/`package.json`, (f) hygiene nama file. |
+| 6 | Apakah ada flag selektif (`--only`, `--skip`)? | **Tidak di v1** — semua aturan dijalankan sekaligus. Masuk v2 (§7). |
+| 7 | Apakah `zhi health` perlu `--fix`? | **Tidak di v1** — hanya mendiagnosis; solusi berupa pesan `detail` (mis. "pindah file ke `shared/`"). `--fix` masuk v2. |
+| 8 | Apakah rule 1:1 commands punya pengecualian? | **Ya** — `audit-rules.ts` & `audit-targets.ts` (domain `audit:functions`, hanya dipanggil handler-nya) sah di `functions/commands/` walau bukan 1:1 nama file. Ditetapkan via allow-list eksplisit (keputusan #9). |
+| 9 | Allow-list di mana? | Hardcoded di `src/functions/commands/health.ts` sebagai `const COMMAND_DOMAIN_ALLOWLIST = ["audit-rules", "audit-targets"]` — keputusan arsitektur, bukan deteksi otomatis. |
+| 10 | Apakah `zhi health` perlu `skip` di exit code? | **Tidak di v1** — `skip` hanya untuk cek yang tak relevan di lingkungan ini (mis. folder `templates/` tak ada di `src/`). Exit code tetap 0/1/2 (USAGE) sesuai `AGENTS.md` table. |
+
+## 3. Daftar Cek (6 Kelompok)
+
+Setiap cek mengembalikan salah satu status:
+
+- ✅ `ok` — aturan terpenuhi
+- ⚠️ `warn` — tidak ideal, tapi tidak melanggar aturan inti
+- ❌ `error` — aturan dilanggar (menyebabkan exit 1)
+- ⏭️ `skip` — tidak relevan / tak bisa diuji di lingkungan ini
+
+Cek bersifat **aditif & tahan-gagal**: satu `error` tidak menghentikan
+cek lain — semua dijalankan, lalu diringkas.
+
+### 3.1 Struktur Folder
+
+Mengverifikasi struktur target §2 `src-structure.md`:
+
+| Cek id | Cek | `ok` | `error` / `warn` |
+|---|---|---|---|
+| `layout-cli` | `src/cli/index.ts` + `src/cli/commands/` ada | kedua ada | `index.ts` tak ada → `error`; folder `commands/` tak ada → `warn` |
+| `layout-func` | `src/functions/{shared,commands,flags}/` ada | ketiga ada | salah satu / semua tak ada → `error` (struktur inti) |
+| `layout-const` | `src/constants/{shared,commands,flags}/` ada | ketiga ada | `shared/` tak ada → `error`; `commands/`/`flags/` tak ada → `warn` |
+| `layout-types` | `src/types/{shared,commands,flags}/` ada | ketiga ada | `shared/` tak ada → `error`; `commands/`/`flags/` tak ada → `warn` |
+| `layout-no-unknown` | tidak ada subfolder lain di `functions/`, `constants/`, `types/` | hanya `shared/`+`commands/`+`flags/` | subfolder lain (mis. `core/`, `utils/`) → `error` (struktur §2 tidak mengizinkannya) |
+
+### 3.2 Rule 1:1 di `commands/`
+
+Aturan §5 #2 `src-structure.md`: file di `{functions|constants|types}/commands/`
+hanya sah bila base name-nya **persis sama** dengan file di
+`src/cli/commands/`, ATAU masuk allow-list domain (note di bawah).
+
+| Cek id | Cek | `error` |
+|---|---|---|
+| `cmd-1to1-fn` | tiap file di `functions/commands/` → ada di `cli/commands/` **atau** di allow-list | base name `X` tak ada di `cli/commands/` dan tak di allow-list → `error` |
+| `cmd-1to1-const` | tiap file di `constants/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` (tidak ada allow-list di `constants/` — konstanta domain `audit:functions` saat ini di `constants/commands/scan-file.ts`, nama sah 1:1 dengan `cli/commands/scan-file.ts`) |
+| `cmd-1to1-types` | tiap file di `types/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` |
+| `cmd-orphan` | file di `cli/commands/` tanpa counter-pair di `functions/commands/` | ada `cli/commands/X.ts` tapi tidak ada `functions/commands/X.ts` → `warn` (bukan `error`: handler boleh self-contained, mis. `init.ts` saat ini; tapi `src-structure.md` §2 mengharuskan modul placeholder — jadi `warn` mengingatkan untuk menambah placeholder) |
+
+
+> **Allow-list** (keputusan #9): `["audit-rules", "audit-targets"]` —
+> keduanya milik `audit:functions`, nama file-nya tidak 1:1 dengan
+> `cli/commands/audit-functions.ts`, tapi `src-structure.md` §3
+> mengakui validitasnya ("logika domain hanya `audit:functions`").
+> Allow-list di-hardcode di `functions/commands/health.ts` karena
+> mengubahnya = keputusan arsitektur (menambah modul domain baru),
+> bukan konfigurasi runtime.
+
+### 3.3 Rule 1:1 di `flags/`
+
+Aturan §5 #3 `src-structure.md`: file di `{functions|constants|types}/flags/`
+hanya sah bila ada proposal `docs/id/flags/<base-name>.md`.
+
+| Cek id | Cek | `error` / `warn` |
+|---|---|---|
+| `flag-1to1-fn` | tiap file di `functions/flags/` → ada `docs/id/flags/X.md` | tak ada proposal → `error` |
+| `flag-1to1-const` | tiap file di `constants/flags/` → ada proposal | tak ada proposal → `error` |
+| `flag-1to1-types` | tiap file di `types/flags/` → ada proposal | tak ada proposal → `error` |
+| `flag-orphan-proposal` | tiap proposal di `docs/id/flags/` punya ≥1 modul di `*/flags/` | proposal tanpa modul → `warn` (placeholder model `src-structure.md` §9 — sah, tapi mengingatkan proposal belum diimplementasi) |
+
+> **`parse-flags.ts`** — sesuai `src-structure.md` §2 & §5 #3,
+> `functions/shared/parse-flags.ts` **tidak** masuk `flags/` karena
+> tidak ada `docs/id/flags/parse-flags.md`. Cek `flag-1to1-fn`
+> memverifikasi hal ini: jika `parse-flags.ts` muncul di
+> `functions/flags/` di masa depan, `zhi health` akan `error`
+> sampai proposal dibuat.
+
+### 3.4 Dependensi Import
+
+Mengverifikasi aturan §4 `src-structure.md` (graf dependensi satu
+arah). Deteksi berbasis regex terhadap import statement (bukan AST,
+v1):
+
+```
+importRegex      = /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+['"]([^'"]+)['"]/g
+sideEffectRegex  = /import\s+['"]([^'"]+)['"]/g
+```
+
+Setiap import di-normalisasi relatif terhadap lokasi file
+import-nya, lalu di-*match* terhadap larangan:
+
+| Cek id | Larangan (sesuai §4 `src-structure.md`) |
+|---|---|
+| `dep-shared-no-cmd` | `functions/shared/` tak boleh import dari `functions/commands/` |
+| `dep-shared-no-flag` | `functions/shared/` tak boleh import dari `functions/flags/` |
+| `dep-cmd-no-flag-fn` | `functions/commands/` tak boleh import dari `functions/flags/` (flags bukan logika domain; helper `--save` dipakai lewat handler, bukan modul domain — lihat §5) |
+| `dep-const-no-fn` | `constants/{shared,commands,flags}/` tak boleh import dari `functions/*` (konstanta tidak memanggil fungsi) |
+| `dep-types-no-rt` | `types/{shared,commands,flags}/` tak boleh import runtime apa pun — hanya `import type` yang sah; `export const`/`export function`/`export class` di `types/` → `error` (aturan §1 prinsip #5) |
+| `dep-types-no-out` | `types/*` tak boleh import keluar (type-only module, tanpa dependensi) |
+| `dep-cli-any` | `cli/` boleh import semua — **skip** (cek di-skip secara permanen; aturan §4: `cli` boleh import semua, tidak ada larangan yang perlu diverifikasi. Status selalu `skip`, tidak masuk hitungan cek aktif) |
+
+Setiap pelanggaran → satu baris `error` dengan path file + baris
+import yang melanggar. Bila tak ada pelanggaran → `ok` per cek id.
+
+### 3.5 Kepatuhan `tsconfig.json` & `package.json`
+
+Mengunci aturan `AGENTS.md` §TypeScript Rules agar tidak diam-diam
+berubah:
+
+| Cek id | Cek | `ok` | `error` / `warn` |
+|---|---|---|---|
+| `ts-strict` | `tsconfig.compilerOptions.strict === true` | `true` | `false`/tak ada → `error` |
+| `ts-verbatim` | `verbatimModuleSyntax === true` | `true` | `false`/tak ada → `error` |
+| `ts-modulenext` | `module === "NodeNext"` | `"NodeNext"` | nilai lain → `error` (import `.js` eksplisit bergantung ini) |
+| `ts-noImplicitOverride` | `noImplicitOverride === true` | `true` | `false`/tak ada → `warn` |
+| `ts-noUncheckedIndexed` | `noUncheckedIndexedAccess === true` | `true` | `false`/tak ada → `warn` |
+| `ts-exactOptional` | `exactOptionalPropertyTypes === true` | `true` | `false`/tak ada → `warn` |
+| `pkg-esm` | `package.json "type" === "module"` | `"module"` | nilai lain / tak ada → `error` (ESM wajib, `AGENTS.md` §Runtime) |
+| `pkg-engines` | `package.json engines.node >= 22` | major ≥ 22 | < 22 / tak ada → `warn` |
+
+`tsconfig.json` dibaca via `JSON.parse` setelah strip komentar
+`//` & `/* */` (v1; `tsconfig.json` proyek ini tidak memakai
+komentar — bila nanti pakai, parser naik ke JSONC). Tidak
+mendukung `extends` chain (v1 mengasumsikan single-file, sesuai §6
+keterbatasan).
+
+### 3.6 Hygiene Nama File
+
+| Cek id | Cek | `ok` | `warn` / `error` |
+|---|---|---|---|
+| `hyg-kebab` | semua file `.ts` di `src/` bernama kebab-case (atau `index.ts` di `cli/`) | semua kebab / `index.ts` | camelCase / PascalCase / snake_case → `warn` (bukan `error`: bisa intentional) |
+| `hyg-shebang` | `src/cli/index.ts` baris pertama `#!/usr/bin/env node` | ada | tak ada / salah → `warn` (postbuild-check akan gagal di build, tapi ini cek source — bukan build artifact) |
+| `hyg-no-cjs` | tidak ada file `.cjs` / `.cts` di `src/` | tak ada | ada → `error` (`AGENTS.md`: tanpa konversi otomatis `.cjs`/`.cts`) |
+
+## 4. Bentuk Output
+
+### Default (teks)
+
+Satu baris per cek, format:
+
+```
+  [ok]    layout-cli              cli/index.ts + cli/commands/ present
+  [ok]    layout-func             functions/{shared,commands,flags} present
+  [ok]    flag-1to1-fn            4/4 files have proposals in docs/id/flags/
+  [ok]    dep-shared-no-cmd       0 violations
+  [warn]  cmd-orphan              cli/commands/init.ts has no functions/commands/init.ts
+  [skip]  dep-cli-any             not checked (cli/ may import anything)
+  [ok]    ts-strict               strict: true
+  ...
+----------------------------------------
+  29 ok · 1 warn · 0 error · 1 skip
+zhi health: 1 warning, structure is compliant.
+```
+
+- Prefix bracket rata (`[ok]`, `[warn]`, `[error]`, `[skip]`) — siap
+  di-grep dengan `^\s*\[error\]` untuk cek yang gagal.
+- Bila satu cek menghasilkan beberapa temuan (mis. 3 file melanggar
+  `cmd-1to1-fn`), cetak satu baris per temuan; `id` sama, `detail`
+  berbeda.
+- Baris ringkasan + konklusi di akhir, ke stdout.
+
+### Dukungan flag `--print` & `--save`
+
+| Flag | Berfungsi di `zhi health`? | Efek |
+|---|---|---|
+| `--print` | Ya | stdout diganti array JSON `HealthCheck[]` |
+| `--save` | Ya | hasil JSON (identik `--print`) ditulis ke `.output/health.json`, overwrite |
+
+**Parser lokal.** Sesuai keputusan per-subcommand di `print.md` §2
+keputusan #1 & `save.md` §2 keputusan #1, kedua flag di-parse oleh
+parser lokal `zhi health` (`parseHealthArgs`, §5), **bukan** oleh
+`parse-flags.ts` global. Konsekuensi: `zhi --print health` /
+`zhi --save health` (flag di depan subcommand) → exit 2 (USAGE),
+perilaku sama dengan `doctor` & `init`.
+
+**Matriks kombinasi.**
+
+| Kombinasi | stdout | `.output/health.json` | stderr | exit |
+|---|---|---|---|---|
+| (tanpa flag) | daftar cek teks | — | — | 0 / 1* |
+| `--print` | JSON | — | — | 0 / 1* |
+| `--save` | daftar cek teks | ditulis | `[zhi health] saved .output/health.json (N checks)` | 0 / 1* |
+| `--print --save` | JSON (≡ isi file) | ditulis | pesan saved | 0 / 1* |
+
+\* Exit code ditentukan hasil cek (keputusan #4: ada `error` → 1,
+`warn`/`skip`/`ok` → 0) dan **tidak dipengaruhi** oleh flag.
+
+**Aturan channel** (mengikuti `print.md` §4 & `save.md` §4):
+
+- Saat `--print`, stdout 100% `JSON.parse()`-able — tidak ada prefix
+  `[zhi health]` atau baris lain yang tercampur.
+- Saat default (teks), pesan sukses `--save` tetap ke **stderr**.
+- Kegagalan `--save` (error filesystem, tak ada project root) → exit 1
+  (FAIL), pesan ke stderr; daftar cek tetap dicetak sesuai flag yang ada.
+
+**Flag tak dikenal.** Flag di luar `--print`/`--save` (mis. `--json`,
+`--fix`, `--only`) masuk `unknown` → exit 2 (USAGE), dengan pesan:
+
+```
+[zhi health] Unknown option(s): <…>
+  Usage: zhi health [--print] [--save]
+```
+
+### `--print` (JSON)
+
+Array objek, bentuknya:
+
+```json
+[
+  { "id": "layout-func", "status": "ok", "detail": "functions/{shared,commands,flags} present" },
+  { "id": "flag-1to1-fn", "status": "ok", "detail": "4/4 files have proposals in docs/id/flags/" },
+  { "id": "dep-shared-no-cmd", "status": "ok", "detail": "0 violations" }
+]
+```
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| `id` | `string` | Slug cek (stabil, untuk diff oleh agen/CI; satu `id` boleh muncul di beberapa baris bila cek menghasilkan beberapa temuan) |
+| `status` | `"ok" \| "warn" \| "error" \| "skip"` | Hasil cek |
+| `detail` | `string` | Pesan manusia-readable (path, jumlah, dsb.) |
+
+JSON dicetak `JSON.stringify(data, null, 2)`, stdout 100% parseable
+(aturan `--print` §4 `print.md`).
+
+### `--save`
+
+Menulis isi JSON yang sama ke `.output/health.json` (nama tetap,
+overwrite; aturan `save.md` §4 — nama basis `health`, tanpa suffix
+karena `zhi health` tidak punya `--folder`), pesan sukses ke stderr.
+
+## 5. Dampak terhadap Kode
+
+| File | Aksi |
+|---|---|
+| `src/cli/commands/health.ts` (baru) | Handler: `parseHealthArgs` (mengenal `--print`, `--save`) + `handleHealth(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts` & `init.ts`. Handler yang melakukan I/O `--save` (via `saveJsonFile` dari `functions/flags/save.ts`) — **modul domain tidak menyentuh filesystem untuk save** (aturan §4 `src-structure.md`: `functions/commands/` → `functions/flags/` = ✗). |
+| `src/functions/commands/health.ts` (baru) | `runHealthChecks(root: string): Promise<HealthCheck[]>` — implementasi seluruh aturan §3 sebagai fungsi pure-per-aturan yang menerima context (`root`, hasil `readdir` rekursif `src/`, isi `tsconfig.json`, isi `package.json`) dan mengembalikan `HealthCheck[]`. Tiap aturan terisolasi (satu fungsi per cek id) agar mudah diuji & ditambah. `COMMAND_DOMAIN_ALLOWLIST` (§3.2) di-declare di sini. I/O terbatas `node:fs` read-only (pola sama dengan `doctor.ts`). |
+| `src/types/commands/health.ts` (baru) | `type HealthStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface HealthCheck { id: string; status: HealthStatus; detail: string }`; `interface HealthFlags { print: boolean; save: boolean; unknown: string[] }`. |
+| `src/cli/index.ts` | Tambah `case "health"` → `handleHealth(subcommandArgs)`. |
+| `src/functions/flags/save.ts` | **Tidak berubah** — sudah ada (`saveJsonFile`, `ensureOutputDir`); handler `health` memanggilnya. Pola preseden (semua via `cli/`, bukan modul domain): `doctor.ts` (`saveJsonFile("doctor.json", checks)`), `log.ts` (`"log.json"`), `scan-file.ts` (`scanSaveName(...)`), `audit-functions.ts` (`auditSaveName(...)`). `init.ts` bukan preseden `--save` (keputusan #5 `init.md` — `--save` ditolak), tapi tetap preseden handler di `cli/`. |
+| `docs/id/flags/print.md` §4 | Tambah baris `zhi health` ke tabel bentuk output (default teks = satu cek per baris; `--print` = `HealthCheck[]` sesuai `src/types/commands/health.ts`). |
+| `docs/id/flags/save.md` §4 | Tambah baris `zhi health` ke tabel file tujuan: `.output/health.json` berisi `HealthCheck[]` (tanpa suffix — `zhi health` tidak punya `--folder`). |
+
+> **Catatan penempatan** (sesuai `docs/id/src-structure.md` §1
+> prinsip #2): `health.ts` (functions, types, handler) masuk
+> `commands/` karena hanya dimiliki `zhi health` — rule 1:1
+> terpenuhi (`cli/commands/health.ts` ada). Tidak ada modul
+> `shared/` baru yang dibutuhkan; regex deteksi import & util
+> readdir di-embed di `functions/commands/health.ts` (v1). Bila di
+> masa depan `audit:functions` v2 (parsing AST) juga perlu regex
+> serupa, saat itulah modul itu dipromosikan ke `shared/` — bukan
+> sekarang.
+
+## 6. Keterbatasan v1
+
+- Deteksi import berbasis **regex, bukan AST** — tidak menangkap
+  `export * from`, re-export via alias, atau import dinamis
+  `import()` yang di-*stringify*. (Target v2: `typescript` compiler
+  API, pola sama dengan `audit:functions` v2 §7.)
+- `COMMAND_DOMAIN_ALLOWLIST` hardcoded — menambah modul domain baru
+  (mis. `doctor-checks.ts` yang dipecah ulang) butuh edit kode,
+  bukan konfigurasi.
+- `tsconfig.json` dibaca dengan strip-komentar sederhana — tidak
+  mendukung `extends` chain (v1 mengasumsikan single-file).
+- Tidak ada flag selektif — semua aturan §3 dijalankan sekaligus
+  (bukan masalah untuk ukuran `src/` zhi-cli; kalau nanti ada
+  monorepo, `--only`/`--skip` masuk v2).
+- Tidak memeriksa isi `dist/`, `scripts/`, `templates/`, `handoffs/`,
+  atau `CHANGELOG_FIXES.md` — out-of-scope `src-structure.md`.
+- `flag-orphan-proposal` hanya `warn`, bukan `error` — placeholder
+  model `src-structure.md` §9 sengaja mempertahankan folder
+  `commands/`/`flags/` walau kosong; proposal tanpa modul belum
+  tentu salah, hanya belum diimplementasi.
+
+## 7. Arah v2
+
+- `--fix` — perbaiki otomatis untuk `warn` tertentu (mis. membuat
+  file placeholder `cli/commands/X.ts` kosong + JSDoc header, atau
+  membuat `docs/id/flags/Y.md` kosong) dengan konfirmasi; `error`
+  tetap manual (memerlukan keputusan arsitektur).
+- `--only <group>` / `--skip <group>` — filter aturan
+  (`structure`, `1to1-cmd`, `1to1-flag`, `deps`, `tsconfig`,
+  `hygiene`). Berguna bila satu kelompok sedang di-refactor dan
+  ceknya di-`skip` sementara.
+- Parsing AST (`typescript` compiler API) untuk deteksi import yang
+  akurat (mendukung `export * from`, alias, dynamic import).
+- `--tsconfig <path>` — verifikasi tsconfig alternatif / monorepo.
+- `extends` chain di `tsconfig.json` (walk `extends` sampai root).
+- CI hook: `zhi health --print | CI-checker` — exit 1 bila ada
+  `error`; diff `.output/health.json` antar-commit (perbandingan
+  `id`+`status`).
+- Sinkronisasi otomatis dengan `docs/id/src-structure.md`: bila
+  dokumen berubah (aturan baru ditambahkan/dihapus), `zhi health`
+  mem-*warn* cek yang belum terimplementasi (kebalikan dari saat
+  ini: aturan baru di dokumen tidak otomatis jadi cek di
+  `zhi health`).
+- Integrasi dengan `zhi sync` (v2): validasi pre-commit hook memakai
+  output `health`.
+
+## 8. Definition of Done
+
+- `zhi health` di repo commit `6eabecb` (state awal, semua aturan
+  §3 `src-structure.md` terpenuhi — tervalidasi: 10 subfolder
+  ada, rule 1:1 `commands/`/`flags/` bersih, graf dependensi §4
+  tak dilanggar, `tsconfig.json`/`package.json` sesuai
+  `AGENTS.md`) → 29 cek `ok` + 1 `warn` (`cmd-orphan`: `init.ts`
+  belum punya modul domain) + 1 `skip` (`dep-cli-any`), exit 0
+  (`warn` tidak memengaruhi exit code, keputusan #4).
+- Cek `ts-*` & `pkg-esm` tidak tumpang-tindih *gagagalan* dengan
+  `zhi doctor`: `doctor.checkTsConfig` hanya memeriksa
+  *keberadaan* file (status `warn` bila hilang), `zhi health`
+  memeriksa *isi* (status `error` bila salah flag). `doctor`
+  `warn` ≠ `health` `error` — keduanya boleh jalan bersama tanpa
+  saling kontradiksi (DoD baris atas: keduanya exit 0 di
+  repo sehat).
+- `zhi health` dengan satu file melanggar (mis.
+  `functions/shared/foo.ts` import `functions/commands/bar.ts`) →
+  1 baris `error` untuk `dep-shared-no-cmd`, exit 1; cek lain tetap
+  dijalankan.
+- `zhi health --print` menghasilkan array `HealthCheck[]` yang
+  100% `JSON.parse()`-able di stdout.
+- `zhi health --save` menulis `.output/health.json` (isi identik
+  `--print`), pesan sukses di stderr.
+- `zhi health --print --save` → stdout JSON ≡ isi file.
+- `zhi health --unknown-flag` → exit 2 (USAGE), pesan
+  "Unknown option(s)".
+- `zhi --print health` (flag di depan subcommand) → exit 2 (USAGE),
+  konsisten pola `doctor` & `init`.
+- Tidak ada file lain yang dibuat/diubah oleh `zhi health` (selain
+  `.zhi/log.json` via mekanisme global log, dan `.output/health.json`
+  bila `--save`).
+- `tsc --noEmit` + `npm run build` (postbuild-check) tetap hijau.
