@@ -144,7 +144,13 @@ export interface ScannedFunction {
   /** Present only when the declaration carries the `export` keyword. */
   readonly exported?: true;
   /** Present only when the declaration carries the `async` keyword. */
-  readonly async?: true;
+  readonly isAsync?: true;
+  /**
+   * Present only when the declaration is an arrow-function constant,
+   * e.g. `const f = (x) => …` / `const f = async (x) => …`
+   * (top-level, column-0). Function declarations never set this.
+   */
+  readonly isArrow?: true;
 }
 
 export interface ScannedType {
@@ -182,9 +188,10 @@ export interface ScannedFileSymbols {
 | Field | Keterangan |
 |---|---|
 | `path` | Path relatif file (sama dengan mode path list, relatif terhadap `--root`) |
-| `functions[].name` | Nama function declaration (`function nama(`, termasuk `export`/`async`); regex top-level (kolom-0) seperti `extractFunctions()` di `audit-rules.ts` |
+| `functions[].name` | Nama function: declaration (`function nama(`) **atau** constant arrow-function (`const nama = (…) => …` / `const nama = async (…) => …`); regex top-level (kolom-0) seperti `extractFunctions()` di `audit-rules.ts` |
 | `functions[].exported` | `true` bila deklarasi diawali `export` (hanya diisi saat `true`; key di-omit saat `false` — `exactOptionalPropertyTypes`) |
-| `functions[].async` | `true` bila deklarasi `export async function` / `async function` (key di-omit saat `false`) |
+| `functions[].isAsync` | `true` bila deklarasi `export async function` / `async function`, **atau** constant arrow `const nama = async (…) => …` (key di-omit saat `false`) |
+| `functions[].isArrow` | `true` hanya untuk bentuk constant arrow-function (key di-omit untuk `function` declaration biasa — declaration tak pernah `isArrow`) |
 | `types[].kind` | `"type"` untuk `type Nama = …`, `"interface"` untuk `interface Nama { … }` |
 | `types[].exported` | `true` bila diawali `export` |
 | `constants[].name` | Nama `const` top-level module (regex `const NAMA = …`); tidak termasuk `const` di dalam function body |
@@ -193,13 +200,16 @@ export interface ScannedFileSymbols {
 
 **Teks (default)**: satu blok per file, path sebagai header, lalu satu baris
 per symbol (prefix `[fn]`/`[ty]`/`[ct]` + nama, tandai `*` bila exported,
-`~` bila async):
+`~` bila async (`isAsync`), `=>` bila arrow (`isArrow`)):
 
 ```
 src/functions/scan.ts
   [ty]  * ScanOptions
   [ty]  * ScanResult
   [fn]  *~ scanFiles
+src/cli/commands/audit-functions.ts
+  [fn]  * parseAuditFunctionsArgs
+  [fn]  *~=> handleAuditFunctions
 src/constants/exit-codes.ts
   [ct]  * ExitCode
 ```
@@ -212,11 +222,26 @@ tipe di atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
 - Hanya **top-level** declaration (kolom-0, anchor `^`) — function/
   constant di dalam function body atau nested expression tidak dihitung
   (konsisten dengan `extractFunctions()` di `audit-rules.ts`, Fix #5).
+- **Dua bentuk function** masuk `functions[]`:
+  - **Declaration** — `function nama(` / `export (async) function nama(`
+    → `isArrow` di-omit.
+  - **Arrow constant** — `const nama = (…) => …` /
+    `const nama = async (…) => …` / dengan `export` → `isArrow: true`.
+    (Ini memperluas cakupan `extractFunctions()` di `audit-rules.ts`
+    yang sengaja hanya declaration — lihat keterbatasan §6 dokumen
+    tersebut; `scan:file --symbols` boleh lebih luas karena tujuannya
+    inventaris, bukan audit unit.)
 - `export type` / `export interface` dipecah sesuai `kind`; `export
   default` tidak masuk (aturan §3 `audit/functions.md`: tak ada default
   export).
 - `inferredType` hanya dari annotation eksplisit di baris deklarasi;
   tidak ada inference silang-file (v2).
+- Arrow constant **tanpa nama** (`export const f = () => …` di mana
+  `f` bukan identifier valid, atau function expression anonim) tetap
+  terdeteksi sebagai `functions[]` dengan nama identifier-nya;
+  function expression **anonim** (tak punya nama, mis. argument
+  callback) bukan top-level constant sehingga tidak dihitung —
+  konsisten dengan "top-level constant" rule di atas.
 
 ## 5. Struktur Implementasi
 
@@ -224,7 +249,7 @@ tipe di atas, `JSON.stringify(data, null, 2)`, stdout 100% parseable
 |---|---|
 | `src/types/scan.ts` | `interface ScanOptions { ext, root, limit, print, symbols }`; `type ScanResult = readonly string[]` (mode path list); tipe mode symbol: `SymbolKind`, `ScannedFunction`, `ScannedType`, `ScannedConstant`, `ScannedFileSymbols` (§4.2) |
 | `src/constants/scan.ts` | `DEFAULT_SCAN_EXTS = ["ts", "tsx"]`; `SCAN_ALWAYS_IGNORED = new Set([".git"])` — satu-satunya pengecualian di luar `gitignore-entries.ts` (git menangani sendiri, tidak perlu di-gitignore oleh project) |
-| `src/functions/scan.ts` | `scanFiles(options): Promise<string[]>` — DFS iteratif (bukan rekursif, hindari stack overflow di tree dalam), filter extension + pola dari `gitignore-entries.ts` + `SCAN_ALWAYS_IGNORED`, sort, limit. Membangun `Set<string>` pola dari `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED` + `SCAN_ALWAYS_IGNORED` sekali saat modul dimuat (bukan per-panggilan), lalu matching per-segment path (pola berakhir `/` = cocok di level directory mana pun di bawah root; pola `*` = glob sederhana). Helper `extractSymbols(content): ScannedFileSymbols \| null` (mode symbol, §4.2): regex top-level untuk function declaration (`^export\s+(async\s+)?function`), type alias (`^export\s+type`), interface (`^export\s+interface`), dan constant top-level (`^export\s+const\s+NAME\s*(?::\s*(.+?))?\s*=`) — anchor kolom-0, konsisten dengan `extractFunctions()` di `audit-rules.ts` (Fix #5). |
+| `src/functions/scan.ts` | `scanFiles(options): Promise<string[]>` — DFS iteratif (bukan rekursif, hindari stack overflow di tree dalam), filter extension + pola dari `gitignore-entries.ts` + `SCAN_ALWAYS_IGNORED`, sort, limit. Membangun `Set<string>` pola dari `GITIGNORE_MANDATORY` + `GITIGNORE_RECOMMENDED` + `SCAN_ALWAYS_IGNORED` sekali saat modul dimuat (bukan per-panggilan), lalu matching per-segment path (pola berakhir `/` = cocok di level directory mana pun di bawah root; pola `*` = glob sederhana). Helper `extractSymbols(content): ScannedFileSymbols \| null` (mode symbol, §4.2): regex top-level (kolom-0) untuk — (a) function declaration (`^export\s+(async\s+)?function\s+NAMA`), (b) arrow constant (`^export\s+const\s+NAMA\s*=\s*(async\s*)?\(`) → masuk `functions[]` dengan `isArrow: true` (`isAsync: true` bila ada `async`), (c) type alias (`^export\s+type\s+NAMA`), (d) interface (`^export\s+interface\s+NAMA`), (e) constant top-level lain (`^export\s+const\s+NAMA\s*(?::\s*(.+?))?\s*=` yang **bukan** arrow function → masuk `constants[]`). Anchor kolom-0, konsisten dengan `extractFunctions()` di `audit-rules.ts` (Fix #5), tetapi lebih luas: ikut menangkap arrow constant. |
 | `src/cli/commands/scan-file.ts` | Handler: parse arg khusus `scan:file` (`--ext` repeatable, `--root`, `--limit`, `--print`, `--symbols`), panggil `scanFiles` (+ `extractSymbols` bila `--symbols`), output teks/JSON, kembalikan `ExitCode` |
 | `src/cli/index.ts` | Dispatch `scan:file` (dicatat sebagai satu string, bukan dua arg) |
 
@@ -248,10 +273,16 @@ flag global tetap diverifikasi terpisah di `index.ts`).
   sendiri; di luar scope v1 untuk menjaga "zero deps baru").
 - Tidak ada progress indicator — scan cukup cepat sehingga tidak perlu.
 - Mode symbol (`--symbols`) hanya menangkap **top-level** declaration
-  (kolom-0) via regex — function/constant nested, function expression,
-  dan arrow function tidak masuk (konsisten dengan `extractFunctions()`
-  di `audit-rules.ts`, Fix #5). `inferredType` hanya dari annotation
-  eksplisit, tanpa inference silang-file (v2, lihat §7).
+  (kolom-0) via regex — nested function/constant di dalam body tidak
+  masuk. Dua bentuk function yang **diakui**: declaration
+  (`function nama(`, `export (async) function`) dan **arrow constant**
+  (`const nama = (…) => …` / `const nama = async (…) => …`, dengan atau
+  tanpa `export`) — ini memang memperluas cakupan `extractFunctions()`
+  di `audit-rules.ts` (yang sengaja hanya declaration, Fix #5);
+  perbedaannya di-dokumentasikan di §4.2 "Aturan v1". Function
+  expression **anonim** (tanpa nama) tetap tidak dihitung.
+  `inferredType` hanya dari annotation eksplisit, tanpa inference
+  silang-file (v2, lihat §7).
 
 ## 7. Arah v2 (catatan, bukan komitmen)
 
@@ -294,13 +325,17 @@ flag global tetap diverifikasi terpisah di `index.ts`).
 
 - `zhi scan:file --symbols --root src/functions` menghasilkan blok teks
   per file (header path + `[fn]`/`[ty]`/`[ct]` + nama, tandai `*` bila
-  exported, `~` bila async); file tanpa symbol sama sekali tidak muncul.
+  exported, `~` bila async (`isAsync`), `=>` bila arrow
+  (`isArrow`)); file tanpa symbol sama sekali tidak muncul.
 - `zhi scan:file --symbols --print` menghasilkan `ScannedFileSymbols[]`
   yang 100% `JSON.parse()`-able — semua entri punya `path`; field
   `functions`/`types`/`constants` ada hanya bila non-empty
   (`exactOptionalPropertyTypes`: key di-omit, bukan `undefined`).
+  Untuk arrow constant: `functions[]` entry punya `isArrow: true`
+  (+ `isAsync: true` bila ada `async`); untuk declaration biasa:
+  kedua key itu di-omit (bukan `false`).
 - Untuk `src/functions/` pada saat dokumen ini ditulis, hasil harus
-  memuat: `scanFiles` (`exported`, `async`), `runDoctorChecks`,
+  memuat: `scanFiles` (`exported`, `isAsync`), `runDoctorChecks`,
   `findProjectRoot`, `ensureZhiDir`, `logFilePath`, `readLog`,
   `appendLog`, `readLast`, `readSince`, `clearLog`, `ensureOutputDir`,
   `saveJsonFile`, `parseFlags` — sesuai tabel §1a `audit/functions.md`;
@@ -308,6 +343,17 @@ flag global tetap diverifikasi terpisah di `index.ts`).
   `src/types/scan.ts` (di luar `--root src/functions`, jadi hanya
   terdeteksi saat `--root` melebar ke `src/types/`); constant
   `DEFAULT_SCAN_EXTS` (`exported`).
-- Regex top-level (kolom-0) — function/constant nested tidak muncul;
-  konsisten dengan `extractFunctions()` di `audit-rules.ts`.
+- Arrow constant top-level (mis. `export const f = () => …`) **harus**
+  muncul di `functions[]` dengan `isArrow: true` (verifikasi dengan
+  membuat file uji sementara `export const zz = () => 0;` → harus
+  terdeteksi; `export const zz = async () => 0;` → `isArrow: true`
+  **dan** `isAsync: true`).
+- Function declaration biasa **tidak** pernah mendapat `isArrow`
+  (key di-omit, bukan `false`) — verifikasi `scanFiles` di
+  `src/functions/scan.ts` → entry `functions[]` punya `isAsync: true`
+  saja, tanpa `isArrow`.
+- Regex top-level (kolom-0) — nested function/constant tidak muncul;
+  konsisten dengan `extractFunctions()` di `audit-rules.ts` untuk
+  declaration, tetapi lebih luas (ikut arrow constant) — lihat §4.2
+  "Aturan v1".
 - Exit code tak berubah oleh `--symbols` (keputusan #12).
