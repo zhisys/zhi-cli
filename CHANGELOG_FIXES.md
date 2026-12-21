@@ -4,6 +4,27 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #10 — `zhi init` subcommand: scaffold `.zhi.json`, `.zhi/`, `.gitignore`, `CHANGELOG_FIXES.md`
+
+Implementasi dari `docs/id/commands/init.md` (proposal commit `73ae10d`).
+Subcommand baru yang menyiapkan state per-project secara idempoten:
+manifest `.zhi.json` (tipe `ZhiManifest`, committed bukan gitignored),
+folder `.zhi/` runtime state, blok zhi di `.gitignore`
+(insert-if-missing, tidak menyentuh baris user di luar blok), dan
+scaffold `CHANGELOG_FIXES.md` + anchor hanya bila belum ada.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-22 |
+| **File** | `src/types/shared/manifest.ts` (baru — tipe `ZhiManifest`, `ZhiProjectKind`, `ZhiSyncConfig`, `ZhiManagedFile`, `ZhiTemplateRef`), `src/types/commands/init.ts` (baru — `InitStep`, `InitStatus`, `InitFlags`), `src/functions/commands/init.ts` (baru — `runInit()`, `makeDefaultManifest(kind)`, 4 langkah: `initManifest`, `initZhiDir`, `initGitignore`, `initChangelog`), `src/cli/commands/init.ts` (baru — handler + `parseInitArgs`, hanya `--print` dikenal), `src/cli/index.ts` (case `init` + help), `src/constants/shared/gitignore-entries.ts` (`.zhi.json` ditambahkan ke `GITIGNORE_MANDATORY` — wajib *ada* di `.gitignore`, bukan untuk meng-ignore manifest; manifest-nya sendiri di-commit), `.gitignore` (hapus `.zhi.json` dari daftar ignore sesuai keputusan #11, susun ulang jadi blok zhi), `docs/id/flags/print.md` (baris `zhi init` di tabel §4) |
+| **Masalah** | Tidak ada cara untuk menyiapkan project agar aturan zhi (`.zhi/`, manifest, disiplin changelog) langsung jalan; `CHANGELOG_FIXES.md` harus dibuat manual; `.gitignore` bisa kekurangan baris wajib |
+| **Akar** | — (fitur baru, bukan bug) |
+| **Fix** | `runInit(root)` menjalankan 4 langkah aditif & tahan-gagal (satu `error` tidak menghentikan lainnya). Manifest v1 deterministik: `JSON.stringify({schemaVersion:1, kind:"cli", sync:{enabled:false, ignore:[]}, managedFiles:{}})` — tanpa timestamp, sehingga re-run byte-identik. `.gitignore` yang sudah ada: pattern hilang disisipkan tepat di dalam blok zhi via `insertIndexForBlock` (scan baris: lanjut selama baris = header/pattern zhi/kosong; henti di baris user pertama) — baris user di luar blok tidak pernah dipindah/dihapus. `--save`/flag lain tak dikenal → USAGE 2. Exit 0 bila semua `ok`/`created`, 1 bila ada `error` (termasuk root tak terdeteksi → 4× `error`) |
+| **Verifikasi** | `tsc --noEmit` + `npm run build` (postbuild-check) hijau. Fresh project (tanpa `.zhi.json`/`.gitignore`/`CHANGELOG_FIXES.md`): 3 `created` + 1 `ok`, exit 0; `.zhi.json` berisi persis §3.1, `CHANGELOG_FIXES.md` berisi anchor. Re-run: 4× `ok`, `diff` antar run = kosong (bukti idempoten). `.gitignore` user tanpa blok zhi (`node_modules/`, `# user note`, `*.tmp`) → blok disisipkan di atas, baris user utuh, 7 pattern ditambahkan. `.gitignore` dengan blok zhi yang sudah ada tanpa `.zhi.json` → hanya baris `.zhi.json` yang masuk, insert di akhir blok (bukan di tengah). `zhi init --print` → JSON `InitStep[]` 100% parseable. `zhi init --save` → exit 2 + pesan "Unknown option(s)". `zhi --print init` → exit 2 (flag tak dikenal global, konsisten pola doctor) |
+| **Pelajaran** | (1) Bug pertama di `indexAfterBlock` v0: helper mengitung `patternCount` dari *missing* (bukan dari blok yang ada) sehingga insert jatuh ke posisi salah (`.zhi.json` masuk di baris 2, di atas pattern lama). Solusi: pindai baris per-baris, berhenti di baris user pertama — robust terhadap apa pun isi blok. (2) `gitignore-entries.ts` menambah `.zhi.json` ke daftar MANDATORY karena keputusan #11: barisnya harus ada di `.gitignore` (agar konsisten antar project), tapi `.zhi.json` sebagai *file* tidak di-ignore — ia di-commit. (3) Manifest v1 sengaja tanpa `name`/`template`/`lastSyncedAt`/isi `managedFiles` (bukan field `undefined`, memang tidak ada) agar deterministik; field-field itu terisi oleh `zhi sync` v2 |
+| **Log Keyword** | `runInit`, `makeDefaultManifest`, `insertIndexForBlock`, `initManifest`, `initZhiDir`, `initGitignore`, `initChangelog`, `docs/id/commands/init.md`, `ZhiManifest`, `InitStep`, `.zhi.json` |
+| **Deploy** | ✅ LIVE 2026-12-22 (commit lokal; push belum) |
+
 ## Fix #9 — `--folder` di `audit:functions` + suffix nama file `--save`
 
 Implementasi dari `docs/id/flags/save.md` §4a &

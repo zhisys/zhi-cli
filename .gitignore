@@ -1,7 +1,12 @@
-node_modules/
+# zhi-cli managed entries (zhi init)
 dist/
 .output/
 .zhi/
-*.log
 .env
+.zhi.json
 .env.*
+*.log
+
+node_modules/
+# user note
+*.tmp

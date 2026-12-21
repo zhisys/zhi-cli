@@ -37,6 +37,11 @@ export const GITIGNORE_MANDATORY: readonly GitignoreSpec[] = [
     reason: "Secrets — committing environment variables risks leaking credentials into the public repo.",
     severity: "mandatory",
   },
+  {
+    pattern: ".zhi.json",
+    reason: "Per-project zhi manifest — committed metadata (docs/id/commands/init.md §2 decision #11): it describes the project for cross-machine sync/doctor, so it must be versioned. Only the .zhi/ runtime-state dir is gitignored.",
+    severity: "mandatory",
+  },
 ];
 
 /** Hygiene entries — safe to omit in a minimal setup, but expected in practice. */
