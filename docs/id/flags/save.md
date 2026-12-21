@@ -1,7 +1,8 @@
 # Proposal: `--save` — Simpan Hasil Command ke `.output/`
 
 > Status: **TERIMPLEMENTASI** (v1, 2026-12-21) — `log` & `scan:file` + helper `output-dir.ts`.
-> Dibuat: 2026-12-21.
+> §4a (suffix nama file berdasarkan `--folder`): **PROPOSAL** (Fix #9) — belum diimplementasikan.
+> Dibuat: 2026-12-21. Diupdate: 2026-12-22 (§4a).
 
 ## 1. Konteks
 
@@ -26,7 +27,7 @@ perlu menangkap stdout.
 |---|---|---|
 | 1 | Apakah `--save` flag **global** atau **per-subcommand**? | **Per-subcommand** (bukan global), sama persis dengan `--print`. Alasan di §3. |
 | 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi scan:file --save` → `string[]`, `zhi doctor --save` → `DoctorCheck[]`. Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print`*. |
-| 3 | Nama file tujuan? | **Nama tetap per-subcommand**: `.output/log.json`, `.output/scan-file.json` (nama subcommand, `:` diganti `-` agar legal di Windows/NTFS). Ditulis ulang (overwrite) setiap kali dijalankan. |
+| 3 | Nama file tujuan? | **Nama tetap per-subcommand**: `.output/log.json`, `.output/scan-file.json` (nama subcommand, `:` diganti `-` agar legal di Windows/NTFS). Ditulis ulang (overwrite) setiap kali dijalankan. **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan folder: `--folder src` → `.output/scan-file_src.json`; `--folder src/functions` → `.output/scan-file_src_functions.json` (slash diganti underscore; lihat §4a). |
 | 4 | Apakah `--save` mengubah keluaran **stdout**? | **Tidak** — stdout tetap perilaku default (teks) atau `--print` (JSON) seperti biasa. `--save` adalah *efek samping tambahan*, bukan pengganti. |
 | 5 | Apakah `--save` mengubah exit code? | **Tidak** untuk keberhasilan normal — tetap `OK`. Kegagalan penulisan file (mis. izin filesystem) → `FAIL` (1), bukan `USAGE`. |
 | 6 | Bagaimana jika tidak ada data (mis. `scan:file` tanpa kecocokan)? | **File tetap ditulis** berisi `[]` (array kosong), exit tetap `OK` — konsumen boleh mengandalkan file-nya pasti ada setelah command sukses. |
@@ -65,6 +66,27 @@ perilaku semua command tidak berubah.
 | `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/doctor.ts`) |
 | `zhi audit:functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/audit.ts`) |
 
+**Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan nilai
+`--folder` yang efektif (default `src` bila flag tanpa nilai). Aturan
+penamaan:
+
+- Basis nama tetap: `scan-file` (path-list mode) atau
+  `scan-file-symbols` (mode `--symbols`).
+- Suffix = nilai `--folder` dengan semua `/` dan `\` diganti `_`:
+  - `--folder src` → `scan-file_src.json`
+  - `--folder src/functions` → `scan-file_src_functions.json`
+  - `--folder` (default, tanpa nilai) → sama dengan `--folder src`
+    → `scan-file_src.json`
+- File **berbeda** dari `.output/scan-file.json` (tanpa `--folder`)
+  — keduanya bisa co-exist, tidak saling overwrite.
+
+| Subcommand + flag | File |
+|---|---|
+| `zhi scan:file --save` (tanpa `--folder`) | `.output/scan-file.json` |
+| `zhi scan:file --folder --save` | `.output/scan-file_src.json` |
+| `zhi scan:file --folder src/functions --save` | `.output/scan-file_src_functions.json` |
+| `zhi scan:file --folder src/cli --symbols --save` | `.output/scan-file-symbols_src_cli.json` |
+
 Aturan umum:
 
 - File ditulis dengan `JSON.stringify(data, null, 2)` (sama dengan
@@ -79,6 +101,78 @@ Aturan umum:
 - Penulisan terjadi **setelah** data berhasil dikumpulkan (mis. scan
   selesai, log terbaca) — jika data-nya sendiri gagal, exit code
   mengikuti error tersebut dan **tidak** ada file yang ditulis.
+
+## 4a. Suffix Nama File Berdasarkan `--folder` (proposal, Fix #9)
+
+> Status: **PROPOSAL** — belum diimplementasikan.
+> Bergantung pada `--folder` di `scan:file` (Fix #8, `docs/id/flags/folder.md`).
+
+### Masalah yang Diatasi
+
+Tanpa `--folder`, satu file `.output/scan-file.json` dipakai untuk semua
+scan — hasil scan `--root src/functions` dan scan CWD tidak bisa
+dibedakan, dan pipeline `audit:functions` hanya bisa membaca salah satu.
+Dengan `--folder`, hasil scan subtree yang berbeda (mis. `src/functions`
+vs. `src/cli`) harus bisa disimpan **separuh** agar konsumen tidak
+menggunakan input yang salah.
+
+### Aturan Penamaan
+
+- Basis nama = nama subcommand (satu-satunya yang mendukung `--folder`
+  di v1 = `scan:file`):
+  - mode path list: `scan-file`
+  - mode `--symbols`: `scan-file-symbols`
+- Suffix = nilai efektif `--folder` (default `src` bila flag tanpa
+  nilai), semua separator path (`/` dan `\`) diganti `_`:
+
+  | `--folder` | Nilai efektif | Suffix | File hasil |
+  |---|---|---|---|
+  | `--folder` (tanpa nilai) | `src` | `_src` | `.output/scan-file_src.json` |
+  | `--folder src` | `src` | `_src` | `.output/scan-file_src.json` |
+  | `--folder src/functions` | `src/functions` | `_src_functions` | `.output/scan-file_src_functions.json` |
+  | `--folder src/cli/commands` | `src/cli/commands` | `_src_cli_commands` | `.output/scan-file_src_cli_commands.json` |
+
+- File **tanpa** `--folder` tetap memakai nama lama
+  (`.output/scan-file.json` / `.output/scan-file-symbols.json`) —
+  tidak berubah, kompatibel dengan pipeline yang sudah ada.
+- File dengan suffix **tidak saling menimpa** antar nilai `--folder`
+  yang berbeda; tapi nilai sama (mis. `--folder` dan `--folder src`)
+  menimpa file yang sama — overwrite, konsisten aturan §4.
+- **Konsekuensi untuk `audit:functions` (§4a `audit/functions.md`):**
+  pipeline baru dengan `--folder`:
+  ```
+  zhi scan:file --folder src/functions --save
+      → .output/scan-file_src_functions.json
+      (path bersubsidi, relatif terhadap project root)
+
+  zhi audit:functions --folder src/functions
+      → auto-scan in-memory, bypass .output/scan-file.json
+      → audit jalan, exit code sesuai temuan
+  ```
+  File `.output/scan-file_src_functions.json` bisa dikonsumsi manual
+  atau oleh pipeline lain; `audit:functions --folder` tidak
+  membacanya (scan in-memory, bukan dari file).
+
+### Aturan `--save` untuk `audit:functions --folder`
+
+`zhi audit:functions --folder src/functions --save` →
+`.output/audit-functions_src_functions.json` (suffix sama, basis
+`audit-functions`). File tanpa `--folder` tetap
+`.output/audit-functions.json`.
+
+| Command + flag | File |
+|---|---|
+| `zhi audit:functions --save` | `.output/audit-functions.json` |
+| `zhi audit:functions --folder --save` | `.output/audit-functions_src.json` |
+| `zhi audit:functions --folder src/functions --save` | `.output/audit-functions_src_functions.json` |
+
+### Dampak Implementasi
+
+| File | Aksi |
+|---|---|
+| `src/cli/commands/scan-file.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = `scan-file${folderSuffix(flags.folder)}.json` (mode symbols: `scan-file-symbols${suffix}.json`). Helper `folderSuffix(folder)`: `folder.replace(/[\\/]/g, "_")`. |
+| `src/cli/commands/audit-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `audit-functions${suffix}.json`. |
+| `src/functions/output-dir.ts` | Tidak berubah — `saveJsonFile(name, data)` sudah menerima nama dinamis. |
 
 ## 5. Dampak terhadap Kode yang Sudah Ada
 
@@ -120,6 +214,18 @@ Aturan umum:
   berubah (teks default / JSON bila `--print`).
 - `zhi scan:file --save` menulis `.output/scan-file.json` berisi
   `string[]`; kasus tanpa kecocokan menulis `[]`, exit `OK`.
+
+**`--folder` + `--save` (§4a — PROPOSAL, Fix #9):**
+- `zhi scan:file --folder --save` menulis
+  `.output/scan-file_src.json` (default folder = `src`).
+- `zhi scan:file --folder src/functions --save` menulis
+  `.output/scan-file_src_functions.json`.
+- `zhi scan:file --folder src/cli --symbols --save` menulis
+  `.output/scan-file-symbols_src_cli.json`.
+- File tanpa suffix (`.output/scan-file.json`) tetap dibuat bila
+  `--folder` tidak diberikan — tidak ada perubahan perilaku lama.
+- `zhi audit:functions --folder src/functions --save` menulis
+  `.output/audit-functions_src_functions.json`.
 - `zhi log clear --save` → exit `USAGE` (2), flag tak dikenal.
 - `.output/` tetap gitignored; tidak ada file lain yang dibuat/diubah
   selain file yang ditentukan §4.
