@@ -4,6 +4,25 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #13 — Pindahkan `audit-rules.ts` & `audit-targets.ts` dari `functions/commands/` ke `functions/shared/`; kosongkan allow-list
+
+`audit-rules` & `audit-targets` tidak memenuhi rule 1:1 `commands/`
+(base name ≠ nama file di `cli/commands/`). Sebelumnya dikecualikan
+via `COMMAND_DOMAIN_ALLOWLIST`; kini dipindah ke `shared/` sesuai
+`src-structure.md` §5.2 — allow-list dikosongkan, bukan dihapus.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-22 |
+| **File** | `git mv src/functions/commands/audit-rules.ts → src/functions/shared/audit-rules.ts`, `git mv src/functions/commands/audit-targets.ts → src/functions/shared/audit-targets.ts` (import `../shared/` → `./` di `audit-targets.ts`), `src/cli/commands/audit-functions.ts` (import path update), `src/functions/commands/health.ts` (`COMMAND_DOMAIN_ALLOWLIST = []`, JSDoc update), `docs/id/commands/health.md` (§2 #8/#9, §3.2 note allow-list), `docs/id/src-structure.md` (§2 tree, §3 mapping, §6 langkah 7), `AGENTS.md` (file placement rule: modul bukan 1:1 → `shared/`) |
+| **Masalah** | `zhi health` `cmd-orphan` `warn` untuk `audit-functions` persisten karena logika domain-nya ada di `audit-rules`/`audit-targets` (allow-list) tanpa placeholder `functions/commands/audit-functions.ts`; juga melanggar `src-structure.md` §5.2 secara teknis (modul di `commands/` harus 1:1 nama dengan `cli/commands/`) |
+| **Akar** | Keputusan awal (commit `106ec5f`) memindahkan kedua file ke `commands/` dengan allow-list sebagai pengecualian; `--fix` (Fix #12) sudah membuat placeholder `functions/commands/audit-functions.ts` sehingga `cmd-orphan` warn hilang, tapi pelanggaran §5.2 tetap ada di belakang layar |
+| **Fix** | `git mv` kedua file ke `functions/shared/`; update import di `audit-targets.ts` (`../shared/ensure-zhi-dir.js` → `./ensure-zhi-dir.js`) dan di `cli/commands/audit-functions.ts`; `COMMAND_DOMAIN_ALLOWLIST = []`; update semua referensi docs |
+| **Verifikasi** | `tsc --noEmit` + `npm run build` (postbuild-check) hijau. `zhi health` → 32 ok / 0 warn / 0 error / 1 skip, exit 0 (sebelumnya 33 ok / 1 warn karena `cmd-orphan` `audit-functions` — kini placeholder sudah ada + allow-list kosong = `cmd-1to1-fn` `ok` tanpa exception) |
+| **Pelajaran** | Allow-list adalah pengecualian arsitektur yang harus di-*close* begitu modulnya bisa dipindah ke tempat yang sah — jangan biarkan hidup terus; `zhi health` `cmd-orphan` warn adalah sinyal bahwa allow-list belum sepenuhnya di-*resolve* |
+| **Log Keyword** | `COMMAND_DOMAIN_ALLOWLIST`, `audit-rules`, `audit-targets`, `functions/shared`, `git mv`, `cmd-orphan`, `Fix #13`, `src-structure.md §5.2` |
+| **Deploy** | ✅ LIVE 2026-12-22 (commit lokal; push belum) |
+
 ## Fix #12 — `zhi health --fix`: auto-create placeholder modules per `docs/id/flags/fix.md`
 
 Implementasi proposal `docs/id/flags/fix.md` (commit `3edab0e`): flag `--fix`

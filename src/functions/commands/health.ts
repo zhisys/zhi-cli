@@ -32,12 +32,12 @@ import type { HealthCheck, HealthStatus } from "../../types/commands/health.js";
  * Domain modules that legitimately live in `functions/commands/` even
  * though their base name has no 1:1 match in `cli/commands/`
  * (docs/id/src-structure.md §3 exception — see health.md §3.2).
+ *
+ * Empty list: `audit-rules` & `audit-targets` were moved to
+ * `functions/shared/` (Fix #13) — they are no longer an exception.
  * Changing this list is an architecture decision, not a config knob.
  */
-export const COMMAND_DOMAIN_ALLOWLIST: readonly string[] = [
-  "audit-rules",
-  "audit-targets",
-];
+export const COMMAND_DOMAIN_ALLOWLIST: readonly string[] = [];
 
 /** The three subfolders every category must contain (src-structure §2). */
 const SEGMENT_FOLDERS = ["shared", "commands", "flags"] as const;

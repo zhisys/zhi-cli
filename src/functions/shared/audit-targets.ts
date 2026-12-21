@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
+import { findProjectRoot } from "./ensure-zhi-dir.js";
 
 export const AUDIT_FUNCTIONS_ROOT = "src/functions";
 const SCAN_INPUT_NAME = "scan-file.json";

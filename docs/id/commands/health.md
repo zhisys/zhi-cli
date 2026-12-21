@@ -85,8 +85,8 @@ tanpa eksekusi `tsc` — pola sama dengan `audit:functions` v1
 | 5 | Cek apa saja? | 6 kelompok di §3: (a) struktur folder, (b) rule 1:1 commands, (c) rule 1:1 flags, (d) dependensi import, (e) kepatuhan `tsconfig`/`package.json`, (f) hygiene nama file. |
 | 6 | Apakah ada flag selektif (`--only`, `--skip`)? | **Tidak di v1** — semua aturan dijalankan sekaligus. Masuk v2 (§7). |
 | 7 | Apakah `zhi health` perlu `--fix`? | **Ya, v1 (coming flag)** — `--fix` otomatis membuat file placeholder di `src/{functions,constants,types}/commands/` berdasarkan `COMMAND_BASE_NAMES` (`src/constants/shared/commands.ts`), dan di `src/{functions,constants,types}/flags/` berdasarkan `COMING_FLAGS` (`src/constants/shared/flags.ts` — flag yang masih proposal, modul placeholder-nya dibuat). File yang sudah berisi logika nyata tidak di-*overwrite* (`[skip]`). Idempoten; exit code tidak berubah. Detail: `docs/id/flags/fix.md`. `error` tetap manual (memerlukan keputusan arsitektur). |
-| 8 | Apakah rule 1:1 commands punya pengecualian? | **Ya** — `audit-rules.ts` & `audit-targets.ts` (domain `audit:functions`, hanya dipanggil handler-nya) sah di `functions/commands/` walau bukan 1:1 nama file. Ditetapkan via allow-list eksplisit (keputusan #9). |
-| 9 | Allow-list di mana? | Hardcoded di `src/functions/commands/health.ts` sebagai `const COMMAND_DOMAIN_ALLOWLIST = ["audit-rules", "audit-targets"]` — keputusan arsitektur, bukan deteksi otomatis. |
+| 8 | Apakah rule 1:1 commands punya pengecualian? | **Tidak** — `COMMAND_DOMAIN_ALLOWLIST = []` (kosong). `audit-rules.ts` & `audit-targets.ts` (domain `audit:functions`) sudah dipindah ke `functions/shared/` (Fix #13) karena bukan 1:1 nama dengan `cli/commands/` — sesuai rule `src-structure.md` §5.2: modul bukan command → masuk `shared/`. |
+| 9 | Allow-list di mana? | Hardcoded di `src/functions/commands/health.ts` sebagai `const COMMAND_DOMAIN_ALLOWLIST: readonly string[] = []` (kosong sejak Fix #13) — keputusan arsitektur, bukan deteksi otomatis. Mekanisme tetap ada untuk exception di masa depan. |
 | 10 | Apakah `zhi health` perlu `skip` di exit code? | **Tidak di v1** — `skip` hanya untuk cek yang tak relevan di lingkungan ini (mis. folder `templates/` tak ada di `src/`). Exit code tetap 0/1/2 (USAGE) sesuai `AGENTS.md` table. |
 
 ## 3. Daftar Cek (6 Kelompok)
@@ -124,16 +124,16 @@ hanya sah bila base name-nya **persis sama** dengan file di
 | `cmd-1to1-fn` | tiap file di `functions/commands/` → ada di `cli/commands/` **atau** di allow-list | base name `X` tak ada di `cli/commands/` dan tak di allow-list → `error` |
 | `cmd-1to1-const` | tiap file di `constants/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` (tidak ada allow-list di `constants/` — konstanta domain `audit:functions` saat ini di `constants/commands/scan-file.ts`, nama sah 1:1 dengan `cli/commands/scan-file.ts`) |
 | `cmd-1to1-types` | tiap file di `types/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` |
-| `cmd-orphan` | file di `cli/commands/` tanpa counter-pair di `functions/commands/` | ada `cli/commands/X.ts` tapi tidak ada `functions/commands/X.ts` → `warn` (bukan `error`: handler boleh self-contained — mis. `audit-functions.ts`, yang logikanya hidup di `audit-rules`/`audit-targets` (allow-list §3.2); tapi `src-structure.md` §2 mengharuskan modul placeholder — jadi `warn` mengingatkan untuk menambah placeholder) |
+| `cmd-orphan` | file di `cli/commands/` tanpa counter-pair di `functions/commands/` | ada `cli/commands/X.ts` tapi tidak ada `functions/commands/X.ts` → `warn` (bukan `error`: handler boleh self-contained; `src-structure.md` §2 mengharuskan modul placeholder — jadi `warn` mengingatkan untuk menambah placeholder. `audit-functions` kini sudah punya placeholder, jadi `warn` hilang) |
 
 
-> **Allow-list** (keputusan #9): `["audit-rules", "audit-targets"]` —
-> keduanya milik `audit:functions`, nama file-nya tidak 1:1 dengan
-> `cli/commands/audit-functions.ts`, tapi `src-structure.md` §3
-> mengakui validitasnya ("logika domain hanya `audit:functions`").
-> Allow-list di-hardcode di `functions/commands/health.ts` karena
-> mengubahnya = keputusan arsitektur (menambah modul domain baru),
-> bukan konfigurasi runtime.
+> **Allow-list** (keputusan #9): `[]` — kosong sejak Fix #13
+> (2026-12-22). `audit-rules.ts` & `audit-targets.ts` sudah dipindah
+> ke `functions/shared/` karena base name-nya tidak 1:1 dengan
+> `cli/commands/audit-functions.ts` (sesuai `src-structure.md` §5.2:
+> modul bukan command → masuk `shared/`). Mekanisme allow-list tetap
+> di-hardcode di `functions/commands/health.ts` untuk exception di
+> masa depan (keputusan arsitektur, bukan konfigurasi runtime).
 
 ### 3.3 Rule 1:1 di `flags/`
 

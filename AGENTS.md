@@ -38,7 +38,7 @@ src/cli/            — CLI entry point and subcommand dispatch (handlers live h
                       one file per subcommand: audit-functions, doctor, log, scan-file)
 src/functions/      — execution logic, subfolders:
                       shared/    cross-command utilities (ensure-zhi-dir, parse-flags)
-                      commands/  single-command domain logic (audit-rules, audit-targets,
+                      commands/  single-command domain logic (doctor,
                                   doctor, log, scan-file)
                       flags/     flag implementations (save = --save helper)
 src/constants/      — constants, subfolders:
@@ -58,9 +58,12 @@ dist/               — tsc output (gitignored)
 **File placement rule** (full mapping & rationale: `docs/id/src-structure.md`):
 - `shared/` — modules imported by **≥2 different subcommands**.
 - `commands/` — modules that belong to **exactly one** subcommand. Base name
-  must be derivable from the command (e.g. `functions/commands/doctor.ts`
-  holds the logic for `zhi doctor`; `functions/commands/audit-rules.ts` +
-  `audit-targets.ts` both belong to `zhi audit:functions`).
+  must be **identical** to a file in `cli/commands/` (e.g.
+  `functions/commands/doctor.ts` ↔ `cli/commands/doctor.ts`). Modules whose
+  base name is NOT 1:1 with any `cli/commands/` file go in `shared/` instead
+  (e.g. `functions/shared/audit-rules.ts` + `audit-targets.ts` belong to
+  `zhi audit:functions` but are not named `audit-functions`, so they live in
+  `shared/` per Fix #13).
 - `flags/` — modules that implement behaviour owned by a **flag**, one file
   per flag proposal in `docs/id/flags/<base-name>.md` (e.g. `functions/flags/save.ts`
   implements `--save`, matching `docs/id/flags/save.md`). A flag file is valid

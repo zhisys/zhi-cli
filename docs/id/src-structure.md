@@ -52,13 +52,17 @@ src/
 │       ├── log.ts
 │       └── scan-file.ts
 ├── functions/
-│   ├── shared/                           # utilitas bersama (dipakai ≥2 subcommand)
+│   ├── shared/                           # utilitas bersama (dipakai ≥2 subcommand,
+│   │   │                                  # ATAU domain 1 command yang bukan file 1:1)
+│   │   ├── audit-rules.ts              # auditFile (logika domain audit:functions,
+│   │   │                                  # Fix #13 — dipindah dari commands/ karena
+│   │   │                                  # base name bukan 1:1 dengan cli/commands/)
+│   │   ├── audit-targets.ts            # resolveAuditTargets (penentuan target audit,
+│   │   │                                  # Fix #13 — dipindah dari commands/)
 │   │   ├── ensure-zhi-dir.ts           # findProjectRoot, ensureZhiDir
 │   │   └── parse-flags.ts            # parseFlags (global flags — tidak ada proposal
 │   │                                  # docs/id/flags/parse-flags.md, jadi tetap shared/)
 │   ├── commands/                       # logika domain spesifik 1 command
-│   │   ├── audit-rules.ts              # auditFile (logika domain audit:functions)
-│   │   ├── audit-targets.ts            # resolveAuditTargets (penentuan target audit)
 │   │   ├── doctor.ts                   # runDoctorChecks (digabung dari doctor-checks.ts)
 │   │   ├── log.ts                      # appendLog, readLog, clearLog, readLast, readSince
 │   │   └── scan-file.ts                # scanFiles, extractSymbols
@@ -117,8 +121,8 @@ src/
 | `functions/scan.ts` | `functions/shared/` | dipakai oleh `audit:functions` & `scan:file` → logika bersama |
 | `functions/log.ts` | `functions/shared/` | dipakai oleh `zhi log` + dipanggil dari `cli/index.ts` → logika bersama |
 | `functions/parse-flags.ts` | `functions/shared/` | parser global flag — dipakai semua subcommand |
-| `functions/audit-rules.ts` | `functions/commands/audit-rules.ts` | logika domain **hanya** `audit:functions` |
-| `functions/audit-targets.ts` | `functions/commands/audit-targets.ts` | penentuan target audit — **hanya** `audit:functions` |
+| `functions/audit-rules.ts` | `functions/shared/audit-rules.ts` (Fix #13) | base name bukan 1:1 dengan `cli/commands/` → `shared/` |
+| `functions/audit-targets.ts` | `functions/shared/audit-targets.ts` (Fix #13) | base name bukan 1:1 dengan `cli/commands/` → `shared/` |
 | `functions/doctor-checks.ts` | digabung ke `functions/commands/doctor.ts` | logika domain **hanya** `doctor`; digabung ke placeholder `doctor.ts` agar tidak ada file terpisah yang hanya dipanggil 1x |
 
 > **Rule 1:1 di `flags/`** — file masuk `{functions|constants|types}/flags/`
@@ -133,8 +137,11 @@ src/
 > ATAU nama file-nya sudah jelas spesifik ke 1 command (logika domain
 > yang tidak dipakai command lain). Nama command saat ini:
 > `audit-functions`, `doctor`, `log`, `scan-file`.
-> Module `audit-rules.ts` & `audit-targets.ts` masuk `functions/commands/`
-> karena keduanya hanya dipanggil oleh `cli/commands/audit-functions.ts`.
+> Module `audit-rules.ts` & `audit-targets.ts` kini masuk `functions/shared/`
+> (Fix #13, 2026-12-22): base name-nya tidak 1:1 dengan
+> `cli/commands/audit-functions.ts` — sesuai rule §5.2, modul yang
+> bukan command masuk `shared/`. Sebelumnya di `functions/commands/`
+> dengan allow-list; allow-list kini kosong.
 > `doctor-checks.ts` digabung ke `functions/commands/doctor.ts` karena hanya
 > dipanggil oleh `cli/commands/doctor.ts`. `functions/commands/scan-file.ts`
 > dan `functions/commands/log.ts` kini berisi logika nyata (dipindah dari
@@ -262,7 +269,8 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
    - `541efef` — reorganisasi awal (layout flat → `core/` subfolder)
    - `106ec5f` — rename `core/` → `shared/` + placeholder `commands/`/`flags/`
    - (commit tahap 2) — pindah modul spesifik 1 command dari `shared/` ke
-     `commands/`: `audit-rules`/`audit-targets`/`doctor` (gabungan doctor-checks) → `functions/commands/`,
+     `commands/`: `doctor` (gabungan doctor-checks) → `functions/commands/`,
+     `audit-rules`/`audit-targets` → `functions/shared/` (Fix #13, bukan 1:1 nama),
      `scan` → `constants/commands/scan-file.ts`,
      `audit`/`doctor`/`scan` types → `types/commands/`
 8. ~~Update `AGENTS.md` §Repo Layout~~ ✅
