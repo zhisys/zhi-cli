@@ -415,7 +415,7 @@ export function extractSymbols(
 
 /**
  * Parsed arguments specific to `zhi ts-scan`.
- * `--ext` was removed on 2026-12-22 (extension set `{ts,tsx,mjs}` is
+ * `--ext` was removed on 2026-12-22 (extension set `{ts,tsx,mts}` is
  * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/commands/ts/scan.md §2
  * decision #2–3); any `--ext` occurrence is an unknown flag → USAGE.
  * `--folder` is value-taking with a default (`src`) — see
@@ -486,7 +486,7 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
         break;
       }
       case "--ext": {
-        // --ext was removed on 2026-12-22 (extension set {ts,tsx,mjs} is
+        // --ext was removed on 2026-12-22 (extension set {ts,tsx,mts} is
         // hardcoded in DEFAULT_SCAN_EXTS, docs/id/commands/ts/scan.md §2).
         // Consume its value (if any) and flag both as unknown → USAGE (2).
         i += 1;
@@ -506,6 +506,14 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
         i += 1;
         if (value === undefined) {
           flags.unknown.push("--root");
+        } else if (/[/\\]/.test(value)) {
+          // --root is a legacy **flat** path (docs/id/commands/ts/scan.md
+          // §2 #4 / §4 rule 7): it names a directory one level deep,
+          // never a nested subtree. Any `/` or `\` in the value marks a
+          // subtree — use --folder for that instead. (Trailing `/` is
+          // equally rejected; keep it simple & consistent.)
+          flags.unknown.push("--root");
+          flags.unknown.push(value);
         } else {
           flags.root = value;
         }
@@ -584,14 +592,33 @@ function mapScanError(message: string): ExitCode {
 /**
  * Builds the `.output/` file name for `--save` on `zhi ts-scan`
  * (docs/id/flags/save.md §4a):
- *   detail mode (default), no `--folder`       → `scan-file.json`
- *   detail mode, `--folder src/functions`       → `scan-file_src_functions.json`
- *   paths mode (`--paths`), no `--folder`       → `scan-file-paths.json`
- *   paths mode, `--folder src/functions`        → `scan-file-paths_src_functions.json`
+ *   detail mode (default), no `--folder`/`--root` → `ts-scan.json`
+ *   detail mode, `--folder src/functions`          → `ts-scan_src_functions.json`
+ *   paths mode (`--paths`), no `--folder`/`--root` → `ts-scan-paths.json`
+ *   paths mode, `--root <dir>`                      → `ts-scan.json`
+ *                                                     (tanpa suffix — input
+ *                                                     jalur lama `ts-functions`)
+ *   paths mode, `--folder src/functions`            → `ts-scan-paths_src_functions.json`
  * Slash separators (`/` and `\`) become underscores.
+ * (Update 2026-12-22: base name `scan-file` → `ts-scan`, mengikuti
+ * rename command Fix #18 — nama file kini memakai nama command-nya,
+ * bukan nama modul lama `scan-file.ts`.)
  */
-function scanSaveName(mode: "detail" | "paths", folder: string | undefined): string {
-  const base = mode === "paths" ? "scan-file-paths" : "scan-file";
+function scanSaveName(
+  mode: "detail" | "paths",
+  folder: string | undefined,
+  root: string | undefined,
+): string {
+  // `--root` is the legacy flat-path input for `zhi ts-functions`
+  // (audit-targets.ts reads exactly `ts-scan.json`, no suffix) — the
+  // folder suffix is intentionally NOT applied when only `--root` is
+  // given, so `ts-scan --root <dir> --save` always lands in the one
+  // file `ts-functions` (legacy path) expects.
+  // `root` is unused in the computed name (legacy `--root` always
+  // writes the suffix-free base, see JSDoc above); accepted for
+  // call-site symmetry with `flags.root`/`flags.folder`.
+  void root;
+  const base = mode === "paths" ? "ts-scan-paths" : "ts-scan";
   if (folder === undefined) return `${base}.json`;
   const suffix = folder.split(/[\\/]/).join("_");
   return `${base}_${suffix}.json`;
@@ -731,7 +758,7 @@ export async function handleScanFile(
     if (flags.save) {
       let saved: string | undefined;
       try {
-        saved = saveJsonFile(scanSaveName("detail", flags.folder), output);
+        saved = saveJsonFile(scanSaveName("detail", flags.folder, flags.root), output);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi ts-scan] could not save to .output/: ${message}`);
@@ -766,7 +793,7 @@ export async function handleScanFile(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile(scanSaveName("paths", flags.folder), [...result]);
+      saved = saveJsonFile(scanSaveName("paths", flags.folder, flags.root), [...result]);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi ts-scan] could not save to .output/: ${message}`);

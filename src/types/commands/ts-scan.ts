@@ -102,7 +102,7 @@ export interface ScanFileJsonOutput {
    *  project-root-relative path, same convention as `path` in
    *  `ScannedFileSymbols`). */
   readonly root: string;
-  /** Always `["ts", "tsx", "mjs"]` — the extension set is hardcoded in
+  /** Always `["ts", "tsx", "mts"]` — the extension set is hardcoded in
    *  `DEFAULT_SCAN_EXTS` (`--ext` removed 2026-12-22). */
   readonly ext: readonly string[];
   /** Total number of files that matched the scan (before `--limit`). */

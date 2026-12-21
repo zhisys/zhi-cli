@@ -81,7 +81,7 @@ src/functions/commands/ts-scan.ts
 | 3 | Basis relatif path yang dicetak? | **Selalu project root** — sama dengan default `ts-scan` tanpa `--root`/`--folder`. `--folder` tidak mengubah basis relatif. |
 | 4 | Apakah `--folder` bisa digabung dengan `--root`? | **Tidak** — `--folder` dan `--root` saling eksklusif. Bila keduanya diberikan → `USAGE` (2). Alasannya di §4. |
 | 5 | Apakah `--folder` bisa digabung dengan mode detail symbol (default)? | **Ya** — `--folder` hanya membatasi cakupan; mode detail symbol (default, `ScanFileJsonOutput`) tetap berlaku. Path di `ScannedFileSymbols.path` akan bersubsidi (konvensi project root, bukan relatif terhadap `--folder`). |
-| 6 | Apakah `--folder` bisa digabung dengan `--save`? | **Ya** — `--folder` membatasi scan; `--save` tetap menulis file (`.output/scan-file.json` / `scan-file-paths.json` sesuai mode). |
+| 6 | Apakah `--folder` bisa digabung dengan `--save`? | **Ya** — `--folder` membatasi scan; `--save` tetap menulis file (`.output/ts-scan.json` / `ts-scan-paths.json` sesuai mode). |
 | 7 | Apakah `--folder` mengubah exit code? | **Tidak** untuk keberhasilan normal. Folder tidak ada / bukan directory → `ENV_GUARD` (3), sesuai aturan §4 `ts/scan.md` rule 7. |
 | 8 | Nilai apa yang valid untuk `--folder`? | **Path relatif atau absolut** terhadap CWD, **atau tanpa nilai** (default = `src/`). Default `src/` dipilih karena hampir semua operasi scan di zhi-cli bertujuan ke `src/`, bukan `templates/`, `scripts/`, atau root repo. Path absolut yang berada di luar project root → tetap diproses (project root dicari dari CWD; bila tidak ditemukan → `ENV_GUARD`). Nilai eksplisit kosong (`--folder ""`) → `USAGE` (2). |
 | 8a | Apa perilaku saat `--folder` **tidak diberikan sama sekali**? | Tidak berubah — scan dimulai dari CWD (atau `--root` bila diberikan), tanpa filter folder. `--folder` bersifat *opt-in*: flag-nya sendiri tidak aktif jika user tidak mengetiknya. |
@@ -298,7 +298,7 @@ src/functions/commands/doctor.ts
 $ zhi ts-scan --folder src/functions --print
 {
   "root": "src/functions",
-  "ext": ["ts", "tsx", "mjs"],
+  "ext": ["ts", "tsx", "mts"],
   "total": 15,
   "truncated": false,
   "files": [
@@ -334,7 +334,7 @@ src/functions/commands/ts-scan.ts
   harus pakai `--root src/functions --save` untuk pipeline `audit`.
   Default `--folder` (`src/`) membuat celah ini terasa lebih jelas:
   user yang menjalankan `zhi ts-scan --folder --save` akan mendapat
-  file `.output/scan-file.json` berisi path bersubsidi (`src/functions/...`)
+  file `.output/ts-scan.json` berisi path bersubsidi (`src/functions/...`)
   yang `ts-functions` tolak. Pesan error `ts-functions` saat ini
   sudah mengarahkan user ke `--root src/functions` — tetap valid, tidak
   berubah. Update `resolveAuditTargets()` untuk handle path bersubsidi
@@ -398,10 +398,10 @@ src/functions/commands/ts-scan.ts
 
 **`--save`:**
 - `zhi ts-scan --folder src/functions --save` menulis
-  `.output/scan-file_src_functions.json` berisi `ScanFileJsonOutput`
-  (mode detail, default) atau `.output/scan-file-paths_src_functions.json`
+  `.output/ts-scan_src_functions.json` berisi `ScanFileJsonOutput`
+  (mode detail, default) atau `.output/ts-scan-paths_src_functions.json`
   (mode `--paths`), berisi path bersubsidi (`src/functions/...`),
-  exit 0, stderr: `[zhi ts-scan] saved .output/scan-file.json (N files)`.
+  exit 0, stderr: `[zhi ts-scan] saved .output/ts-scan.json (N files)`.
 
 **Perilaku tanpa `--folder` tidak berubah:**
 - `zhi ts-scan` (tanpa flag apa pun) → scan dari CWD, path relatif

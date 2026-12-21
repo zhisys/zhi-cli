@@ -145,7 +145,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   },
   {
     command: "ts-scan",
-    description: "Scan for .ts/.tsx/.mjs files (extension set hardcoded) in the project",
+    description: "Scan for .ts/.tsx/.mts files (extension set hardcoded) in the project",
     run: "handleScanFile",
     flags: [
       { flag: "folder" },
@@ -156,7 +156,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
       { flag: "save" },
       {
         flag: null,
-        note: "--ext removed on 2026-12-22 (extension set {ts,tsx,mjs} is hardcoded in DEFAULT_SCAN_EXTS)",
+        note: "--ext removed on 2026-12-22 (extension set {ts,tsx,mts} is hardcoded in DEFAULT_SCAN_EXTS)",
       },
       {
         flag: null,

@@ -2,10 +2,12 @@
  * Target resolution for `zhi ts-functions` — see
  * docs/id/commands/ts/functions.md §4 (Prasyarat: input JSON).
  *
- * Reads `.output/scan-file.json` (produced by
- * `zhi ts-scan --root src/functions --save` — `--ext` was removed
- * 2026-12-22; extension set `{ts,tsx,mjs}` is hardcoded in
- * `DEFAULT_SCAN_EXTS`, docs/id/commands/ts/scan.md §2 #2) and turns
+ * Reads `.output/ts-scan-paths.json` (produced by
+ * `zhi ts-scan --root <dir> --paths --save` — `--ext` was removed
+ * 2026-12-22; extension set `{ts,tsx,mts}` is hardcoded in
+ * `DEFAULT_SCAN_EXTS`, docs/id/commands/ts/scan.md §2 #2; input file
+ * renamed `scan-file-paths.json` → `ts-scan-paths.json` update
+ * 2026-12-22, mengikuti rename command Fix #18) and turns
  * its flat file names into absolute target paths under `src/functions/`.
  *
  * I/O here is read-only (readFileSync + readDir of the project root),
@@ -19,7 +21,10 @@ import path from "node:path";
 import { findProjectRoot } from "./ensure-zhi-dir.js";
 
 export const AUDIT_FUNCTIONS_ROOT = "src/functions";
-const SCAN_INPUT_NAME = "scan-file.json";
+// `zhi ts-scan --root <dir> --paths --save` writes this exact name
+// (suffix-free, since `--root` never gets a folder suffix — see
+// `scanSaveName` in ts-scan.ts). The file is a flat `string[]`.
+const SCAN_INPUT_NAME = "ts-scan-paths.json";
 
 export type AuditTargetsResult =
   | { status: "ok"; targets: string[]; projectRoot: string }
@@ -27,7 +32,7 @@ export type AuditTargetsResult =
   | { status: "invalid"; offending: string[] };
 
 /**
- * Resolves audit targets from `.output/scan-file.json`.
+ * Resolves audit targets from `.output/ts-scan-paths.json`.
  *
  * Every entry must be a flat file name (no `/`) — the input is expected
  * to come from `ts-scan --root src/functions`. Entries containing

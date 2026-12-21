@@ -89,9 +89,13 @@ export function parseAuditFunctionsArgs(
  * Slash separators (both `/` and `\` for Windows) become underscores.
  */
 function auditSaveName(folder: string | undefined): string {
-  if (folder === undefined) return "audit-functions.json";
+  // Basis nama memakai nama command (`ts-functions`), bukan nama modul
+  // lama (`audit-functions`) — konsisten dengan rename command Fix #18
+  // & aturan `docs/id/flags/save.md` §4 (nama file = nama command,
+  // `:`/`-` disesuaikan agar legal di Windows/NTFS).
+  if (folder === undefined) return "ts-functions.json";
   const suffix = folder.split(/[\\/]/).join("_");
-  return `audit-functions_${suffix}.json`;
+  return `ts-functions_${suffix}.json`;
 }
 
 // ---------------------------------------------------------------------------
@@ -203,12 +207,13 @@ export async function handleAuditFunctions(
       return ExitCode.FAIL;
     }
   } else {
-    // Legacy path: read .output/scan-file.json (resolveAuditTargets, §4).
+    // Legacy path: read .output/ts-scan-paths.json (resolveAuditTargets, §4).
     const resolved = resolveAuditTargets();
     if (resolved.status === "missing") {
       console.error(
-        "[zhi ts-functions] .output/scan-file.json not found.\n" +
-          "  Run: zhi ts-scan --root src/functions --save\n" +
+        "[zhi ts-functions] .output/ts-scan-paths.json not found.\n" +
+          "  Run: zhi ts-scan --root src --paths --save\n" +
+          "  (or any flat --root value; nested paths use --folder)\n" +
           "  or use: zhi ts-functions --folder src/functions\n" +
           "zhi ts-functions: cannot start — missing input data.",
       );
@@ -216,14 +221,15 @@ export async function handleAuditFunctions(
     }
     if (resolved.status === "invalid") {
       console.error(
-        "[zhi ts-functions] .output/scan-file.json tidak sesuai harapan.\n" +
+        "[zhi ts-functions] .output/ts-scan-paths.json tidak sesuai harapan.\n" +
           `  Ditemukan path bersubsidi: ${resolved.offending
             .map((s) => `"${s}"`)
             .join(", ")}\n` +
-          "  (expected flat file names from --root src/functions;\n" +
-          "   run: zhi ts-scan --root src/functions --save\n" +
-          "   (extension set {ts,tsx,mjs} is hardcoded since the --ext\n" +
-          "   flag was removed; docs/id/commands/ts/scan.md §2 #2) or\n" +
+          "  (expected flat file names from a `--root <flat-dir>` scan;\n" +
+          "   run: zhi ts-scan --root src --paths --save\n" +
+          "   (extension set {ts,tsx,mts} is hardcoded since the --ext\n" +
+          "   flag was removed; --root takes a flat, one-level dir name\n" +
+          "   only; docs/id/commands/ts/scan.md §2 #4) or\n" +
           "   use: zhi ts-functions --folder src/functions)",
       );
       return ExitCode.FAIL;
@@ -232,7 +238,7 @@ export async function handleAuditFunctions(
     targets = resolved.targets;
     if (targets.length === 0) {
       console.error(
-        "[zhi ts-functions] 0 files from .output/scan-file.json (nothing to audit).",
+        "[zhi ts-functions] 0 files from .output/ts-scan-paths.json (nothing to audit).",
       );
       return ExitCode.OK;
     }

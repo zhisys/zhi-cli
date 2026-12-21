@@ -44,11 +44,11 @@ hasil dikembalikan. Perilaku lama (tanpa `--limit`) tidak berubah.
 | 6 | Apakah `--limit` bisa digabung dengan `--print`? | **Ya** — stdout berisi JSON array dengan ≤ N entri. Tanpa `--limit`, stdout memuat seluruh array. |
 | 7 | Apakah `--limit` bisa digabung dengan `--save`? | **Ya** — file `.output/` hanya memuat ≤ N entri (sesuai hasil yang dipotong). |
 | 8 | Apakah `--limit` bisa digabung dengan mode detail symbol (default)? | **Ya** — `--limit` memotong `files[]` di `ScanFileJsonOutput`. Envelope `total` = jumlah file cocok **sebelum** `--limit`; `truncated` = `true` bila `--limit` diberikan **dan** `total > limit`. Lihat §4.3 untuk detail. |
-| 9 | Apakah `--limit` bisa digabung dengan `--folder`? | **Ya** — `--limit` dipotong setelah scan subtree `--folder` selesai. Order: filter folder → sort → limit (set extension `{ts,tsx,mjs}` hardcode, tak ada filter ext). |
+| 9 | Apakah `--limit` bisa digabung dengan `--folder`? | **Ya** — `--limit` dipotong setelah scan subtree `--folder` selesai. Order: filter folder → sort → limit (set extension `{ts,tsx,mts}` hardcode, tak ada filter ext). |
 | 10 | Apakah `--limit` bisa digabung dengan `--root` (jalur lama)? | **Ya** — `--limit` dipotong setelah scan subtree `--root` selesai. Sama seperti `--folder`: filter root → sort → limit. |
-| 11 | Apakah `--limit` bisa digabung dengan `--ext`? | **Tidak relevan** — flag `--ext` dihapus (update 2026-12-22; set `{ts,tsx,mjs}` hardcode). `--limit` tetap bekerja: sort → limit. |
+| 11 | Apakah `--limit` bisa digabung dengan `--ext`? | **Tidak relevan** — flag `--ext` dihapus (update 2026-12-22; set `{ts,tsx,mts}` hardcode). `--limit` tetap bekerja: sort → limit. |
 | 12 | `--limit` dengan `total === limit` (pasang persis)? | `truncated = false` — tidak ada file yang terpotong. `total` tetap dilaporkan. |
-| 13 | Apakah `--limit` mempengaruhi validasi `.output/scan-file.json` di `ts-functions`? | **Tidak** — `--limit` adalah flag `ts-scan`, bukan input `ts-functions`. Bila user ingin audit subset, gunakan `--limit` di `ts-scan` lalu simpan; `ts-functions` membaca file hasil `--save` apa adanya (termasuk bila di-limit). |
+| 13 | Apakah `--limit` mempengaruhi validasi `.output/ts-scan.json` di `ts-functions`? | **Tidak** — `--limit` adalah flag `ts-scan`, bukan input `ts-functions`. Bila user ingin audit subset, gunakan `--limit` di `ts-scan` lalu simpan; `ts-functions` membaca file hasil `--save` apa adanya (termasuk bila di-limit). |
 | 14 | Apakah `--limit` berlaku untuk subcommand lain di v1? | **Tidak** — hanya `zhi ts-scan`. `zhi log`, `zhi doctor`, `zhi ts-functions` tidak menerima daftar file dari scan, jadi `--limit` tidak bermakna untuk mereka. |
 
 ## 3. Kenapa Per-Subcommand, Bukan Global
@@ -154,7 +154,7 @@ Contoh:
 ```json
 {
   "root": "src/functions",
-  "ext": ["ts", "tsx", "mjs"],
+  "ext": ["ts", "tsx", "mts"],
   "total": 15,
   "truncated": true,
   "files": [
@@ -175,11 +175,11 @@ envelope; hanya baris-baris path di stdout atau entri JSON array.
 ### 4.5 `--save` + `--limit`
 
 `--save` menulis hasil **yang sudah di-limit** (≤ N entri) ke
-`.output/scan-file*.json`. Nama file mengikuti aturan `save.md` §4a:
-- Mode detail (default), tanpa `--folder`: `.output/scan-file.json`
-- Mode detail + `--folder src/functions`: `.output/scan-file_src_functions.json`
-- Mode `--paths`, tanpa `--folder`: `.output/scan-file-paths.json`
-- Mode `--paths` + `--folder src/functions`: `.output/scan-file-paths_src_functions.json`
+`.output/ts-scan*.json`. Nama file mengikuti aturan `save.md` §4a:
+- Mode detail (default), tanpa `--folder`: `.output/ts-scan.json`
+- Mode detail + `--folder src/functions`: `.output/ts-scan_src_functions.json`
+- Mode `--paths`, tanpa `--folder`: `.output/ts-scan-paths.json`
+- Mode `--paths` + `--folder src/functions`: `.output/ts-scan-paths_src_functions.json`
 
 Pesan stderr: `[zhi ts-scan] saved <path> (N files)` — `N` = jumlah
 entri setelah limit (bukan total pre-limit).
@@ -238,7 +238,7 @@ entri setelah limit (bukan total pre-limit).
   - `truncated` = `false`
   - `files.length` = 8
 - `zhi ts-scan --folder src/functions --limit 3 --save` menulis
-  `.output/scan-file_src_functions.json` berisi `ScanFileJsonOutput`
+  `.output/ts-scan_src_functions.json` berisi `ScanFileJsonOutput`
   dengan ≤ 3 entri di `files[]`, exit `OK`.
 - `zhi ts-scan --limit 3` (mode teks, default) menampilkan 3 blok
   file pertama, exit `OK`.
@@ -249,7 +249,7 @@ entri setelah limit (bukan total pre-limit).
 - `zhi ts-scan --paths --limit 3 --print` menghasilkan JSON array
   `string[]` dengan tepat 3 entri, valid `JSON.parse()`.
 - `zhi ts-scan --paths --folder src/functions --limit 3 --save`
-  menulis `.output/scan-file-paths_src_functions.json` berisi ≤ 3
+  menulis `.output/ts-scan-paths_src_functions.json` berisi ≤ 3
   entri (path bersubsidi), exit `OK`.
 - `zhi ts-scan --paths --root src/functions --limit 2` → 2 file
   flat (jalur lama, relatif terhadap `--root`), exit `OK`.

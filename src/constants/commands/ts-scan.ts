@@ -13,7 +13,7 @@ import {
  * removed on 2026-12-22 — the set is hardcoded and cannot be changed
  * from the CLI.
  */
-export const DEFAULT_SCAN_EXTS: readonly string[] = ["ts", "tsx", "mjs"];
+export const DEFAULT_SCAN_EXTS: readonly string[] = ["ts", "tsx", "mts"];
 
 /**
  * Default folder when `--folder` is given without an explicit value
