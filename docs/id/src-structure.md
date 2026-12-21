@@ -1,6 +1,6 @@
 # Proposal: Aturan Penempatan File & Mapping Modul (src/)
 
-Status: **PROPOSAL — belum diimplementasi**
+Status: **TERIMPLEMENTASI** (2026-12-22)
 Diperbarui: 2026-12-22
 Cakupan: reorganisasi `src/` dari layout datar menjadi layout bersarang
 (`functions/{shared,commands,flags}`, `constants/{shared,commands,flags}`,
@@ -24,12 +24,13 @@ Cakupan: reorganisasi `src/` dari layout datar menjadi layout bersarang
    - `shared/` — utilitas fundamental & logika yang dipakai ≥2 subcommand
    - `commands/` — **hanya** file yang namanya persis sama (base name,
      tanpa `.ts`) dengan file di `src/cli/commands/`. Syarat 1:1 mapping.
-     Saat ini tidak ada file yang memenuhi syarat, jadi folder ini kosong.
+     Tiap file berisi modul kosong (JSDoc header + komentar "reserved
+     placeholder") sampai logika di `shared/` memang dipindah.
    - `flags/` — **hanya** file yang punya proposal di `docs/id/flags/<nama>.md`
      (base name tanpa `.ts` sama dengan nama proposal).
-     Saat ini tidak ada file yang memenuhi syarat (tidak ada proposal
-     `parse-flags.md`), jadi folder ini kosong dan `parse-flags.ts`
-     masuk `shared/`.
+     Tiap file berisi modul kosong (JSDoc header + rujukan proposal).
+     `parse-flags.ts` tetap di `shared/` karena tidak ada proposal
+     `docs/id/flags/parse-flags.md`.
 3. **Dependensi satu arah** — `shared` tidak boleh import dari
    `commands`/`flags`; `commands` boleh import `shared` & `flags`;
    `flags` boleh import `shared`; `cli` boleh import semuanya.
@@ -61,9 +62,16 @@ src/
 │   │   ├── doctor-checks.ts          # runDoctorChecks (logika domain doctor)
 │   │   └── parse-flags.ts            # parseFlags (global flags — tidak ada proposal
 │   │                                  # docs/id/flags/parse-flags.md, jadi tetap shared/)
-│   ├── commands/                       # kosong — placeholder (1:1 rule, belum ada yang cocok)
-│   └── flags/                          # kosong — placeholder (rule: harus ada proposal
-│                                       # docs/id/flags/<nama>.md, saat ini belum ada)
+│   ├── commands/                       # reserved placeholder (1:1 rule)
+│   │   ├── audit-functions.ts          # kosong — JSDoc header only
+│   │   ├── doctor.ts                   # kosong — JSDoc header only
+│   │   ├── log.ts                      # kosong — JSDoc header only
+│   │   └── scan-file.ts                # kosong — JSDoc header only
+│   └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/flags/)
+│       ├── folder.ts                   # kosong — JSDoc header only
+│       ├── limit.ts                    # kosong — JSDoc header only
+│       ├── save.ts                     # kosong — JSDoc header only
+│       └── print.ts                    # kosong — JSDoc header only
 ├── constants/
 │   ├── shared/
 │   │   ├── exit-codes.ts             # ExitCode (OK/FAIL/USAGE/ENV_GUARD)
@@ -71,9 +79,16 @@ src/
 │   │   ├── log-limits.ts             # LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
 │   │   └── scan.ts                  # DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER,
 │   │                                  # SCAN_ALWAYS_IGNORED, SCAN_IGNORED_DIR_NAMES
-│   ├── commands/                       # kosong — placeholder
-│   └── flags/
-│       └── (kosong untuk saat ini)  # konfigurasi flag bila ada di masa depan
+│   ├── commands/                       # reserved placeholder (1:1 rule)
+│   │   ├── audit-functions.ts          # kosong — JSDoc header only
+│   │   ├── doctor.ts                   # kosong — JSDoc header only
+│   │   ├── log.ts                      # kosong — JSDoc header only
+│   │   └── scan-file.ts                # kosong — JSDoc header only
+│   └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/flags/)
+│       ├── folder.ts                   # kosong — JSDoc header only
+│       ├── limit.ts                    # kosong — JSDoc header only
+│       ├── save.ts                     # kosong — JSDoc header only
+│       └── print.ts                    # kosong — JSDoc header only
 └── types/
     ├── shared/
     │   ├── cli.ts                    # CliFlags
@@ -84,17 +99,23 @@ src/
     │   ├── doctor.ts                 # DoctorStatus, DoctorCheck, DoctorFlags
     │   └── scan.ts                   # ScanOptions, ScanResult, ScannedSymbol*,
     │                                   ScannedFileSymbols, ScanFileJsonOutput
-    ├── commands/                       # kosong — placeholder
-    └── flags/
-        └── (kosong untuk saat ini)  # tipe konfigurasi flag bila ada
+    ├── commands/                       # reserved placeholder (1:1 rule)
+    │   ├── audit-functions.ts          # kosong — JSDoc header only
+    │   ├── doctor.ts                   # kosong — JSDoc header only
+    │   ├── log.ts                      # kosong — JSDoc header only
+    │   └── scan-file.ts                # kosong — JSDoc header only
+    └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/flags/)
+        ├── folder.ts                   # kosong — JSDoc header only
+        ├── limit.ts                    # kosong — JSDoc header only
+        ├── save.ts                     # kosong — JSDoc header only
+        └── print.ts                    # kosong — JSDoc header only
 ```
 
-> **Catatan:** `commands/` di `functions/`, `constants/`, dan `types/`
-> saat ini kosong — dibiarkan sebagai placeholder.
-> Rule: file masuk `commands/` **hanya** jika base-nya persis sama
-> dengan file di `cli/commands/` (1:1 mapping). Saat ini tidak ada
-> yang memenuhi syarat. `flags/` diisi saat ada flag baru yang butuh
-> konfigurasi (mis. validasi `--limit`).
+> **Catatan:** folder `commands/` dan `flags/` di tiap kategori
+> berisi file placeholder (kosong, JSDoc header saja) yang dibuat
+> sesuai rule 1:1 — bukan berarti logika sudah dipindah dari
+> `shared/`. Logika domain & konstanta tetap di `shared/`;
+> file di `commands/`/`flags/` hanya reservasi nama untuk masa depan.
 
 ## 3. Mapping File Lama → File Baru
 
@@ -148,6 +169,9 @@ src/
 > namanya persis sama dengan nama file di `cli/commands/`
 > (mis. `scan-file.ts`, `audit-functions.ts`). Karena `scan.ts` ≠
 > `scan-file.ts` dan `audit.ts` ≠ `audit-functions.ts`, semuanya tetap `shared/`.
+> Placeholder file di `types/commands/` (`audit-functions.ts`, `doctor.ts`,
+> `log.ts`, `scan-file.ts`) dibuat kosong sesuai rule 1:1; logika tipe
+> sesungguhnya tetap di `types/shared/`.
 
 ## 4. Aturan Dependensi (import graph)
 
@@ -239,20 +263,26 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
 
 ## 7. Checklist Sebelum Merge
 
-- [ ] `npm run typecheck` lulus tanpa error
-- [ ] `npm run build` lulus (termasuk `postbuild-check.mjs`)
-- [ ] Tidak ada file di `functions/shared/` atau `functions/flags/` yang
+- [x] `npm run typecheck` lulus tanpa error
+- [x] `npm run build` lulus (termasuk `postbuild-check.mjs`)
+- [x] Tidak ada file di `functions/shared/` atau `functions/flags/` yang
       import dari `functions/commands/`
       (verifikasi: `grep -r "functions/commands" src/functions/shared/ src/functions/flags/` → kosong)
-- [ ] Tidak ada file `shared/` yang import `commands/` atau `flags/`
+- [x] Tidak ada file `shared/` yang import `commands/` atau `flags/`
       (verifikasi: `grep -r "commands\|flags" src/*/shared/` → kosong)
-- [ ] Verifikasi rule 1:1 — setiap file di `{functions|constants|types}/commands/`
+- [x] Verifikasi rule 1:1 — setiap file di `{functions|constants|types}/commands/`
       punya base name yang sama dengan file di `cli/commands/`
       (verifikasi: untuk tiap `X.ts` di `*/commands/`, cek `cli/commands/X.ts`
-      ada; folder `commands/` kosong saat ini → otomatis lulus)
-- [ ] `types/` tetap type-only (grep `export const` di `types/` → tidak ada)
-- [ ] `AGENTS.md` §Repo Layout ter-update
-- [ ] `docs/id/` — semua referensi path ke `src/functions/*` di
+      ada; saat ini `audit-functions.ts`, `doctor.ts`, `log.ts`, `scan-file.ts`
+      → semua ada di `cli/commands/` → lulus)
+- [x] Verifikasi rule 1:1 di `flags/` — setiap file di
+      `{functions|constants|types}/flags/` punya proposal
+      `docs/id/flags/<base-name>.md` yang sesuai
+      (verifikasi: `folder.ts`, `limit.ts`, `save.ts`, `print.ts`
+      → semua proposal ada di `docs/id/flags/` → lulus)
+- [x] `types/` tetap type-only (grep `export const` di `types/` → tidak ada)
+- [x] `AGENTS.md` §Repo Layout ter-update
+- [x] `docs/id/` — semua referensi path ke `src/functions/*` di
       dokumentasi command (scan/file.md, audit/functions.md, doctor.md,
       log.md, flags/*.md) ter-update ke path baru
 
