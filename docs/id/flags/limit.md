@@ -38,7 +38,7 @@ hasil dikembalikan. Perilaku lama (tanpa `--limit`) tidak berubah.
 | 1 | Apakah `--limit` flag **global** atau **per-subcommand**? | **Per-subcommand**, spesifik `zhi scan:file` (v1). Tidak ada subcommand lain yang mengembalikan daftar file saat ini. Alasannya di §3. |
 | 2 | Apakah `--limit` mengubah *scan* (I/O) atau hanya *output* (filter)? | Hanya **output** — `scanFiles()` tetap memindai seluruh subtree; `--limit` dipotong di handler *setelah* scan selesai (bukan short-circuit di `scanFiles()`). Konsekuensi: `total` di envelope `--symbols` selalu angka pre-limit, bukan jumlah file yang dipotong. |
 | 3 | Apakah `--limit` memotong hasil atau *window* temporal? | Memotong hasil (list), bukan window temporal. Tidak ada notion "N file terakhir" — selalu N file pertama dari daftar yang sudah di-sort alfabetis. |
-| 4 | Nilai valid `--limit`? | Bilangan bulat ≥ 1. `--limit 0` atau `--limit -1` → `USAGE` (2). Nilai non-integer atau non-numerik → `USAGE` (2). `--limit 1` legal (1 file pertama). |
+| 4 | Nilai valid `--limit`? | **Wajib bilangan bulat ≥ 1** — nilai harus berupa integer dan minimal 1. Aturan validasi: (a) `Number.isInteger(n)` harus `true` (non-integer seperti `2.5` → `USAGE`); (b) `n >= 1` harus terpenuhi (`0`, negatif → `USAGE`); (c) input non-numerik (`abc`, `""`) → `USAGE`. `--limit 1` legal (minimal, 1 file pertama). |
 | 5 | Apakah `--limit` mengubah exit code? | **Tidak** — bila scan sukses dan `--limit` diberikan, exit tetap `OK` (0). 0 hasil (tidak ada file cocok) tetap exit `OK` dengan pesan stderr `(no files matched)`. |
 | 6 | Apakah `--limit` bisa digabung dengan `--print`? | **Ya** — stdout berisi JSON array dengan ≤ N entri. Tanpa `--limit`, stdout memuat seluruh array. |
 | 7 | Apakah `--limit` bisa digabung dengan `--save`? | **Ya** — file `.output/` hanya memuat ≤ N entri (sesuai hasil yang dipotong). |
@@ -97,8 +97,9 @@ case "--limit": {
     i += 1;
   } else {
     const n = Number(next);
+    // Validasi: wajib integer dan minimal 1
     if (!Number.isInteger(n) || n < 1) {
-      // 0, negatif, non-integer → USAGE (2)
+      // Kasus ditolak: 0, negatif, non-integer (2.5), non-numerik ("abc")
       flags.unknown.push("--limit");
       flags.unknown.push(next);
       i += 2;
@@ -111,9 +112,13 @@ case "--limit": {
 }
 ```
 
-**Catatan:** validasi `Number.isInteger(n) && n >= 1` dilakukan di parser,
-bukan di handler — agar `unknown` terisi dan pesan error langsung
-spesifik (`[zhi scan:file] Unknown option(s): --limit, 0` → exit 2).
+**Catatan:** validasi wajib dilakukan di parser, bukan di handler:
+- **Wajib number** — `Number(next)` menghasilkan `NaN` untuk string
+  non-numerik (`abc`, `""`) → `Number.isInteger(NaN)` = `false` →
+  ditolak. Input harus berupa representasi integer valid.
+- **Minimal 1** — `n < 1` mencakup `0` dan semua nilai negatif.
+- Kasus ditolak masuk `unknown[]` → pesan error spesifik:
+  `[zhi scan:file] Unknown option(s): --limit, 0` → exit `USAGE` (2).
 
 ### 4.2 Aturan
 
@@ -219,9 +224,20 @@ entri setelah limit (bukan total pre-limit).
 - `zhi scan:file --limit 3 --print` menghasilkan JSON array `string[]`
   dengan tepat 3 entri, valid `JSON.parse()`.
 - `zhi scan:file --limit 0` → exit `USAGE` (2), pesan
-  `[zhi scan:file] Unknown option(s): --limit, 0`.
-- `zhi scan:file --limit abc` → exit `USAGE` (2).
-- `zhi scan:file --limit -1` → exit `USAGE` (2).
+  `[zhi scan:file] Unknown option(s): --limit, 0`
+  (minimal 1 — 0 tidak valid).
+- `zhi scan:file --limit -1` → exit `USAGE` (2), pesan
+  `[zhi scan:file] Unknown option(s): --limit, -1`
+  (minimal 1 — negatif tidak valid).
+- `zhi scan:file --limit 2.5` → exit `USAGE` (2), pesan
+  `[zhi scan:file] Unknown option(s): --limit, 2.5`
+  (wajib integer — desimal tidak valid).
+- `zhi scan:file --limit abc` → exit `USAGE` (2), pesan
+  `[zhi scan:file] Unknown option(s): --limit, abc`
+  (wajib number — string non-numerik tidak valid).
+- `zhi scan:file --limit` (tanpa nilai) → exit `USAGE` (2).
+- `zhi scan:file --limit 1` → exit `OK`, menampilkan tepat 1 file
+  pertama (batas minimal, legal).
 - `zhi scan:file --folder src/functions --limit 3 --save` menulis
   `.output/scan-file_src_functions.json` berisi ≤ 3 entri (path
   bersubsidi), exit `OK`.
