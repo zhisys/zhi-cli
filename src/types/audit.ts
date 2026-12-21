@@ -1,7 +1,7 @@
 /**
  * Types for `zhi audit:functions` — function quality audit.
  * Type-only module: no runtime values.
- * See docs/id/commands/audit/functions.md §5.
+ * See docs/id/commands/audit/functions.md §4 "--print (JSON)".
  */
 
 /**
@@ -19,28 +19,44 @@ export interface AuditDetail {
   rule: string;
   /** 1-based line number, or `0` when not line-specific. */
   line: number;
-  /** Short human-readable excerpt (e.g. `x: any`). */
-  snippet: string;
+  /** Human-readable message (not a raw code snippet). */
+  message: string;
 }
 
 /**
- * Audit result for a single **function** (the audit unit — see
- * docs/id/commands/audit/functions.md §1 "Granularitas: per-function").
- * One finding is emitted per function declaration found in a file;
- * file-level rules are attached to the first function of that file.
- * Files with no function declarations produce no findings at all.
+ * Audit result for a single **function** — the per-function unit.
+ * `details` holds findings from the **function-scoped** rules only
+ * (tipe, I/O, penamaan, dokumentasi, state); file-scoped rules live
+ * in the parent report's `moduleDetails`.
  */
-export interface AuditFinding {
+export interface AuditFunctionFinding {
+  /** Name of the function. */
+  func: string;
+  /** 1-based declaration line of the function. */
+  line: number;
+  /** Highest-severity status across this function's rules. */
+  status: AuditStatus;
+  /** Function-scoped rule findings. Empty array when status is `ok`. */
+  details: AuditDetail[];
+}
+
+/**
+ * Audit result for a **file**: the unit of the `--print`/`--save`
+ * JSON output (`AuditFileReport[]`). One report per file that has
+ * at least one function declaration — files without any function
+ * declaration are dropped from the report list (§1 Granularitas).
+ *
+ * `status` = worst of `moduleDetails` ∪ every `functions[].status`.
+ */
+export interface AuditFileReport {
   /** Path relative to the project root, e.g. `src/functions/scan.ts`. */
   file: string;
-  /** Name of the function this finding belongs to (the audit unit). */
-  func: string;
-  /** Highest-severity status across all rules for this function. */
+  /** File-level worst status. */
   status: AuditStatus;
-  /** Rule slugs that were triggered (stable order, for CI diffing). */
-  rules: string[];
-  /** Per-finding detail. Empty array when status is `ok` or no detail. */
-  details: AuditDetail[];
+  /** File-scoped rule findings (konvensi modul & konstanta). Empty when none. */
+  moduleDetails: AuditDetail[];
+  /** Per-function findings, in source order. */
+  functions: AuditFunctionFinding[];
 }
 
 /** Parsed arguments for the `zhi audit:functions` subcommand. */

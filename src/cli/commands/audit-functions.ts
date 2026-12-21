@@ -8,13 +8,15 @@ import path from "node:path";
 
 import { ExitCode } from "../../constants/exit-codes.js";
 import { saveJsonFile } from "../../functions/output-dir.js";
-import { auditFunctions } from "../../functions/audit-rules.js";
+import { auditFile } from "../../functions/audit-rules.js";
 import {
   AUDIT_FUNCTIONS_ROOT,
   resolveAuditTargets,
 } from "../../functions/audit-targets.js";
 import type {
-  AuditFinding,
+  AuditFileReport,
+  AuditFunctionFinding,
+  AuditStatus,
   AuditFunctionsFlags,
 } from "../../types/audit.js";
 
@@ -53,32 +55,56 @@ export function parseAuditFunctionsArgs(
 // ---------------------------------------------------------------------------
 
 const LABEL_WIDTH = 7; // length of "[warn]"/"[error]"/"[info]" + padding
-const TARGET_WIDTH = 46; // "path · funcName" column
+const TARGET_WIDTH = 52; // "path · funcName" column
 
-function formatFindingLine(finding: AuditFinding): string {
+/**
+ * One text line per **function** (§1 Granularitas). Rule slugs come from
+ * this function's `details`; when none triggered, the file's
+ * `moduleDetails` slugs are shown (file-level rules surface on the first
+ * function only — here we surface them on every function of the file to
+ * avoid a misleading "no-rules-applied" on later functions).
+ */
+function formatFindingLine(
+  report: AuditFileReport,
+  finding: AuditFunctionFinding,
+  isFirstFunctionOfReport: boolean,
+): string {
   const label = `[${finding.status}]`.padEnd(LABEL_WIDTH);
-  const target = `${finding.file} · ${finding.func}`.padEnd(TARGET_WIDTH);
+  const target = `${report.file} · ${finding.func}`.padEnd(TARGET_WIDTH);
+  const slugs = new Set(
+    finding.details.map((d) => d.rule),
+  );
+  if (isFirstFunctionOfReport) {
+    for (const d of report.moduleDetails) slugs.add(d.rule);
+  }
   const rules =
-    finding.rules.length > 0 ? finding.rules.join(", ") : "no-rules-applied";
+    slugs.size > 0
+      ? [...slugs].join(", ")
+      : "no-rules-applied";
   return `  ${label} ${target} ${rules}`;
 }
 
-function summarize(findings: readonly AuditFinding[]): {
-  ok: number;
-  warn: number;
-  error: number;
-  info: number;
-} {
-  const counts = { ok: 0, warn: 0, error: 0, info: 0 };
-  for (const f of findings) {
-    counts[f.status] += 1;
+function summarizeStatuses(
+  reports: readonly AuditFileReport[],
+): { ok: number; warn: number; error: number; info: number } {
+  const counts: Record<AuditStatus, number> = {
+    ok: 0,
+    warn: 0,
+    error: 0,
+    info: 0,
+  };
+  // Per-function units are what's counted in the summary line (§1).
+  for (const r of reports) {
+    for (const f of r.functions) {
+      counts[f.status] += 1;
+    }
   }
   return counts;
 }
 
-/** Distinct file count across per-function findings. */
-function countFiles(findings: readonly AuditFinding[]): number {
-  return new Set(findings.map((f) => f.file)).size;
+/** Total function count across reports. */
+function countFunctions(reports: readonly AuditFileReport[]): number {
+  return reports.reduce((n, r) => n + r.functions.length, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -126,55 +152,58 @@ export async function handleAuditFunctions(
     return ExitCode.OK;
   }
 
-  // Per-function granularity (§1): one finding per function declaration.
-  // Files with no function declaration are dropped (no finding emitted).
-  const findings: AuditFinding[] = [];
-  let auditedFiles = 0;
+  // Per-function granularity (§1): one AuditFileReport per file that has
+  // at least one function declaration. Files without any function
+  // declaration are dropped (auditFile returns null).
+  const reports: AuditFileReport[] = [];
   for (const abs of resolved.targets) {
     let content: string;
     try {
       content = fs.readFileSync(abs, "utf8");
     } catch {
-      // Unreadable file → contributes no findings (failure-tolerant, §3).
+      // Unreadable file → contributes no report (failure-tolerant, §3).
       continue;
     }
     const rel =
       path.relative(resolved.projectRoot, abs).split(path.sep).join("/");
-    const fileFindings = auditFunctions(rel, content);
-    if (fileFindings.length > 0) auditedFiles += 1;
-    findings.push(...fileFindings);
+    const report = auditFile(rel, content);
+    if (report !== null) reports.push(report);
   }
 
-  const summary = summarize(findings);
+  const summary = summarizeStatuses(reports);
 
   if (flags.print) {
-    console.log(JSON.stringify(findings, null, 2));
+    console.log(JSON.stringify(reports, null, 2));
   } else {
-    for (const f of findings) {
-      console.log(formatFindingLine(f));
+    // Text: one line per function (§1 Granularitas), grouped by file.
+    for (const r of reports) {
+      for (let i = 0; i < r.functions.length; i++) {
+        const f = r.functions[i] as AuditFunctionFinding;
+        console.log(formatFindingLine(r, f, i === 0));
+      }
     }
     console.log("-".repeat(40));
+    const total = countFunctions(reports);
     console.log(
       `  ${summary.ok} ok · ${summary.warn} warn · ${summary.error} error · ${summary.info} info`,
     );
     if (summary.error > 0) {
       console.log(
-        `zhi audit:functions: ${summary.error} violation(s) found in ${findings.length} functions across ${countFiles(findings)} files.`,
+        `zhi audit:functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
       );
     } else {
       console.log(
         summary.warn > 0
-          ? `zhi audit:functions: no errors, ${summary.warn} warning(s) in ${findings.length} functions across ${countFiles(findings)} files.`
-          : `zhi audit:functions: all ${findings.length} functions passed.`,
+          ? `zhi audit:functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
+          : `zhi audit:functions: all ${total} functions passed.`,
       );
     }
-    void auditedFiles;
   }
 
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile("audit-functions.json", findings);
+      saved = saveJsonFile("audit-functions.json", reports);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi audit:functions] could not save to .output/: ${message}`);
@@ -185,7 +214,7 @@ export async function handleAuditFunctions(
       return ExitCode.FAIL;
     }
     console.error(
-      `[zhi audit:functions] saved ${saved} (${findings.length} findings)`,
+      `[zhi audit:functions] saved ${saved} (${reports.length} reports)`,
     );
   }
 

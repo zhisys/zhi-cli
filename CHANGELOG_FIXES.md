@@ -4,6 +4,24 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #6 — `zhi audit:functions` output jadi `AuditFileReport` (moduleDetails + functions[])
+
+Implementasi perubahan tipe output dari `docs/id/commands/audit/functions.md`
+(commit `59392ae`): output `--print`/`--save` sekarang `AuditFileReport[]`
+(report per-file bersarang), bukan `AuditFinding[]` datar per-function.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-21 |
+| **File** | `src/types/audit.ts` (rewrite: `AuditDetail{rule,line,message}`, `AuditFunctionFinding{func,line,status,details}`, `AuditFileReport{file,status,moduleDetails,functions}`), `src/functions/audit-rules.ts` (`RuleHit.snippet`→`message` human-readable; entry-point baru `auditFile(rel, content): AuditFileReport \| null`; aturan-file → `moduleDetails`, aturan-function → `functions[].details`), `src/cli/commands/audit-functions.ts` (handler pakai `auditFile`, emit `AuditFileReport[]`, save pesan "N reports") |
+| **Masalah** | Implementasi Fix #5 masih bentuk datar per-function (`AuditFinding` + field `func` + `rules[]`); dokumen `59392ae` sudah menspesifikasikan bentuk per-file bersarang terpisah `moduleDetails` vs `functions[].details` + `AuditDetail.message` (human-readable, bukan snippet mentah) |
+| **Akar** | — (alignment kode dengan tipe dokumen; `snippet`→`message` juga mengubah konten detail jadi pesan human-readable) |
+| **Fix** | (1) `AuditDetail.message` menggantikan `snippet`; tiap aturan menulis pesan human-readable. (2) Aturan scope `file` (konvensi modul & konstanta) dievaluasi sekali per file → `moduleDetails`; aturan scope `function` dievaluasi per slice → `functions[i].details`. (3) `auditFile()` return `AuditFileReport \| null` — `null` saat file tanpa function declaration (drop, §1). (4) File `status` = worst dari `moduleDetails` ∪ semua `functions[].status` |
+| **Verifikasi** | typecheck + build hijau. `--print` = `AuditFileReport[]` (8 report), semua entri `file/status/moduleDetails/functions` valid. File `zz-modtest.ts` dengan import tak ber-extension → `moduleDetails[import-extensions]` error + `functions[0].details[jsdoc-tags]` warn terpisah, file status=error. `any` → function status=error, exit 1. File hanya constant → 0 report. `--print --save` identik, exit code 0/1/2 sesuai |
+| **Pelajaran** | Pemisahan scope aturan (file vs function) ke wadah berbeda (`moduleDetails` vs `details`) menghapus heuristik lama "temukan aturan-file di function pertama" yang membingungkan; `null` sebagai sinyal drop lebih jernih daripada array kosong di level file |
+| **Log Keyword** | `AuditFileReport`, `moduleDetails`, `AuditFunctionFinding`, `auditFile`, `59392ae` |
+| **Deploy** | ✅ LIVE 2026-12-21 (commit lokal; push belum) |
+
 ## Fix #5 — `zhi audit:functions` granularitas per-function
 
 Upgrade implementasi Fix #4 dari per-file ke **per-function** sesuai
