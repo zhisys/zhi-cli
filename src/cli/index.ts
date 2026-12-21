@@ -12,7 +12,7 @@
  */
 
 import process from "node:process";
-import { ExitCode } from "./exit-codes.js";
+import { ExitCode } from "../constants/exit-codes.js";
 
 // ---------------------------------------------------------------------------
 // Flag parsing (strict, no external deps)
