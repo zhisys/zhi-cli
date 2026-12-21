@@ -80,8 +80,8 @@ src/functions/scan.ts
 | 2 | Apakah `--folder` **recursive**? | **Ya** — rekursif ke seluruh subtree di dalam folder. Filter pruning folder-ignored tetap berlaku di setiap level (aturan §4 `scan/file.md` rule 3). |
 | 3 | Basis relatif path yang dicetak? | **Selalu project root** — sama dengan default `scan:file` tanpa `--root`/`--folder`. `--folder` tidak mengubah basis relatif. |
 | 4 | Apakah `--folder` bisa digabung dengan `--root`? | **Tidak** — `--folder` dan `--root` saling eksklusif. Bila keduanya diberikan → `USAGE` (2). Alasannya di §4. |
-| 5 | Apakah `--folder` bisa digabung dengan `--symbols`? | **Ya** — `--folder` hanya membatasi cakupan; mode `--symbols` tetap berlaku. Path di `ScannedFileSymbols.path` akan bersubsidi (konvensi project root, bukan relatif terhadap `--folder`). |
-| 6 | Apakah `--folder` bisa digabung dengan `--save`? | **Ya** — `--folder` membatasi scan; `--save` tetap menulis file yang sama (`.output/scan-file.json` / `scan-file-symbols.json`). |
+| 5 | Apakah `--folder` bisa digabung dengan mode detail symbol (default)? | **Ya** — `--folder` hanya membatasi cakupan; mode detail symbol (default, `ScanFileJsonOutput`) tetap berlaku. Path di `ScannedFileSymbols.path` akan bersubsidi (konvensi project root, bukan relatif terhadap `--folder`). |
+| 6 | Apakah `--folder` bisa digabung dengan `--save`? | **Ya** — `--folder` membatasi scan; `--save` tetap menulis file (`.output/scan-file.json` / `scan-file-paths.json` sesuai mode). |
 | 7 | Apakah `--folder` mengubah exit code? | **Tidak** untuk keberhasilan normal. Folder tidak ada / bukan directory → `ENV_GUARD` (3), sesuai aturan §4 `scan/file.md` rule 7. |
 | 8 | Nilai apa yang valid untuk `--folder`? | **Path relatif atau absolut** terhadap CWD, **atau tanpa nilai** (default = `src/`). Default `src/` dipilih karena hampir semua operasi scan di zhi-cli bertujuan ke `src/`, bukan `templates/`, `scripts/`, atau root repo. Path absolut yang berada di luar project root → tetap diproses (project root dicari dari CWD; bila tidak ditemukan → `ENV_GUARD`). Nilai eksplisit kosong (`--folder ""`) → `USAGE` (2). |
 | 8a | Apa perilaku saat `--folder` **tidak diberikan sama sekali**? | Tidak berubah — scan dimulai dari CWD (atau `--root` bila diberikan), tanpa filter folder. `--folder` bersifat *opt-in*: flag-nya sendiri tidak aktif jika user tidak mengetiknya. |
@@ -97,11 +97,12 @@ Argumentasi sama dengan `--print` (§3 `print.md`) dan `--save` (§3
    dan `zhi audit:functions` tidak melakukan file scan — `--folder`
    tidak bermakna untuk mereka. Flag global akan menyesatkan.
 2. **Semantik spesifik `scan:file`.** `--folder` berinteraksi dengan
-   `--root` (eksklusif), `--ext` (filter extension), `--limit`, dan
-   `--symbols` — semua detail ini hanya relevan di `scan:file`.
-   Mendokumentasikan per-subcommand lebih jujur.
+   `--root` (eksklusif), `--ext` (filter extension), `--limit`,
+   `--paths` (mode path list, opt-out) — semua detail ini hanya
+   relevan di `scan:file`. Mendokumentasikan per-subcommand
+   lebih jujur.
 3. **Konsisten dengan pola yang sudah ada** — `--ext`, `--root`,
-   `--limit`, `--print`, `--save`, dan `--symbols` semuanya
+   `--limit`, `--print`, `--save`, dan `--paths` semuanya
    per-subcommand di `scan:file`.
 
 ## 4. Kenapa `--folder` Bukan Ganti `--root`
@@ -148,7 +149,7 @@ export interface ScanFileFlags {
   limit: number | undefined;
   print: boolean;
   save: boolean;
-  symbols: boolean;
+  paths: boolean;  // --paths: mode path list (opt-out, default = detail symbol)
   unknown: string[];
 }
 ```
@@ -253,9 +254,9 @@ ringan: `undefined` = flag tidak aktif, non-undefined = folder aktif.
   (`--root` atau CWD sebagai akar, path relatif terhadap akar itu).
 
 **Catatan penting:** prefixing hanya terjadi bila `--folder` diberikan
-(non-undefined). Path di `ScannedFileSymbols.path` (mode `--symbols`)
-juga otomatis bersubsidi karena memakai hasil `scanFiles()` yang sudah
-di-prefix.
+(non-undefined). Path di `ScannedFileSymbols.path` (mode detail,
+default) juga otomatis bersubsidi karena memakai hasil `scanFiles()`
+yang sudah di-prefix.
 
 ### 5.4 Contoh Output
 
@@ -285,21 +286,21 @@ src/functions/output-dir.ts
 src/functions/parse-flags.ts
 src/functions/scan.ts
 
-# Mode symbol + --folder default:
-$ zhi scan:file --folder --symbols
-src/cli/commands/audit-functions.ts
-  [fn]  * parseAuditFunctionsArgs   [28-51]
-  [fn]  *~=> handleAuditFunctions   [114-223]
-src/cli/commands/doctor.ts
-  [fn]  * parseDoctorArgs           [16-37]
-  [fn]  *~=> handleDoctor           [76-129]
+# Mode detail symbol (default) + --folder:
+$ zhi scan:file --folder src/functions
+src/functions/audit-rules.ts
+  [fn]  * auditFile         [55-140]
+  [fn]  * extractFunctions  [106-130]
+src/functions/scan.ts
+  [ty]  * ScanOptions       [12-14]
+  [fn]  *~ scanFiles        [22-58]
 ...
 
-# Mode symbol + --folder eksplisit + --print:
-$ zhi scan:file --folder src/functions --symbols --print
+# Mode detail symbol + --folder eksplisit + --print:
+$ zhi scan:file --folder src/functions --print
 {
   "root": "src/functions",
-  "ext": ["ts"],
+  "ext": ["ts", "tsx"],
   "total": 8,
   "truncated": false,
   "files": [
@@ -309,6 +310,12 @@ $ zhi scan:file --folder src/functions --symbols --print
     }
   ]
 }
+
+# Mode --paths (path list, opt-out) + --folder:
+$ zhi scan:file --folder src/functions --paths
+src/functions/audit-rules.ts
+src/functions/scan.ts
+...
 ```
 
 ## 6. Dampak terhadap Kode yang Sudah Ada
@@ -380,16 +387,22 @@ $ zhi scan:file --folder src/functions --symbols --print
 - `zhi scan:file --folder --root src/cli` → exit 2 (`USAGE`), sama
   (flag aktif meskipun tanpa nilai eksplisit).
 
-**Mode symbol dengan `--folder`:**
-- `zhi scan:file --folder src/functions --symbols --print` menghasilkan
+**Mode detail symbol (default) dengan `--folder`:**
+- `zhi scan:file --folder src/functions --print` menghasilkan
   `ScanFileJsonOutput` di mana semua `files[].path` bersubsidi
   (`src/functions/scan.ts`), dan envelope `root` = `src/functions`.
-- `zhi scan:file --folder --symbols` (default) → envelope `root` = `src`,
-  semua `files[].path` di-prefix `src/`.
+- `zhi scan:file --folder --print` (default, tanpa nilai) → envelope
+  `root` = `src`, semua `files[].path` di-prefix `src/`.
+
+**Mode `--paths` (path list, opt-out) dengan `--folder`:**
+- `zhi scan:file --folder src/functions --paths` menghasilkan
+  daftar path bersubsidi (`src/functions/scan.ts`, dst.), exit 0.
 
 **`--save`:**
 - `zhi scan:file --folder src/functions --save` menulis
-  `.output/scan-file.json` berisi path bersubsidi (`src/functions/...`),
+  `.output/scan-file_src_functions.json` berisi `ScanFileJsonOutput`
+  (mode detail, default) atau `.output/scan-file-paths_src_functions.json`
+  (mode `--paths`), berisi path bersubsidi (`src/functions/...`),
   exit 0, stderr: `[zhi scan:file] saved .output/scan-file.json (N files)`.
 
 **Perilaku tanpa `--folder` tidak berubah:**

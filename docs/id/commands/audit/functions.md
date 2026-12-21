@@ -2,8 +2,10 @@
 
 > Status: **TERIMPLEMENTASI** — `zhi audit:functions` live sejak Fix #4;
 > upgrade bentuk output per-file (`AuditFileReport[]`) live sejak Fix #6.
-> §1a di-refresh 2026-12-21 menggunakan data `.output/scan-file-symbols_src_functions.json`
-> (output `zhi scan:file --symbols --folder src/functions --save`, Fix #7 + Fix #9).
+> §1a di-refresh 2026-12-21 menggunakan data `.output/scan-file_src_functions.json`
+> (output `zhi scan:file --folder src/functions --save`, Fix #7 + Fix #9;
+> update 2026-12-22: `--symbols` dihapus, detail symbol jadi default
+> output `scan:file`, nama file save basis detail = `scan-file`).
 > `--folder` flag (auto-scan sebelum audit) didokumentasikan di §4a.
 > Dibuat: 2026-12-21.
 
@@ -41,12 +43,13 @@ zhi audit:functions --folder src/functions
       lihat §4 `--print` (JSON)): satu baris per function (bukan per file)
 ```
 
-> **Catatan (Fix #7).** Sejak implementasi `--symbols` mode di `scan:file`,
-> ada jalur alternatif untuk data inventaris symbol yang lebih kaya:
+> **Catatan (Fix #7, update 2026-12-22).** Mode detail symbol
+> (sebelumnya `--symbols`, kini default output `scan:file`)
+> menghasilkan `ScanFileJsonOutput`:
 >
 > ```
-> zhi scan:file --symbols --folder src/functions --save
->     → .output/scan-file-symbols_src_functions.json
+> zhi scan:file --folder src/functions --save
+>     → .output/scan-file_src_functions.json
 >       (objek ScanFileJsonOutput: envelope + files: ScannedFileSymbols[])
 > ```
 >
@@ -97,8 +100,8 @@ blok). Konsekuensi:
 ## 1a. Inventaris Fungsi di `src/functions/`
 
 > **Sumber data (Fix #7, diupdate Fix #9):** §1a ini di-refresh 2026-12-21
-> dari `.output/scan-file-symbols_src_functions.json` (output
-> `zhi scan:file --symbols --folder src/functions --save`). Angka
+> dari `.output/scan-file_src_functions.json` (output
+> `zhi scan:file --folder src/functions --save`). Angka
 > call-site dihitung via grep
 > `src/**/*.ts` (mendekati target v2 di §7: `audit:functions` kelak
 > mengonsumsi `ScannedFileSymbols[]` langsung, tanpa grep ulang).
@@ -128,7 +131,7 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 | `output-dir.ts` | `saveJsonFile` | `export function` | 43–53 | 4 — `cli/commands/{doctor,log,scan-file,audit-functions}.ts` |
 | `parse-flags.ts` | `parseFlags` | `export function` | 31–75 | 1 — `cli/index.ts` |
 | `scan.ts` | `scanFiles` | `export async function` | 33–95 | 2 — `cli/commands/scan-file.ts` (dipanggil 2×: scan utama + re-scan tanpa limit) |
-| `scan.ts` | `extractSymbols` | `export function` | 203–324 | 1 — `cli/commands/scan-file.ts` (mode `--symbols`, Fix #7) |
+| `scan.ts` | `extractSymbols` | `export function` | 203–324 | 1 — `cli/commands/scan-file.ts` (mode detail, default sejak 2026-12-22; Fix #7) |
 
 ### Function yang tidak di-export (private / internal)
 
@@ -136,7 +139,8 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 > (unit audit = function declaration, tapi v1 hanya mendeteksi
 > `function nama(` — arrow constant dan helper private tidak
 > diekstrak oleh `extractFunctions()` di `audit-rules.ts`). Daftar
-> ini berasal dari `scan:file --symbols` (Fix #7) yang lebih luas.
+> ini berasal dari `scan:file` (mode detail, default sejak 2026-12-22;
+> Fix #7) yang lebih luas.
 
 | File | Function | Baris | Catatan |
 |---|---|---|---|
@@ -214,7 +218,7 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 | 6 | Exit code `zhi audit:functions`? | **0** bila *tidak ada* temuan `error`. **1 (FAIL)** bila ada minimal 1 temuan `error`. Temuan `warn`/`info`/`ok` saja → exit 0. `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 #4 & `--save` §2 #5). |
 | 7 | Apa yang diaudit? | Daftar aturan di §3 — dikelompokkan: konvensi modul, tipe, I/O, penamaan, konstanta. |
 | 8 | Apakah ada flag `--fix`? | **Tidak di v1** (lihat §7). `audit:functions` hanya mendiagnosis; perbaiki manual. |
-| 9 | Data dari mana? | Jalur default: `.output/scan-file.json` yang dihasilkan `zhi scan:file --ext ts --folder src/functions --save`. Jika file belum ada → exit 1 + instruksi. Jalur `--folder` (§4a, Fix #9): `scanFiles()` dipanggil in-memory, bypass file `.output/`. **Alternatif (Fix #7):** `scan:file --symbols --save` menghasilkan `.output/scan-file-symbols.json` (`ScanFileJsonOutput`) yang berisi inventaris symbol lengkap per file — target v2 (§7) adalah membuat `audit:functions` mengonsumsi file ini sebagai sumber data utama, sehingga tidak perlu grep ulang call-site. |
+| 9 | Data dari mana? | Jalur default: `.output/scan-file.json` (mode detail, default) yang dihasilkan `zhi scan:file --ext ts --folder src/functions --save`. Jika file belum ada → exit 1 + instruksi. Jalur `--folder` (§4a, Fix #9): `scanFiles()` dipanggil in-memory, bypass file `.output/`. **Alternatif (Fix #7, update 2026-12-22):** `scan:file --save` (mode detail, default) menghasilkan `.output/scan-file.json` atau `.output/scan-file_<folder>.json` (`ScanFileJsonOutput`) yang berisi inventaris symbol lengkap per file — target v2 (§7) adalah membuat `audit:functions` mengonsumsi file ini sebagai sumber data utama, sehingga tidak perlu grep ulang call-site. |
 | 9a | `--folder <dir>` | Jalankan `scanFiles({ folder: <dir> })` secara internal sebelum audit (lihat §4a). Default `dir` = `src` bila flag diberikan tanpa nilai. Path hasil scan (bersubsidi) langsung digunakan sebagai target audit — tidak perlu `--save` ke `.output/` dulu. Exit code mengikuti audit. |
 | 10 | File mana yang **tidak** diaudit? | `src/functions/output-dir.ts` & `src/functions/log.ts` (yang memang mengandung I/O fs write) — aturan "no I/O" di `src/functions/` mengasumsikan fungsi *pure*; I/O fs write di `log.ts` & `output-dir.ts` adalah pengecualian yang sudah didokumentasikan di `doctor.md` §5 catatan. |
 
@@ -656,13 +660,14 @@ zhi audit:functions --folder src/functions
   bentuk seperti itu (tanpa satu pun `function` declaration) dianggap
   "tanpa function" dan dikeluarkan dari daftar (lihat §1). AST (v2)
   akan menangkap semua bentuk function.
-- **Cakupan §1a lebih luas dari `audit:functions`** — `scan:file
-  --symbols` (Fix #7) mendeteksi arrow constant (`isArrow: true`) dan
-  private helper (non-exported `function`) yang `extractFunctions()`
-  di `audit-rules.ts` sengaja abaikan. §1a di atas mencantumkan
-  keduanya, tapi unit audit `audit:functions` tetap hanya
-  `function` declaration (sesuai §1). Perbedaan cakupan ini
-  di-dokumentasikan di `scan/file.md` §4.2 "Aturan v1".
+- **Cakupan §1a lebih luas dari `audit:functions`** — `scan:file`
+  (mode detail, default sejak 2026-12-22; Fix #7) mendeteksi arrow
+  constant (`isArrow: true`) dan private helper (non-exported
+  `function`) yang `extractFunctions()` di `audit-rules.ts` sengaja
+  abaikan. §1a di atas mencantumkan keduanya, tapi unit audit
+  `audit:functions` tetap hanya `function` declaration (sesuai §1).
+  Perbedaan cakupan ini di-dokumentasikan di `scan/file.md` §4.2
+  "Aturan v1".
 - **No cross-file analysis** — siklus import, dead code, function
   yang tidak digunakan di luar file-nya sendiri: belum bisa di v1.
 - **Tidak memeriksa `src/types/` atau `src/constants/`** — scope hanya
@@ -686,11 +691,12 @@ zhi audit:functions --folder src/functions
   **Catatan (Fix #9, §4a):** `--folder` sudah memberikan jalur auto-scan
   yang lebih terkontrol (scope folder eksplisit, default `src` bila tanpa
   nilai). Auto-generate tanpa `--folder` tetap item v2 — v1 belum ada.
-- **Konsumsi `ScanFileJsonOutput` (Fix #7)** — `scan:file --symbols`
-  menghasilkan `.output/scan-file-symbols.json` (envelope
-  `ScanFileJsonOutput`: `root`, `ext`, `total`, `truncated`,
-  `files: ScannedFileSymbols[]`). Target: `audit:functions`
-  (v2) membaca file ini langsung untuk inventaris symbol (nama,
+- **Konsumsi `ScanFileJsonOutput` (Fix #7, update 2026-12-22)** —
+  `scan:file` (mode detail, default) menghasilkan
+  `.output/scan-file.json` atau `.output/scan-file_<folder>.json`
+  (envelope `ScanFileJsonOutput`: `root`, `ext`, `total`, `truncated`,
+  `files: ScannedFileSymbols[]`). Target: `audit:functions` (v2)
+  membaca file ini langsung untuk inventaris symbol (nama,
   `startLine`/`endLine`, `isAsync`/`isArrow`, `inferredType`)
   dan menghitung call-site per function di seluruh `src/`
   (angka kolom "Dipakai di" §1a) — menggantikan grep-based

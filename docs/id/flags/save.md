@@ -62,7 +62,8 @@ perilaku semua command tidak berubah.
 | Subcommand | File | Isi (JSON) |
 |---|---|---|
 | `zhi log` | `.output/log.json` | `LogEntry[]` (sesuai `src/types/log.ts`) |
-| `zhi scan:file` | `.output/scan-file.json` | `string[]` (path relatif; sesuai `src/types/scan.ts`) |
+| `zhi scan:file` (detail, default) | `.output/scan-file.json` | `ScanFileJsonOutput` (envelope; sesuai `src/types/scan.ts`) |
+| `zhi scan:file --paths` | `.output/scan-file-paths.json` | `string[]` (path relatif; sesuai `src/types/scan.ts`) |
 | `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/doctor.ts`) |
 | `zhi audit:functions` | `.output/audit-functions.json` | `AuditFinding[]` (sesuai `src/types/audit.ts`) |
 
@@ -70,8 +71,8 @@ perilaku semua command tidak berubah.
 `--folder` yang efektif (default `src` bila flag tanpa nilai). Aturan
 penamaan:
 
-- Basis nama tetap: `scan-file` (path-list mode) atau
-  `scan-file-symbols` (mode `--symbols`).
+- Basis nama tetap: `scan-file` (mode detail symbol, default) atau
+  `scan-file-paths` (mode `--paths`, path list opt-out).
 - Suffix = nilai `--folder` dengan semua `/` dan `\` diganti `_`:
   - `--folder src` → `scan-file_src.json`
   - `--folder src/functions` → `scan-file_src_functions.json`
@@ -85,7 +86,7 @@ penamaan:
 | `zhi scan:file --save` (tanpa `--folder`) | `.output/scan-file.json` |
 | `zhi scan:file --folder --save` | `.output/scan-file_src.json` |
 | `zhi scan:file --folder src/functions --save` | `.output/scan-file_src_functions.json` |
-| `zhi scan:file --folder src/cli --symbols --save` | `.output/scan-file-symbols_src_cli.json` |
+| `zhi scan:file --folder src/cli --paths --save` | `.output/scan-file-paths_src_cli.json` |
 
 Aturan umum:
 
@@ -120,20 +121,25 @@ menggunakan input yang salah.
 
 - Basis nama = nama subcommand (satu-satunya yang mendukung `--folder`
   di v1 = `scan:file`):
-  - mode path list: `scan-file`
-  - mode `--symbols`: `scan-file-symbols`
+  - mode detail symbol (default): `scan-file`
+  - mode `--paths` (path list, opt-out): `scan-file-paths`
 - Suffix = nilai efektif `--folder` (default `src` bila flag tanpa
   nilai), semua separator path (`/` dan `\`) diganti `_`:
 
-  | `--folder` | Nilai efektif | Suffix | File hasil |
+  | `--folder` | Nilai efektif | Suffix | File hasil (mode detail, default) |
   |---|---|---|---|
   | `--folder` (tanpa nilai) | `src` | `_src` | `.output/scan-file_src.json` |
   | `--folder src` | `src` | `_src` | `.output/scan-file_src.json` |
   | `--folder src/functions` | `src/functions` | `_src_functions` | `.output/scan-file_src_functions.json` |
   | `--folder src/cli/commands` | `src/cli/commands` | `_src_cli_commands` | `.output/scan-file_src_cli_commands.json` |
 
-- File **tanpa** `--folder` tetap memakai nama lama
-  (`.output/scan-file.json` / `.output/scan-file-symbols.json`) —
+- `--paths` dengan `--folder`: file hasil memakai basis
+  `scan-file-paths` + suffix yang sama — mis.
+  `--folder src/functions --paths --save` →
+  `.output/scan-file-paths_src_functions.json`.
+- File **tanpa** `--folder` tetap memakai nama lama:
+  `.output/scan-file.json` (mode detail) /
+  `.output/scan-file-paths.json` (mode `--paths`) —
   tidak berubah, kompatibel dengan pipeline yang sudah ada.
 - File dengan suffix **tidak saling menimpa** antar nilai `--folder`
   yang berbeda; tapi nilai sama (mis. `--folder` dan `--folder src`)
@@ -170,7 +176,7 @@ menggunakan input yang salah.
 
 | File | Aksi |
 |---|---|
-| `src/cli/commands/scan-file.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = `scan-file${folderSuffix(flags.folder)}.json` (mode symbols: `scan-file-symbols${suffix}.json`). Helper `folderSuffix(folder)`: `folder.replace(/[\\/]/g, "_")`. |
+| `src/cli/commands/scan-file.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = basis + suffix. Basis: mode detail (default) = `scan-file`, mode `--paths` = `scan-file-paths`. Helper `folderSuffix(folder)`: `folder.replace(/[\\/]/g, "_")`. Contoh: `--folder src/functions` (mode detail) → `scan-file_src_functions.json`; `--folder src/functions --paths` → `scan-file-paths_src_functions.json`. |
 | `src/cli/commands/audit-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `audit-functions${suffix}.json`. |
 | `src/functions/output-dir.ts` | Tidak berubah — `saveJsonFile(name, data)` sudah menerima nama dinamis. |
 
@@ -220,9 +226,10 @@ menggunakan input yang salah.
   `.output/scan-file_src.json` (default folder = `src`).
 - `zhi scan:file --folder src/functions --save` menulis
   `.output/scan-file_src_functions.json`.
-- `zhi scan:file --folder src/cli --symbols --save` menulis
-  `.output/scan-file-symbols_src_cli.json`.
-- File tanpa suffix (`.output/scan-file.json`) tetap dibuat bila
+- `zhi scan:file --folder src/cli --paths --save` menulis
+  `.output/scan-file-paths_src_cli.json`.
+- File tanpa suffix (`.output/scan-file.json` /
+  `.output/scan-file-paths.json`) tetap dibuat bila
   `--folder` tidak diberikan — tidak ada perubahan perilaku lama.
 - `zhi audit:functions --folder src/functions --save` menulis
   `.output/audit-functions_src_functions.json`.
