@@ -4,6 +4,25 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #7 — `zhi scan:file --symbols`: implementasi mode symbol (§4.2)
+
+Implementasi perubahan dari `docs/id/commands/scan/file.md` §4.2 & §8
+(commit `02f2a25`, `d8221db`, `928ece1`): flag `--symbols` mengekstrak
+function / type / constant per file (regex top-level, bukan AST) dan
+menghasilkan `ScanFileJsonOutput` envelope via `--print` / `--save`.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-21 |
+| **File** | `src/types/scan.ts` (tipe baru: `SymbolKind`, `ScannedSymbolBase`, `ScannedFunction`, `ScannedType`, `ScannedConstant`, `ScannedFileSymbols`, `ScanFileJsonOutput`), `src/functions/scan.ts` (helper `extractSymbols(content, relPath)`, `findBlockEnd`, `findExpressionEnd`; fix off-by-one: `startLine` 1-based → index 0-based; fix regex `/g` stateful yang menyebabkan match terlewat di iterasi loop; regex arrow tanpa annotation group agar `async` tak tertelan), `src/cli/commands/scan-file.ts` (parser `--symbols`, wiring envelope, helper `fnMarks`/`tyMarks`/`ctMarks`/`padName` untuk output teks, save ke `.output/scan-file-symbols.json`) |
+| **Masalah** | Mode symbol belum diimplementasikan — hanya mode path list live sejak Fix #2 |
+| **Akar** | — (fitur baru, bukan bug) |
+| **Fix** | (1) `extractSymbols()`: regex top-level kolom-0 untuk `function`, arrow constant (`isArrow: true`), `type`/`interface`, `const` (plain, `inferredType` bila ada annotation eksplisit ≤ 40 char); `endLine` via `findBlockEnd` (brace-walk) / `findExpressionEnd` (semicolon-walk); (2) envelope `ScanFileJsonOutput` dirangkai di handler sebelum `--print`/`--save`; `truncated` dihitung dari jumlah file pre-limit vs jumlah setelah limit; (3) `root` di envelope di-resolve ke path relatif project root via `findProjectRoot` |
+| **Verifikasi** | typecheck + build hijau. `zhi scan:file --symbols --root src/functions` → 8 file, semua symbol terdeteksi. `--print` → valid `JSON.parse()`, `scanFiles` punya `isAsync: true` tanpa `isArrow` (key di-omit). `--limit 2 --symbols` → `truncated: true`, `files.length === 2`, `total === 8`. `--save` → `.output/scan-file-symbols.json`. Arrow constant `const zz = () => 0` → `functions[]` dengan `isArrow: true`; `const zzAsync = async () => 0` → `isArrow: true` + `isAsync: true`. Function declaration biasa tak pernah dapat `isArrow`. Exit 0/2/3 sesuai DoD |
+| **Pelajaran** | Regex `/g` dengan `exec()` dalam loop for-of atas array `lines` menyebabkan `lastIndex` ter-advance antar iterasi — match terlewat di iterasi berikutnya. Selalu hindari flag `/g` pada regex yang di-test per-baris independen. Juga: 1-based `startLine` harus dikonversi ke 0-based index sebelum akses array `lines[]` |
+| **Log Keyword** | `extractSymbols`, `findBlockEnd`, `findExpressionEnd`, `ScannedFunction.isArrow`, `ScanFileJsonOutput.truncated`, `arrowNames`, `02f2a25` |
+| **Deploy** | ✅ LIVE 2026-12-21 (commit lokal; push belum) |
+
 ## Fix #6 — `zhi audit:functions` output jadi `AuditFileReport` (moduleDetails + functions[])
 
 Implementasi perubahan tipe output dari `docs/id/commands/audit/functions.md`
