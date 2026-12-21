@@ -80,18 +80,21 @@ const STATUS_RANK: Record<AuditStatus, number> = {
 };
 
 /**
- * I/O write exceptions (§2 decision #10): `log.ts` & `output-dir.ts`
- * legitimately perform fs writes; `ensure-zhi-dir.ts` creates `.zhi/` via
- * `fs.mkdirSync` (documented alongside them in doctor.md §5).
+ * I/O write exceptions (§2 decision #10): modules that legitimately
+ * perform fs writes are exempted from the `io-write` rule.
+ * `functions/commands/log.ts` (renamed from shared/log.ts) handles
+ * `.zhi/log.json` writes; `functions/flags/save.ts` (renamed from
+ * shared/output-dir.ts) handles `.output/` writes;
+ * `functions/shared/ensure-zhi-dir.ts` creates `.zhi/` on demand.
  */
 const IO_WRITE_EXCEPTIONS = new Set([
   "log.ts",
-  "output-dir.ts",
+  "save.ts",
   "ensure-zhi-dir.ts",
 ]);
 
 /** Read-only I/O warnings apply to the same exception set. */
-const IO_READ_EXCEPTIONS = new Set(["log.ts", "output-dir.ts"]);
+const IO_READ_EXCEPTIONS = new Set(["log.ts", "save.ts"]);
 
 const EXIT_CODE_CONSTANTS = new Set(["OK", "FAIL", "USAGE", "ENV_GUARD"]);
 

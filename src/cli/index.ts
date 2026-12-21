@@ -20,7 +20,7 @@
 import process from "node:process";
 import { ExitCode } from "../constants/shared/exit-codes.js";
 import { parseFlags } from "../functions/shared/parse-flags.js";
-import { appendLog } from "../functions/shared/log.js";
+import { appendLog } from "../functions/commands/log.js";
 import { handleAuditFunctions } from "./commands/audit-functions.js";
 import { handleDoctor } from "./commands/doctor.js";
 import { handleLog } from "./commands/log.js";

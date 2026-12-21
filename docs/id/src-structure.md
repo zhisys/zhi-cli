@@ -54,33 +54,28 @@ src/
 ├── functions/
 │   ├── shared/                           # utilitas bersama (dipakai ≥2 subcommand)
 │   │   ├── ensure-zhi-dir.ts           # findProjectRoot, ensureZhiDir
-│   │   ├── output-dir.ts             # saveJsonFile, ensureOutputDir
-│   │   ├── scan.ts                   # scanFiles, extractSymbols
-│   │   ├── log.ts                    # appendLog, readLog, clearLog, readLast, readSince
 │   │   └── parse-flags.ts            # parseFlags (global flags — tidak ada proposal
 │   │                                  # docs/id/flags/parse-flags.md, jadi tetap shared/)
 │   ├── commands/                       # logika domain spesifik 1 command
 │   │   ├── audit-rules.ts              # auditFile (logika domain audit:functions)
 │   │   ├── audit-targets.ts            # resolveAuditTargets (penentuan target audit)
-│   │   ├── doctor-checks.ts            # runDoctorChecks (logika domain doctor)
-│   │   ├── doctor.ts                   # kosong — JSDoc header only
-│   │   ├── log.ts                      # kosong — JSDoc header only
-│   │   └── scan-file.ts                # kosong — JSDoc header only
-│   └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/flags/)
+│   │   ├── doctor.ts                   # runDoctorChecks (digabung dari doctor-checks.ts)
+│   │   ├── log.ts                      # appendLog, readLog, clearLog, readLast, readSince
+│   │   └── scan-file.ts                # scanFiles, extractSymbols
+│   └── flags/                          # implementasi flag spesifik (ada proposal di docs/id/flags/)
 │       ├── folder.ts                   # kosong — JSDoc header only
 │       ├── limit.ts                    # kosong — JSDoc header only
-│       ├── save.ts                     # kosong — JSDoc header only
+│       ├── save.ts                     # saveJsonFile, ensureOutputDir (helper --save flag)
 │       └── print.ts                    # kosong — JSDoc header only
 ├── constants/
 │   ├── shared/
 │   │   ├── exit-codes.ts             # ExitCode (OK/FAIL/USAGE/ENV_GUARD)
-│   │   ├── gitignore-entries.ts      # GITIGNORE_MANDATORY/RECOMMENDED
-│   │   └── log-limits.ts             # LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
+│   │   └── gitignore-entries.ts      # GITIGNORE_MANDATORY/RECOMMENDED
 │   ├── commands/                       # konstanta spesifik 1 command
 │   │   ├── scan-file.ts              # DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER,
 │   │   │                               # SCAN_ALWAYS_IGNORED, SCAN_IGNORED_DIR_NAMES
 │   │   ├── doctor.ts                   # kosong — JSDoc header only
-│   │   ├── log.ts                      # kosong — JSDoc header only
+│   │   └── log.ts                      # LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
 │   └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/flags/)
 │       ├── folder.ts                   # kosong — JSDoc header only
 │       ├── limit.ts                    # kosong — JSDoc header only
@@ -89,15 +84,14 @@ src/
 └── types/
     ├── shared/
     │   ├── cli.ts                    # CliFlags
-    │   ├── gitignore.ts              # GitignoreSpec
-    │   └── log.ts                    # LogEntry, LogSubFlags
+    │   └── gitignore.ts              # GitignoreSpec
     ├── commands/                       # tipe spesifik 1 command
     │   ├── audit-functions.ts          # AuditStatus, AuditDetail, AuditFunctionFinding,
     │   │                                  AuditFileReport, AuditFunctionsFlags
     │   ├── scan-file.ts                # ScanOptions, ScanResult, ScannedSymbol*,
     │   │                                  ScannedFileSymbols, ScanFileJsonOutput
     │   ├── doctor.ts                   # DoctorStatus, DoctorCheck, DoctorFlags
-    │   └── log.ts                      # kosong — JSDoc header only
+    │   └── log.ts                      # LogEntry, LogSubFlags
     └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/flags/)
         ├── folder.ts                   # kosong — JSDoc header only
         ├── limit.ts                    # kosong — JSDoc header only
@@ -125,7 +119,7 @@ src/
 | `functions/parse-flags.ts` | `functions/shared/` | parser global flag — dipakai semua subcommand |
 | `functions/audit-rules.ts` | `functions/commands/audit-rules.ts` | logika domain **hanya** `audit:functions` |
 | `functions/audit-targets.ts` | `functions/commands/audit-targets.ts` | penentuan target audit — **hanya** `audit:functions` |
-| `functions/doctor-checks.ts` | `functions/commands/doctor-checks.ts` | logika domain **hanya** `doctor` |
+| `functions/doctor-checks.ts` | digabung ke `functions/commands/doctor.ts` | logika domain **hanya** `doctor`; digabung ke placeholder `doctor.ts` agar tidak ada file terpisah yang hanya dipanggil 1x |
 
 > **Rule 1:1 di `flags/`** — file masuk `{functions|constants|types}/flags/`
 > **hanya** jika ada proposal `docs/id/flags/<base-name>.md`. Proposal
@@ -141,10 +135,10 @@ src/
 > `audit-functions`, `doctor`, `log`, `scan-file`.
 > Module `audit-rules.ts` & `audit-targets.ts` masuk `functions/commands/`
 > karena keduanya hanya dipanggil oleh `cli/commands/audit-functions.ts`.
-> `doctor-checks.ts` masuk `functions/commands/` karena hanya dipanggil oleh
-> `cli/commands/doctor.ts`. `scan-file.ts` dan `log.ts` belum punya modul
-> terpisah — handler-nya sendiri di `cli/commands/` langsung memanggil
-> logika dari `shared/`.
+> `doctor-checks.ts` digabung ke `functions/commands/doctor.ts` karena hanya
+> dipanggil oleh `cli/commands/doctor.ts`. `functions/commands/scan-file.ts`
+> dan `functions/commands/log.ts` kini berisi logika nyata (dipindah dari
+> `shared/`) karena masing-masing hanya dipanggil oleh command-nya sendiri.
 
 ### `src/constants/` (semua ke subfolder)
 
@@ -152,7 +146,7 @@ src/
 |---|---|---|
 | `constants/exit-codes.ts` | `constants/shared/` | dipakai oleh semua handler (dispatch, error mapping) → konstanta bersama |
 | `constants/gitignore-entries.ts` | `constants/shared/` | dipakai oleh `constants/commands/scan-file.ts` untuk filtering → konstanta bersama |
-| `constants/log-limits.ts` | `constants/shared/` | batas log yang dipakai `functions/shared/log.ts` → konstanta bersama |
+| `constants/log-limits.ts` | `constants/commands/log.ts` | konstanta batas log yang hanya dipakai `zhi log` → konstanta spesifik log command |
 | `constants/scan.ts` | `constants/commands/scan-file.ts` | konstanta default yang hanya dipakai oleh `scan:file` & `audit:functions` handler (keduanya terkait scan) |
 
 ### `src/types/` (semua ke subfolder)
@@ -161,7 +155,7 @@ src/
 |---|---|---|
 | `types/cli.ts` | `types/shared/` | `CliFlags` dipakai oleh `cli/index.ts` (dispatch) → tipe bersama |
 | `types/gitignore.ts` | `types/shared/` | `GitignoreSpec` dipakai oleh `constants/shared/gitignore-entries.ts` → tipe bersama |
-| `types/log.ts` | `types/shared/` | `LogEntry`/`LogSubFlags` dipakai oleh `functions/shared/log.ts` & `cli/commands/log.ts` |
+| `types/log.ts` | `types/commands/log.ts` | `LogEntry`/`LogSubFlags` hanya dipakai `zhi log` (functions/commands/log.ts + cli/commands/log.ts) → tipe spesifik log command |
 | `types/audit.ts` | `types/commands/audit-functions.ts` | tipe spesifik `audit:functions` — tidak dipakai command lain |
 | `types/doctor.ts` | `types/commands/doctor.ts` | tipe spesifik `doctor` — tidak dipakai command lain |
 | `types/scan.ts` | `types/commands/scan-file.ts` | tipe spesifik `scan:file` (shared dengan `audit:functions` lewat `constants/commands/scan-file.ts`) |
@@ -196,8 +190,6 @@ functions/flags/     ──✗──→ functions/commands/  ✗
 
 functions/shared/    ──→  constants/shared/       ✓
 functions/shared/    ──→  types/shared/           ✓
-functions/shared/    ──→  constants/commands/     ✓  (mis. scan.ts → scan-file.ts konstanta)
-functions/shared/    ──→  types/commands/         ✓  (mis. scan.ts → scan-file.ts tipe)
 functions/shared/    ──✗──→ functions/commands/   ✗  (shared tidak tahu command)
 functions/shared/    ──✗──→ functions/flags/      ✗  (shared tidak depend pada parser)
 
@@ -270,7 +262,7 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
    - `541efef` — reorganisasi awal (layout flat → `core/` subfolder)
    - `106ec5f` — rename `core/` → `shared/` + placeholder `commands/`/`flags/`
    - (commit tahap 2) — pindah modul spesifik 1 command dari `shared/` ke
-     `commands/`: `audit-rules`/`audit-targets`/`doctor-checks` → `functions/commands/`,
+     `commands/`: `audit-rules`/`audit-targets`/`doctor` (gabungan doctor-checks) → `functions/commands/`,
      `scan` → `constants/commands/scan-file.ts`,
      `audit`/`doctor`/`scan` types → `types/commands/`
 8. ~~Update `AGENTS.md` §Repo Layout~~ ✅

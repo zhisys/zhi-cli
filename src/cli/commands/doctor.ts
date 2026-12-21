@@ -4,8 +4,8 @@
  */
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
-import { runDoctorChecks } from "../../functions/commands/doctor-checks.js";
-import { saveJsonFile } from "../../functions/shared/output-dir.js";
+import { runDoctorChecks } from "../../functions/commands/doctor.js";
+import { saveJsonFile } from "../../functions/flags/save.js";
 import type { DoctorCheck, DoctorFlags } from "../../types/commands/doctor.js";
 
 /**
