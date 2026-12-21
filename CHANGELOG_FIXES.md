@@ -4,6 +4,29 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #15 — `zhi health --fix`: tambah fase quarantine (rename file liar ke prefix `_`) + check `flag-excess`/`cmd-excess` sadar-quarantine
+
+`--fix` kini berjalan dalam 2 fase. **Fase 1** rename file liar
+(tak terdaftar di `COMMAND_BASE_NAMES` / `shared/flags.ts` / tak punya
+proposal) ke bentuk `_` prefix — mis. `src/types/flags/test.ts`
+→ `_test.ts` — agar mudah dilihat di file browser. **Fase 2**
+sebagaimana sebelumnya: buat placeholder untuk modul yang hilang.
+Check `flag-1to1-*`, `flag-excess`, `cmd-1to1-*`, `cmd-excess`
+kini memperlakukan file ber-`_` prefix sebagai `warn` (quarantined),
+bukan `error` — file sudah terquarantine, tinggal review manual.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-22 |
+| **File** | `src/functions/commands/health.ts` (`quarantineRogueFiles()`, `partitionQuarantined()`, update `runFix` fase 1+2, update `checkFlag1to1` & `checkCommand1to1` untuk sadar-quarantine), `docs/id/flags/fix.md` (§5 fase 1/2, §7 keterbatasan, §8 DoD), `docs/id/commands/health.md` (§3.2/§3.3, §4 tabel `--fix`) |
+| **Masalah** | File liar di `*/flags/` atau `*/commands/` terdeteksi sebagai `error` generik (`flag-excess` / `cmd-excess`), tapi tidak ada cara otomatis untuk "menyisihkannya" agar user bisa lihat mana file yang bermasalah; `zhi health --fix` hanya membuat placeholder, tidak menangani file yang seharusnya tidak ada |
+| **Akar** | Desain v1 `--fix` hanya mencakup "create" (buat modul yang hilang), tidak mencakup "quarantine" (sisihkan file yang tak seharusnya ada) |
+| **Fix** | `quarantineRogueFiles(root, category, subfolder, knownNames)`: untuk tiap file `.ts` di `src/<category>/<subfolder>/` yang base-nya tak ada di `knownNames` dan belum ber-`_` → `fs.renameSync` ke `_<base>.ts`. `partitionQuarantined(names)` helper: pisahkan nama ber-`_` (quarantined) dari nama aktif; check-check `*excess*` & `*1to1*` hanya evaluasi nama aktif (quarantined → `warn`). `runFix` kini 2 fase: quarantine dulu, baru create placeholder |
+| **Verifikasi** | `tsc --noEmit` + `npm run build` hijau. Skenario `echo 'export type Test=number;' > src/types/flags/test.ts` lalu `zhi health --fix`: output `[ok] fix renamed src/types/flags/test.ts → _test.ts (quarantined — not in shared/flags.ts + proposals)`; file jadi `_test.ts`. `zhi health` pasca-fix: `[warn] flag-1to1-types quarantined: _test`, `[warn] flag-excess quarantined: _test`, `[warn] hyg-kebab types/flags/_test.ts`, exit 0 (warn tak memengaruhi exit). Re-run `--fix` idempoten (file ber-`_` tak di-rename ulang), exit 0. State repo normal (tanpa file liar): 0 quarantined, semua check seperti sebelumnya |
+| **Pelajaran** | (1) Rename dengan prefix `_` lebih aman daripada delete: file tidak hilang, masih bisa di-review & di-*git diff*. (2) `*/` di dalam JSDoc (mis. `` `*/commands/` ``) memutus block comment — hindari wildcard `*` di antara `*/` di komentar TypeScript; ulangi bug yang sama 2 kali di sesi ini. (3) File terquarantine memicu `hyg-kebab` warn (bukan kebab-case) — by design, sinyal bahwa belum di-resolve; jangan dianggap bug |
+| **Log Keyword** | `quarantineRogueFiles`, `partitionQuarantined`, `flag-excess`, `cmd-excess`, `zhi health --fix`, `rename`, `_` prefix, `docs/id/flags/fix.md §5/§7` |
+| **Deploy** | ✅ LIVE 2026-12-22 (commit lokal; push belum) |
+
 ## Fix #14 — `zhi health`: tambah cek `cmd-excess`, `cmd-missing-*`, `flag-excess`, `flag-missing-*`
 
 `zhi health` v1 (Fix #11) hanya mengecek arah satu: file di `*/commands/`/`*/flags/`

@@ -177,8 +177,19 @@ placeholder-nya).
 **Default (tanpa `--fix`)**: tidak ada file yang ditulis — perilaku
 `zhi health` tidak berubah.
 
-**Dengan `--fix`**:
+**Dengan `--fix`** (2 fase):
 
+**Fase 1 — Quarantine file liar:**
+Untuk setiap file di `src/{functions,constants,types}/{commands,flags}/*.ts`
+yang base name-nya **bukan** anggota `COMMAND_BASE_NAMES` (untuk
+`commands/`) atau bukan anggota `IMPLEMENTED_FLAGS` ∪ `COMING_FLAGS` ∪
+proposals (untuk `flags/`), rename file tersebut dengan prefix `_`
+mis. `src/types/flags/test.ts` → `src/types/flags/_test.ts`).
+File ber-`_` menghasilkan `warn` (bukan `error`) di check berikutnya —
+sudah terquarantine, tinggal review manual. Rename idempoten: file
+ber-prefix `_` tidak di-rename ulang.
+
+**Fase 2 — Create placeholders:**
 1. Baca `COMMAND_BASE_NAMES` dari `shared/commands.ts`.
 2. Untuk tiap base name, pastikan `functions/commands/<name>.ts`,
    `constants/commands/<name>.ts`, dan `types/commands/<name>.ts`
@@ -254,6 +265,13 @@ placeholder-nya).
   kerja, bukan hanya ganti komentar).
 - Tidak mem-*git commit* file yang dibuat — user tetap commit
   manual (atau `zhi sync` v2 akan mengisi bagian ini).
+- File terquarantine (prefix `_`) **tidak** dihapus oleh `--fix`
+  — hanya di-rename. User harus hapus atau register manual
+  (tambah ke `shared/flags.ts` / `shared/commands.ts` + buat
+  proposal) setelah review.
+- `hyg-kebab` akan `warn` untuk file ber-`_` prefix (bukan
+  kebab-case) — ini by design, sinyal bahwa file itu belum
+  di-resolve.
 
 ## 8. Definition of Done
 

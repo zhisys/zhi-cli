@@ -446,37 +446,79 @@ function checkUnknownSubfolders(ctx: HealthContext): HealthCheck {
 // Checks — group 3.2: Rule 1:1 in commands/
 // ---------------------------------------------------------------------------
 
+/**
+ * Splits a list of file base-names into (quarantined, active) where
+ * quarantined = names starting with `_` (auto-renamed by `zhi health
+ * --fix` for rogue modules). Quarantined files produce `warn`, not
+ * `error` — they have already been flagged and set aside for manual
+ * review.
+ */
+function partitionQuarantined(
+  names: readonly string[],
+): { quarantined: string[]; active: string[] } {
+  const quarantined: string[] = [];
+  const active: string[] = [];
+  for (const name of names) {
+    if (name.startsWith("_")) quarantined.push(name);
+    else active.push(name);
+  }
+  return { quarantined, active };
+}
+
 function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
   const results: HealthCheck[] = [];
   const cliNames = new Set(ctx.cliCommandFiles);
 
   // functions/commands: 1:1 or allow-listed domain module.
   const fnFiles = ctx.categoryFiles["functions/commands"] ?? [];
-  const fnViolations = fnFiles.filter(
+  const fnPart = partitionQuarantined(fnFiles);
+  const fnViolations = fnPart.active.filter(
     (name) => !cliNames.has(name) && !COMMAND_DOMAIN_ALLOWLIST.includes(name),
   );
   results.push(
     makeCheck(
       "cmd-1to1-fn",
       fnViolations.length === 0 ? "ok" : "error",
-      fnViolations.length === 0
+      fnViolations.length === 0 && fnPart.quarantined.length === 0
         ? `${fnFiles.length} file(s) in functions/commands/ valid (1:1 or allow-listed)`
-        : `not 1:1 and not allow-listed: ${fnViolations.join(", ")}`,
+        : fnViolations.length === 0
+          ? `quarantined (run zhi health --fix to inspect): ${fnPart.quarantined.join(", ")}`
+          : `not 1:1 and not allow-listed: ${fnViolations.join(", ")}`,
     ),
   );
+  if (fnPart.quarantined.length > 0) {
+    results.push(
+      makeCheck(
+        "cmd-1to1-fn",
+        "warn",
+        `quarantined: ${fnPart.quarantined.join(", ")}`,
+      ),
+    );
+  }
 
   for (const category of ["constants", "types"] as const) {
     const files = ctx.categoryFiles[`${category}/commands`] ?? [];
-    const violations = files.filter((name) => !cliNames.has(name));
+    const part = partitionQuarantined(files);
+    const violations = part.active.filter((name) => !cliNames.has(name));
+    const label = category === "constants" ? "const" : "types";
     results.push(
       makeCheck(
-        `cmd-1to1-${category === "constants" ? "const" : "types"}`,
+        `cmd-1to1-${label}`,
         violations.length === 0 ? "ok" : "error",
         violations.length === 0
           ? `${files.length} file(s) in ${category}/commands/ match cli/commands/`
           : `no cli/commands/ counterpart: ${violations.join(", ")}`,
       ),
     );
+    if (part.quarantined.length > 0) {
+      results.push(
+        makeCheck(
+          `cmd-1to1-${label}`,
+          "warn",
+          `quarantined: ${part.quarantined.join(", ")}`,
+        ),
+      );
+    }
   }
 
   // Orphans: cli/commands/ without a domain module in functions/commands/.
@@ -495,7 +537,7 @@ function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
 
   // cmd-excess: files in functions/commands/ not in COMMAND_BASE_NAMES.
   const declaredCommands = new Set<string>(COMMAND_BASE_NAMES);
-  const excessFn = fnFiles.filter((name) => !declaredCommands.has(name));
+  const excessFn = fnPart.active.filter((name) => !declaredCommands.has(name));
   results.push(
     makeCheck(
       "cmd-excess",
@@ -540,7 +582,8 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
     const label =
       category === "functions" ? "fn" : category === "constants" ? "const" : "types";
     const files = ctx.categoryFiles[`${category}/flags`] ?? [];
-    const missing = files.filter((name) => !proposals.has(name));
+    const part = partitionQuarantined(files);
+    const missing = part.active.filter((name) => !proposals.has(name));
     results.push(
       makeCheck(
         `flag-1to1-${label}`,
@@ -550,6 +593,15 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
           : `no proposal docs/id/flags/<name>.md: ${missing.join(", ")}`,
       ),
     );
+    if (part.quarantined.length > 0) {
+      results.push(
+        makeCheck(
+          `flag-1to1-${label}`,
+          "warn",
+          `quarantined (run zhi health --fix to inspect): ${part.quarantined.join(", ")}`,
+        ),
+      );
+    }
   }
 
   // Orphan proposals: doc without any module in any category.
@@ -579,7 +631,11 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
   const allFlagFiles = CATEGORIES.flatMap(
     (category) => ctx.categoryFiles[`${category}/flags`] ?? [],
   );
-  const excessFlags = [...new Set(allFlagFiles)].filter(
+  const allFlagPart = partitionQuarantined(allFlagFiles);
+  const excessFlags = [...new Set(allFlagPart.active)].filter(
+    (name) => !knownFlags.has(name),
+  );
+  const quarantinedExcess = [...new Set(allFlagPart.quarantined)].filter(
     (name) => !knownFlags.has(name),
   );
   results.push(
@@ -591,12 +647,23 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
         : `not declared and no proposal: ${excessFlags.join(", ")} — add to IMPLEMENTED_FLAGS/COMING_FLAGS in src/constants/shared/flags.ts or create docs/id/flags/<name>.md`,
     ),
   );
+  if (quarantinedExcess.length > 0) {
+    results.push(
+      makeCheck(
+        "flag-excess",
+        "warn",
+        `quarantined: ${quarantinedExcess.join(", ")} — manually review and delete or register`,
+      ),
+    );
+  }
 
   // flag-missing-*: declared flags without a module in a specific category.
   for (const category of CATEGORIES) {
     const files = ctx.categoryFiles[`${category}/flags`] ?? [];
     const fileSet = new Set(files);
-    const missing = [...declaredFlags].filter((name) => !fileSet.has(name));
+    const activePart = partitionQuarantined(files);
+    const activeFileSet = new Set(activePart.active);
+    const missing = [...declaredFlags].filter((name) => !activeFileSet.has(name));
     const label = category === "functions" ? "fn" : category === "constants" ? "const" : "types";
     results.push(
       ...makeChecks(
@@ -947,16 +1014,69 @@ function writePlaceholder(
 }
 
 /**
+ * Renames rogue files in `commands/` or `flags/` subfolders (across
+ * all three categories) to a `_`-prefixed quarantine name so they
+ * are easy to spot in file browsers. A file is "rogue" when its base
+ * name is NOT declared in `COMMAND_BASE_NAMES` (for `commands/`) or
+ * NOT in `IMPLEMENTED_FLAGS` / `COMING_FLAGS` / proposals (for
+ * `flags/`).
+ *
+ * Rename is idempotent: already-`_`-prefixed files are skipped.
+ */
+function quarantineRogueFiles(
+  root: string,
+  category: "functions" | "constants" | "types",
+  subfolder: "commands" | "flags",
+  knownNames: Set<string>,
+): HealthCheck[] {
+  const results: HealthCheck[] = [];
+  const dirAbs = path.join(root, "src", category, subfolder);
+  const dirRel = `src/${category}/${subfolder}`;
+  if (!fs.existsSync(dirAbs)) return results;
+  for (const entry of listDir(dirAbs)) {
+    if (!entry.endsWith(".ts")) continue;
+    const base = entry.replace(/\.ts$/, "");
+    if (base.startsWith("_") || base === "index") continue; // already quarantined or valid
+    if (knownNames.has(base)) continue; // legitimate file
+    const quarantineName = `_${base}`;
+    const fromPath = path.join(dirAbs, `${base}.ts`);
+    const toPath = path.join(dirAbs, `${quarantineName}.ts`);
+    try {
+      fs.renameSync(fromPath, toPath);
+      results.push(
+        makeCheck(
+          "fix",
+          "ok",
+          `renamed ${dirRel}/${base}.ts → ${quarantineName}.ts (quarantined — not in ${subfolder === "commands" ? "COMMAND_BASE_NAMES" : "shared/flags.ts + proposals"})`,
+        ),
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      results.push(
+        makeCheck(
+          "fix",
+          "error",
+          `could not rename ${dirRel}/${base}.ts: ${message}`,
+        ),
+      );
+    }
+  }
+  return results;
+}
+
+/**
  * Runs the `--fix` repair pass (fix.md §5). Returns one `HealthCheck`
  * per file inspected (id `fix`).
  *
+ * Phase 1 — quarantine: rogue files in the `commands/` or `flags/`
+ * subfolders (base name not declared) are renamed with a `_` prefix
+ * so they are easy to spot and review manually.
+ *
+ * Phase 2 — create placeholders:
  * - `COMMAND_BASE_NAMES` → ensures `functions/commands/<name>.ts`,
  *   `constants/commands/<name>.ts`, `types/commands/<name>.ts` exist.
  * - `COMING_FLAGS` + `IMPLEMENTED_FLAGS` that have a proposal doc in
- *   `docs/id/flags/` → same for the three `flags/` subfolders
- *   (`functions/`, `constants/`, `types/`). Flags without a proposal
- *   doc get NO new modules — creating them would introduce
- *   `flag-1to1-*` violations instead of resolving them.
+ *   `docs/id/flags/` → same for the three `flags/` subfolders.
  *
  * Existing files are never overwritten — `[skip]` instead
  * (fix.md §2 #2, §7). The function is idempotent (fix.md §2 #7).
@@ -973,6 +1093,33 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
     ];
   }
   const results: HealthCheck[] = [];
+
+  // Build the set of known/declared flag names for quarantine logic.
+  const flagProposalsDir = path.join(root, "docs", "id", "flags");
+  const proposalNames = new Set(
+    listDir(flagProposalsDir)
+      .filter((f) => f.endsWith(".md"))
+      .map((f) => f.replace(/\.md$/, "")),
+  );
+  const declaredFlags = new Set<string>([
+    ...IMPLEMENTED_FLAGS,
+    ...COMING_FLAGS.map((entry) => entry.flag),
+  ]);
+  const knownFlags = new Set([...declaredFlags, ...proposalNames]);
+
+  // Phase 1: quarantine rogue files in commands/ and flags/ across
+  // all three categories.
+  for (const category of ["functions", "constants", "types"] as const) {
+    results.push(
+      ...quarantineRogueFiles(
+        root,
+        category,
+        "commands",
+        new Set<string>(COMMAND_BASE_NAMES),
+      ),
+      ...quarantineRogueFiles(root, category, "flags", knownFlags),
+    );
+  }
 
   // Command modules: 3 categories × COMMAND_BASE_NAMES.
   for (const name of COMMAND_BASE_NAMES) {
@@ -995,17 +1142,11 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
     }
   }
 
-  // Flag modules: 3 categories × (COMING_FLAGS + IMPLEMENTED_FLAGS that
-  // have a proposal doc in docs/id/flags/). Flags without a proposal
+  // Phase 2 — Flag modules: 3 categories × (COMING_FLAGS + IMPLEMENTED_FLAGS
+  // that have a proposal doc in docs/id/flags/). Flags without a proposal
   // (e.g. ext, force, paths, root, since) must NOT get new modules —
   // creating them would introduce flag-1to1-* violations instead of
   // resolving them.
-  const flagProposalsDir = path.join(root, "docs", "id", "flags");
-  const proposalNames = new Set(
-    listDir(flagProposalsDir)
-      .filter((f) => f.endsWith(".md"))
-      .map((f) => f.replace(/\.md$/, "")),
-  );
   const flagNames: readonly string[] = [
     ...COMING_FLAGS.map((entry) => entry.flag),
     ...IMPLEMENTED_FLAGS.filter((name) => proposalNames.has(name)),
