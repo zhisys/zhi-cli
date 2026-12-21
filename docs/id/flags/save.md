@@ -25,14 +25,14 @@ perlu menangkap stdout.
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Apakah `--save` flag **global** atau **per-subcommand**? | **Per-subcommand** (bukan global), sama persis dengan `--print`. Alasan di §3. |
-| 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi scan:file --save` → `string[]`. Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print`*. |
+| 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi scan:file --save` → `string[]`, `zhi doctor --save` → `DoctorCheck[]`. Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print`*. |
 | 3 | Nama file tujuan? | **Nama tetap per-subcommand**: `.output/log.json`, `.output/scan-file.json` (nama subcommand, `:` diganti `-` agar legal di Windows/NTFS). Ditulis ulang (overwrite) setiap kali dijalankan. |
 | 4 | Apakah `--save` mengubah keluaran **stdout**? | **Tidak** — stdout tetap perilaku default (teks) atau `--print` (JSON) seperti biasa. `--save` adalah *efek samping tambahan*, bukan pengganti. |
 | 5 | Apakah `--save` mengubah exit code? | **Tidak** untuk keberhasilan normal — tetap `OK`. Kegagalan penulisan file (mis. izin filesystem) → `FAIL` (1), bukan `USAGE`. |
 | 6 | Bagaimana jika tidak ada data (mis. `scan:file` tanpa kecocokan)? | **File tetap ditulis** berisi `[]` (array kosong), exit tetap `OK` — konsumen boleh mengandalkan file-nya pasti ada setelah command sukses. |
 | 7 | Pesan sukses disimpan di mana? | **stderr** satu baris, mis. `[zhi log] saved .output/log.json (13 entries)` — stdout tetap 100% bersih (teks-nya atau JSON-nya), konsisten dengan aturan `--print` §4 `print.md`. |
 | 8 | Apakah `--save` bisa digabung dengan `--print`? | **Ya** — keduanya independen: `--print` mengontrol stdout, `--save` mengontrol file. `zhi log --print --save` = JSON ke stdout **dan** JSON ke file (identik). |
-| 9 | Subcommand apa yang punya `--save` di v1? | `zhi log` (mode list, bukan `clear`) dan `zhi scan:file` — sama dengan cakupan `--print`. |
+| 9 | Subcommand apa yang punya `--save` di v1? | `zhi log` (mode list, bukan `clear`), `zhi scan:file`, dan `zhi doctor` — sama dengan cakupan `--print`. |
 | 10 | Apakah `zhi log clear --save` valid? | **Tidak** — `clear` adalah efek-samping, bukan data. `--save` di mode `clear` ditolak eksplisit dengan pesan "[zhi log] --save is not valid with clear" → `USAGE` (2). |
 
 ## 3. Kenapa Per-Subcommand, Bukan Global
@@ -62,6 +62,7 @@ perilaku semua command tidak berubah.
 |---|---|---|
 | `zhi log` | `.output/log.json` | `LogEntry[]` (sesuai `src/types/log.ts`) |
 | `zhi scan:file` | `.output/scan-file.json` | `string[]` (path relatif; sesuai `src/types/scan.ts`) |
+| `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/doctor.ts`) |
 
 Aturan umum:
 
@@ -90,8 +91,8 @@ Aturan umum:
 
 ## 6. Keterbatasan v1
 
-- Hanya dua subcommand (`log`, `scan:file`) — subcommand baru wajib
-  memutuskan sendiri apakah perlu `--save`, dan bila ya, mengikuti
+- Hanya tiga subcommand (`log`, `scan:file`, `doctor`) — subcommand baru
+  wajib memutuskan sendiri apakah perlu `--save`, dan bila ya, mengikuti
   aturan §4 (JSON = bentuk `--print`, overwrite, stderr, exit code).
 - Tidak ada opsi nama file (`--save <path>`) — nama tetap, overwrite.
 - Tidak ada timestamp/rotasi file — hasil terakhir satu file per

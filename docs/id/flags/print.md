@@ -27,7 +27,7 @@ keduanya.
 | 3 | Output `--print` dalam format apa? | **JSON** (bukan YAML, bukan TSV) — konsisten dengan `zod` yang sudah menjadi dependensi, dan mudah di-parse di Node tanpa dependensi baru. JSON hanya muncul saat `--print` eksplisit; tidak pernah jadi default. |
 | 4 | Apakah `--print` mengubah exit code? | **Tidak** — `--print` hanya mengubah *format keluaran*, bukan keberhasilan/kegagalan operasi. Exit code tetap mengikuti aturan normal (`OK`/`FAIL`/`USAGE`/`ENV_GUARD`). |
 | 5 | Apakah `--print` perlu validasi skema output (zod)? | **Tidak di v1** — output JSON diserialisasi langsung dari tipe TypeScript yang sudah terdefinisi; validasi skema adalah item v2 (lihat §7). |
-| 6 | Perintah apa saja yang memakai `--print` di v1? | `zhi log`, `zhi scan:file` (sudah ada), dan perintah baru yang memang menghasilkan *data* (bukan perintah efek samping murni). `help`/`version` tidak butuh `--print`. |
+| 6 | Perintah apa saja yang memakai `--print` di v1? | `zhi log`, `zhi scan:file`, dan `zhi doctor` — ketiganya menghasilkan *data*. Subcommand efek-samping murni (`help`, `version`, `zhi log clear`) tidak butuh `--print`. |
 
 ## 3. Kenapa Per-Subcommand, Bukan Global
 
@@ -67,6 +67,7 @@ ke `head`/`wc -l`.
 |---|---|---|
 | `zhi log` | ` 2026-12-21 08:15:00  exit=0   zhi log --limit 50` (satu entri per baris) | `LogEntry[]` (sesuai `src/types/log.ts`) |
 | `zhi scan:file` | `src/cli/index.ts` (satu path per baris) | `string[]` (path relatif, sesuai `src/types/scan.ts`) |
+| `zhi doctor` | ` [ok]  Node version  24.14.0 (need >= 22)` (satu cek per baris) | `DoctorCheck[]` (sesuai `src/types/doctor.ts`) |
 
 Aturan umum:
 - JSON selalu dicetak dengan `JSON.stringify(data, null, 2)` (indented,
@@ -119,10 +120,11 @@ error (flag tidak dikenal di level global), yang *tepat*, karena
   `src/functions/parse-flags.ts`; `zhi --print` (tanpa subcommand)
   menghasilkan exit code 2 (`USAGE`) dengan pesan flag tidak dikenal.
 - Default output (tanpa flag) semua subcommand tetap **teks**:
-  `zhi log` → baris per entri, `zhi scan:file` → baris per path.
-- `zhi log --print` dan `zhi scan:file --print` berperilaku persis seperti
-  sekarang (tidak ada regresi), dan output stdout-nya 100%
-  `JSON.parse()`-able.
+  `zhi log` → baris per entri, `zhi scan:file` → baris per path,
+  `zhi doctor` → baris per cek.
+- `zhi log --print`, `zhi scan:file --print`, dan `zhi doctor --print`
+  berperilaku sesuai aturan §4 (bentuk JSON per subcommand), dan output
+  stdout-nya 100% `JSON.parse()`-able.
 - Setiap subcommand baru yang punya `--print` mengikuti aturan §4
   (default teks, `--print` JSON, stdout murni, stderr terpisah, exit
   code tidak terpengaruh).
