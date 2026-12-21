@@ -1,13 +1,40 @@
 {
-  "name": "zhi-cli",
+  "name": "@zhisystem/zhi-cli",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Zhi System CLI — strict TypeScript (NodeNext/ESM), no bundler, tsc-only build",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "zhi": "./dist/cli/index.js"
+  },
+  "main": "./dist/index.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.js",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "templates",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc && node scripts/postbuild-check.mjs",
+    "test": "echo \"no tests yet\" && exit 0"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs"
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
 }
