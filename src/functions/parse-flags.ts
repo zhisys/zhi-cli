@@ -1,7 +1,7 @@
 /**
  * Pure top-level flag parser for zhi-cli.
  *
- * Recognised flags: --dry-run, --force, --print, --version/-v, --help/-h.
+ * Recognised flags: --dry-run, --force, --version/-v, --help/-h.
  * Anything else (including a second positional arg) lands in `unknown`.
  *
  * Subcommands that take their own arguments (e.g. `zhi log 2`,
@@ -16,7 +16,6 @@ import type { CliFlags } from "../types/cli.js";
 const GLOBAL_FLAGS = new Set([
   "--dry-run",
   "--force",
-  "--print",
   "--version",
   "-v",
   "--help",
@@ -27,7 +26,6 @@ export function parseFlags(argv: readonly string[]): CliFlags {
   const flags: CliFlags = {
     dryRun: false,
     force: false,
-    print: false,
     command: undefined,
     unknown: [],
   };
@@ -40,9 +38,6 @@ export function parseFlags(argv: readonly string[]): CliFlags {
           break;
         case "--force":
           flags.force = true;
-          break;
-        case "--print":
-          flags.print = true;
           break;
         case "--version":
         case "-v":

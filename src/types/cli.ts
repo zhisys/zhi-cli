@@ -7,7 +7,6 @@
 export interface CliFlags {
   dryRun: boolean;
   force: boolean;
-  print: boolean;
   command: string | undefined;
   unknown: string[];
 }

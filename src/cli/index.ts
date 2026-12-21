@@ -8,7 +8,6 @@
  * Options:
  *   --dry-run   Show what would be done without executing
  *   --force     Override safety guards (use with caution)
- *   --print     Print output to stdout without side effects
  *
  * Dispatch strategy:
  *   1. Find the first positional arg (the subcommand name, if any).
@@ -46,7 +45,7 @@ async function main(): Promise<ExitCode> {
   if (globalFlags.unknown.length > 0) {
     console.error(
       `[zhi] Unknown option(s): ${globalFlags.unknown.join(", ")}` +
-        `\n  Usage: zhi [command] [--dry-run] [--force] [--print]`,
+        `\n  Usage: zhi [command] [--dry-run] [--force]`,
     );
     return ExitCode.USAGE;
   }
@@ -91,7 +90,6 @@ function printHelp(): void {
     "Options:",
     "  --dry-run     Preview actions without executing",
     "  --force       Override safety guards",
-    "  --print       Print-only mode (no side effects)",
     "",
     "Exit codes:",
     "  0  OK         Operation succeeded",
