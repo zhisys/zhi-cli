@@ -404,7 +404,8 @@ dikeluarkan, lihat §1). Bentuknya:
     "functions": [
       {
         "func": "scanFiles",              // nama function
-        "line": 22,                       // baris deklarasi (1-based)
+        "startLine": 22,                  // baris deklarasi function (1-based)
+        "endLine": 77,                    // baris akhir blok function (1-based)
         "status": "warn",                 // worst status aturan berbasis FUNCTION
         "details": [
           { "rule": "jsdoc-tags", "line": 22, "message": "scanFiles: missing @param, missing @returns" }
@@ -419,7 +420,8 @@ dikeluarkan, lihat §1). Bentuknya:
     "functions": [
       {
         "func": "doThing",
-        "line": 7,
+        "startLine": 7,
+        "endLine": 42,
         "status": "error",
         "details": [
           { "rule": "no-any", "line": 42, "message": "x: any" }
@@ -443,7 +445,8 @@ export interface AuditDetail {
 
 export interface AuditFunctionFinding {
   func: string;              // nama function
-  line: number;              // baris deklarasi (1-based)
+  startLine: number;         // baris deklarasi function (1-based)
+  endLine: number;           // baris akhir blok function (1-based)
   status: AuditStatus;
   details: AuditDetail[];    // aturan berbasis FUNCTION; [] bila `ok`
 }
@@ -469,7 +472,8 @@ export interface AuditFunctionsFlags {
 | `moduleDetails` | `AuditDetail[]` | Temuan aturan berbasis **file** (konvensi modul & konstanta). Default `[]` |
 | `functions` | `AuditFunctionFinding[]` | Temuan per-function. File tanpa function declaration tidak termuat di array |
 | — `func` | `string` | Nama function |
-| — `line` | `number` | Baris deklarasi function (1-based) |
+| — `startLine` | `number` | Baris deklarasi function (1-based) |
+| — `endLine` | `number` | Baris akhir blok function (1-based) |
 | — `status` | `AuditStatus` | Worst status aturan berbasis function |
 | — `details` | `AuditDetail[]` | Temuan aturan berbasis function. Default `[]` |
 | `AuditDetail.rule` | `string` | Slug aturan |
@@ -580,7 +584,7 @@ zhi audit:functions --folder src/functions
 | File | Aksi |
 |---|---|
 | `src/cli/commands/audit-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`, `--folder` [§4a, Fix #9]) + `handleAuditFunctions(argv): Promise<ExitCode>`. Pola sama dengan `doctor.ts`. Handler memuat loop per-file: untuk tiap target, panggil `auditFunctions(rel, content)` → menghasilkan satu `AuditFileReport` (`file`, `status`, `moduleDetails` dari aturan-file, `functions[]` dari aturan-per-function). File tanpa function declaration tidak menghasilkan report (dikeluarkan, §1). Bila `flags.folder` diberikan: panggil `scanFiles()` langsung, bypass `resolveAuditTargets()`. |
-| `src/types/audit.ts` (baru) | Tipe lengkap sesuai §4 `--print` (JSON): `AuditStatus`; `AuditDetail { rule, line, message }`; `AuditFunctionFinding { func, line, status, details }`; `AuditFileReport { file, status, moduleDetails, functions }`; `AuditFunctionsFlags { print, save, folder, unknown }`. `details` & `moduleDetails` default `[]` (bukan optional). Field `func` = nama function (unit audit, lihat §1); `moduleDetails` = wadah aturan berbasis file (bukan ditempel ke function pertama). `folder: string \| undefined` (Fix #9, §4a). |
+| `src/types/audit.ts` | Tipe lengkap sesuai §4 `--print` (JSON): `AuditStatus`; `AuditDetail { rule, line, message }`; `AuditFunctionFinding { func, startLine, endLine, status, details }`; `AuditFileReport { file, status, moduleDetails, functions }`; `AuditFunctionsFlags { print, save, unknown }`. `details` & `moduleDetails` default `[]` (bukan optional). `startLine` = baris deklarasi function, `endLine` = baris akhir blok (keduanya 1-based). Field `func` = nama function (unit audit, lihat §1); `moduleDetails` = wadah aturan berbasis file (bukan ditempel ke function pertama). |
 | `src/functions/audit-rules.ts` (baru) | Kumpulan aturan sebagai fungsi pure-per-aturan. Dua scope: (a) **per-function** — menerima nama function + slice baris function-nya (baris deklarasi → akhir blok), dipakai aturan tipe/I/O/penamaan/dokumentasi/state; (b) **per-file** — menerima isi file utuh, dipakai aturan konvensi modul & konstanta. Masing-masing aturan terisolasi agar mudah diuji & ditambah. Aturan regex-based (v1), siap di-gantikan AST (v2). Fungsi helper `extractFunctions(content): Array<{ name, startLine, endLine, exported }>` memotong slice per-function untuk scope (a). |
 | `src/functions/audit-targets.ts` (baru) | Membaca `.output/scan-file.json`, memvalidasi tiap entri adalah nama file flat (tanpa `/`), lalu membangun path target `src/functions/<nama>`. Pengecualian: `log.ts` & `output-dir.ts` (I/O write, di-*skip* dari aturan I/O tapi tetap dilaporkan). Bila file tidak ada → return `{ status: "missing" }`; bila ada entri bersubsisi → return `{ status: "invalid", offending: string[] }`. Handler (`audit-functions.ts`) memetakan `missing`/`invalid` → exit 1 + pesan instruksi. |
 | `src/cli/index.ts` | Tambah `case "audit:functions"` → `handleAuditFunctions(subcommandArgs)`. |

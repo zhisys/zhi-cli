@@ -32,8 +32,10 @@ export interface AuditDetail {
 export interface AuditFunctionFinding {
   /** Name of the function. */
   func: string;
-  /** 1-based declaration line of the function. */
-  line: number;
+  /** 1-based line of the function declaration. */
+  startLine: number;
+  /** 1-based line of the function's closing delimiter (end of block). */
+  endLine: number;
   /** Highest-severity status across this function's rules. */
   status: AuditStatus;
   /** Function-scoped rule findings. Empty array when status is `ok`. */
@@ -63,12 +65,5 @@ export interface AuditFileReport {
 export interface AuditFunctionsFlags {
   print: boolean;
   save: boolean;
-  /**
-   * Subdirectory to auto-scan before auditing (docs/id/commands/audit/
-   * functions.md §4a, Fix #9). `undefined` = flag not given → legacy
-   * `.output/scan-file.json` path. `--folder` without a value defaults to
-   * `"src"` (DEFAULT_SCAN_FOLDER, same as scan:file §5.1 folder.md).
-   */
-  folder: string | undefined;
   unknown: string[];
 }

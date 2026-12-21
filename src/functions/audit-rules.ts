@@ -635,7 +635,8 @@ export function auditFile(
 
     return {
       func: fn.name,
-      line: fn.startLine,
+      startLine: fn.startLine,
+      endLine: fn.endLine,
       status,
       details: hits.map((h) => ({ rule: h.rule, line: h.line, message: h.message })),
     };
