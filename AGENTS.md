@@ -34,25 +34,38 @@
 
 ## Repo Layout
 ```
-src/cli/            — CLI entry point and subcommand dispatch
-src/constants/      — shared constants (exit codes, config defaults)
-                      subfolders: shared/ · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
-src/functions/      — pure utility functions (no I/O, no state)
-                      subfolders: shared/ (incl. parse-flags.ts) · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
-src/types/          — type-only modules (interfaces & type aliases, no runtime code)
-                      subfolders: shared/ · commands/ (empty, 1:1 rule) · flags/ (empty, proposal rule)
+src/cli/            — CLI entry point and subcommand dispatch (handlers live here,
+                      one file per subcommand: audit-functions, doctor, log, scan-file)
+src/functions/      — execution logic, subfolders:
+                      shared/    cross-command utilities (ensure-zhi-dir, parse-flags)
+                      commands/  single-command domain logic (audit-rules, audit-targets,
+                                  doctor, log, scan-file)
+                      flags/     flag implementations (save = --save helper)
+src/constants/      — constants, subfolders:
+                      shared/    cross-command (exit-codes, gitignore-entries)
+                      commands/  single-command (log, scan-file)
+                      flags/     flag config (folder, limit, print, save — placeholders)
+src/types/          — type-only modules, subfolders:
+                      shared/    cross-command (cli, gitignore)
+                      commands/  single-command (audit-functions, doctor, log, scan-file)
+                      flags/     flag types (folder, limit, print, save — placeholders)
 scripts/            — build guards (postbuild-check.mjs)
 templates/          — copy-only data templates
 .output/            — scratch output dir (gitignored)
 dist/               — tsc output (gitignored)
 ```
 
-**File placement rule** (see `docs/id/src-structure.md` for full mapping):
-- `{functions|constants|types}/commands/` — only for files whose base name
-  (without `.ts`) exactly matches a file in `cli/commands/` (1:1 mapping).
-  Empty at present; all current files live in `shared/`.
-- `{functions|constants|types}/shared/` — shared utilities and domain logic
-  used by ≥2 subcommands.
-- `{functions|constants|types}/flags/` — only for files that have a
-  proposal at `docs/id/flags/<base-name>.md` (1:1 with the flag proposal).
-  Empty at present; `parse-flags.ts` stays in `functions/shared/`.
+**File placement rule** (full mapping & rationale: `docs/id/src-structure.md`):
+- `shared/` — modules imported by **≥2 different subcommands**.
+- `commands/` — modules that belong to **exactly one** subcommand. Base name
+  must be derivable from the command (e.g. `functions/commands/doctor.ts`
+  holds the logic for `zhi doctor`; `functions/commands/audit-rules.ts` +
+  `audit-targets.ts` both belong to `zhi audit:functions`).
+- `flags/` — modules that implement behaviour owned by a **flag**, one file
+  per flag proposal in `docs/id/flags/<base-name>.md` (e.g. `functions/flags/save.ts`
+  implements `--save`, matching `docs/id/flags/save.md`). A flag file is valid
+  only if that proposal exists.
+- One-command-only logic must NOT live in `shared/` — move it to the matching
+  `commands/`/`flags/` module. `shared/` may import from `commands/`/`flags/`
+  data (types/constants) but never from `functions/commands/` (domain logic).
+
