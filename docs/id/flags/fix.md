@@ -159,10 +159,12 @@ placeholder-nya).
   diperbaiki sekaligus.
 - Tidak membuat file di luar `src/{functions,constants,types}/{commands,flags}/` —
   bila ada base name yang perlu modul di `shared/`, itu out-of-scope.
-- Deteksi "sudah berisi logika nyata" berbasis heuristik: file >
-  N baris ATAU mengandung `export function`/`export const`
-  (bukan regex AST). File yang sengaja kosong (0 byte) dianggap
-  perlu diisi.
+- Deteksi "sudah berisi logika nyata" berbasis heuristik:
+  file > **1 baris** ATAU mengandung `export function`/`export const`
+  (bukan parsing AST `typescript`, cukup string-search). File yang
+  sengaja kosong (0 byte / 1 baris kosong) dianggap perlu diisi.
+  Bentuk placeholder acuan: JSDoc 8 baris + `export {};`
+  (contoh nyata: `src/types/flags/folder.ts`, 279 byte, Fix #3).
 - Tidak mem-*git commit* file yang dibuat — user tetap commit
   manual (atau `zhi sync` v2 akan mengisi bagian ini).
 
