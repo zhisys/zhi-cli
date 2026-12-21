@@ -178,8 +178,9 @@ placeholder-nya).
     `health.ts`, `init.ts` dibuat placeholder (base names ada di
     `COMMAND_BASE_NAMES` tapi modulnya belum ada di
     `constants/commands/`).
-  - `types/commands/audit-functions.ts` **sudah ada** (sejak
-    Fix #4 — tipe `AuditFinding[]`); `--fix` tidak menyentuh,
+  - `types/commands/audit-functions.ts` **sudah ada** (JSDoc:
+    "Type-only module: no runtime values" — sejak implementasi
+    `audit:functions` v1, Fix #4); `--fix` tidak menyentuh,
     `[skip]` di output.
   - Tiap base name di `COMMAND_BASE_NAMES` & `FLAG_BASE_NAMES`
     sudah punya modul placeholder di ketiga kategori
