@@ -135,10 +135,10 @@ placeholder-nya).
 
 | Daftar | Base name | Modul yang dibuat `--fix` | Status terkini |
 |---|---|---|---|
-| `COMMAND_BASE_NAMES` | `init` | `constants/commands/init.ts` | **belum ada** → dibuat placeholder |
-| `COMMAND_BASE_NAMES` | `audit-functions` | `constants/commands/audit-functions.ts` | **belum ada** → dibuat placeholder |
-| `COMMAND_BASE_NAMES` | `health` | `constants/commands/health.ts` | **belum ada** → dibuat placeholder |
-| `COMMAND_BASE_NAMES` | `doctor`, `log`, `scan-file` | `constants/commands/{doctor,log,scan-file}.ts` | sudah ada & berisi logika nyata → `[skip]`, tidak disentuh |
+| `COMMAND_BASE_NAMES` | `init` | `functions/commands/init.ts`, `constants/commands/init.ts`, `types/commands/init.ts` | `constants/commands/init.ts` & `functions/commands/init.ts` **belum ada** → dibuat placeholder; `types/` sudah ada → `[skip]` |
+| `COMMAND_BASE_NAMES` | `audit-functions` | `constants/commands/audit-functions.ts` | **belum ada** → dibuat placeholder (`functions/` & `types/` sudah ada sejak Fix #4 → `[skip]`) |
+| `COMMAND_BASE_NAMES` | `health` | `constants/commands/health.ts` | **belum ada** → dibuat placeholder (`functions/` & `types/` sudah ada sejak Fix #11 → `[skip]`) |
+| `COMMAND_BASE_NAMES` | `doctor`, `log`, `scan-file` | modul di ketiga kategori | semua sudah ada & berisi logika nyata → `[skip]`, tidak disentuh |
 | `COMING_FLAGS` (`fix`) | `fix` | `functions/flags/fix.ts`, `constants/flags/fix.ts`, `types/flags/fix.ts` | **belum ada** (hanya proposal) → dibuat placeholder |
 | `IMPLEMENTED_FLAGS` | `folder`, `limit`, `print`, `save` | modul di ketiga kategori | sudah ada & berisi logika nyata → `[skip]` |
 
@@ -191,18 +191,23 @@ placeholder-nya).
 
 ```
 [zhi health --fix]
-  [ok]    fix created constants/commands/audit-functions.ts
-  [ok]    fix created constants/commands/health.ts
+  [ok]    fix created functions/commands/init.ts
   [ok]    fix created constants/commands/init.ts
-  [skip]  fix constants/commands/doctor.ts already has content
-  [skip]  fix constants/commands/log.ts already has content
-  [skip]  fix constants/commands/scan-file.ts already has content
+  [skip]  fix types/commands/init.ts already has content
+  [ok]    fix created constants/commands/audit-functions.ts
+  [skip]  fix functions/commands/audit-functions.ts already has content
+  [skip]  fix types/commands/audit-functions.ts already has content
+  [ok]    fix created constants/commands/health.ts
+  [skip]  fix functions/commands/health.ts already has content
+  [skip]  fix types/commands/health.ts already has content
+  [skip]  fix functions/commands/doctor.ts already has content
+  ... (doctor/log/scan-file × 3 kategori → [skip])
   [ok]    fix created functions/flags/fix.ts
   [ok]    fix created constants/flags/fix.ts
   [ok]    fix created types/flags/fix.ts
   [skip]  fix functions/flags/folder.ts already has content
   ... (folder/limit/print/save × 3 kategori → [skip])
-  11 file(s) created, 12 file(s) skipped
+  8 file(s) created, 16 file(s) skipped
 ```
 
 ## 6. Dampak terhadap Kode
