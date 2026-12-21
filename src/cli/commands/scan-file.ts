@@ -1,6 +1,7 @@
 /**
  * Handler for `zhi scan:file` — see docs/id/commands/scan/file.md.
  * `--folder` — see docs/id/flags/folder.md.
+ * `--paths` — opt-out to path-list mode (default is detail symbol mode).
  */
 
 import fs from "node:fs";
@@ -34,7 +35,7 @@ export interface ScanFileFlags {
   limit: number | undefined;
   print: boolean;
   save: boolean;
-  symbols: boolean;
+  paths: boolean; // --paths: opt-out to path-list mode (default = detail symbol)
   unknown: string[];
 }
 
@@ -46,7 +47,7 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
     limit: undefined,
     print: false,
     save: false,
-    symbols: false,
+    paths: false,
     unknown: [],
   };
 
@@ -62,10 +63,17 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
         flags.save = true;
         i += 1;
         break;
-      case "--symbols":
-        flags.symbols = true;
+      case "--paths":
+        flags.paths = true;
         i += 1;
         break;
+      case "--symbols": {
+        // --symbols was removed in 2026-12-22 (detail symbol is now default).
+        // Treat as unknown → USAGE (2).
+        flags.unknown.push("--symbols");
+        i += 1;
+        break;
+      }
       case "--folder": {
         // --folder is value-taking with a default (docs/id/flags/folder.md §5.1):
         //   --folder          → DEFAULT_SCAN_FOLDER ("src")
@@ -182,13 +190,14 @@ function mapScanError(message: string): ExitCode {
 /**
  * Builds the `.output/` file name for `--save` on `zhi scan:file`
  * (docs/id/flags/save.md §4a):
- *   `--folder src/functions` → `scan-file_src_functions.json`
- *   `--folder` (default src)  → `scan-file_src.json`
- *   no `--folder`             → `scan-file.json` (legacy, unchanged)
- * In symbols mode the base is `scan-file-symbols` instead of `scan-file`.
+ *   detail mode (default), no `--folder`       → `scan-file.json`
+ *   detail mode, `--folder src/functions`       → `scan-file_src_functions.json`
+ *   paths mode (`--paths`), no `--folder`       → `scan-file-paths.json`
+ *   paths mode, `--folder src/functions`        → `scan-file-paths_src_functions.json`
  * Slash separators (`/` and `\`) become underscores.
  */
-function scanSaveName(base: "scan-file" | "scan-file-symbols", folder: string | undefined): string {
+function scanSaveName(mode: "detail" | "paths", folder: string | undefined): string {
+  const base = mode === "paths" ? "scan-file-paths" : "scan-file";
   if (folder === undefined) return `${base}.json`;
   const suffix = folder.split(/[\\/]/).join("_");
   return `${base}_${suffix}.json`;
@@ -202,7 +211,7 @@ export async function handleScanFile(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi scan:file] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi scan:file [--ext <ext>]... [--root <path>] [--folder <dir>] [--limit <n>] [--print] [--save] [--symbols]` +
+        `\n  Usage: zhi scan:file [--ext <ext>]... [--root <path>] [--folder <dir>] [--limit <n>] [--paths] [--print] [--save]` +
         `\n  Note: --folder and --root are mutually exclusive (docs/id/flags/folder.md §4).`,
     );
     return ExitCode.USAGE;
@@ -237,8 +246,9 @@ export async function handleScanFile(
   // to resolve file paths in symbol mode and to compute the envelope root.
   const scanBase = flags.folder ?? flags.root ?? process.cwd();
 
-  // --- Symbol mode (§4.2) ---
-  if (flags.symbols) {
+  // --- Detail symbol mode (default, §4.2) ---
+  // `--paths` opts out to path-list mode; without it, detail symbol is default.
+  if (!flags.paths) {
     // Re-scan without limit to get the true pre-truncation total when
     // --limit was given:
     const allFiles = await scanFiles({
@@ -327,7 +337,7 @@ export async function handleScanFile(
     if (flags.save) {
       let saved: string | undefined;
       try {
-        saved = saveJsonFile(scanSaveName("scan-file-symbols", flags.folder), output);
+        saved = saveJsonFile(scanSaveName("detail", flags.folder), output);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi scan:file] could not save to .output/: ${message}`);
@@ -345,7 +355,7 @@ export async function handleScanFile(
     return ExitCode.OK;
   }
 
-  // --- Path-list mode (default) ---
+  // --- Path-list mode (opt-out via --paths, §4.1) ---
   if (result.length === 0 && !flags.save) {
     console.error("[zhi scan:file] (no files matched)");
     return ExitCode.OK;
@@ -362,7 +372,7 @@ export async function handleScanFile(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile(scanSaveName("scan-file", flags.folder), [...result]);
+      saved = saveJsonFile(scanSaveName("paths", flags.folder), [...result]);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi scan:file] could not save to .output/: ${message}`);

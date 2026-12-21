@@ -26,7 +26,8 @@ export interface ScanOptions {
 export type ScanResult = readonly string[];
 
 // ---------------------------------------------------------------------------
-// Symbol mode (`--symbols`) — see docs/id/commands/scan/file.md §4.2
+// Detail symbol mode (default output) — see docs/id/commands/scan/file.md §4.2
+// `--paths` opts out to path-list mode; without it, detail symbol is default.
 // ---------------------------------------------------------------------------
 
 export type SymbolKind = "type" | "interface";
@@ -91,9 +92,10 @@ export interface ScannedFileSymbols {
 }
 
 /**
- * Top-level JSON envelope for `zhi scan:file --symbols --print`.
- * Carries the scan context alongside the per-file symbol inventory so
- * consumers can verify the scan matched the parameters they requested.
+ * Top-level JSON envelope for `zhi scan:file --print`
+ * (detail symbol mode, default). Carries the scan context alongside
+ * the per-file symbol inventory so consumers can verify the scan
+ * matched the parameters they requested.
  */
 export interface ScanFileJsonOutput {
   /** The `--root` value actually used (default: CWD, resolved to a
