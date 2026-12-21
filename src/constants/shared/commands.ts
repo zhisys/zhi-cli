@@ -35,23 +35,23 @@ export type CommandBaseName = (typeof COMMAND_BASE_NAMES)[number];
  * - `flag: null` — the flag is NOT accepted by this command;
  *   `note` explains why (removed, rejected by design, …).
  *
- * An optional `commingFlag` (only meaningful when `flag` names a
+ * An optional `comingFlag` (only meaningful when `flag` names a
  * flag that is not yet implemented) carries the same reference as
- * `COMMING_FLAGS[].commingFlag` in `src/constants/shared/flags.ts`.
+ * `COMING_FLAGS[].comingFlag` in `src/constants/shared/flags.ts`.
  */
 export type CommandFlagEntry =
   | {
       flag: FlagBaseName;
-      /** Why this flag is unavailable for this command (required when `flag` names a comming flag). */
+      /** Why this flag is unavailable for this command (required when `flag` names a coming flag). */
       note?: string;
       /** Reference to the proposal / changelog entry for a not-yet-implemented flag. */
-      commingFlag?: string;
+      comingFlag?: string;
     }
   | {
       flag: null;
       /** Explanation of why the (unnamed) flag is unavailable. */
       note: string;
-      commingFlag?: undefined;
+      comingFlag?: undefined;
     };
 
 export interface CommandFlagCombination {
@@ -97,7 +97,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
       {
         flag: "fix",
         note: "not yet implemented",
-        commingFlag: "docs/id/flags/fix.md (proposal — zhi health --fix)",
+        comingFlag: "docs/id/flags/fix.md (proposal — zhi health --fix)",
       },
       { flag: "print" },
       { flag: "save" },
