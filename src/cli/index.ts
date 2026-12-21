@@ -86,19 +86,6 @@ async function main(): Promise<ExitCode> {
   }
 }
 
-/**
- * One-line description per subcommand, keyed by `cli/commands/` file
- * base name (the same names used in `COMMAND_FLAG_MATRIX.command`).
- */
-const COMMAND_DESCRIPTIONS: Record<string, string> = {
-  "log": "Show recorded command history (see .zhi/log.json)",
-  "scan-file": "Scan for .ts/.tsx files (or --ext …) in the project",
-  "doctor": "Diagnose the environment (Node, build tooling, layout)",
-  "health": "Verify src/ structure against docs/id/src-structure.md",
-  "init": "Scaffold per-project zhi state (.zhi.json, .zhi/, .gitignore, CHANGELOG_FIXES.md)",
-  "audit-functions": "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi scan:file)",
-};
-
 function formatFlag(entry: (typeof COMMAND_FLAG_MATRIX)[number]["flags"][number]): string {
   if (entry.flag === null) {
     // Unavailable flag — bullet + note explaining why.
@@ -132,8 +119,7 @@ function printHelp(): void {
       combo.command === "audit-functions" ? "audit:functions"
       : combo.command === "scan-file" ? "scan:file"
       : combo.command;
-    const desc = COMMAND_DESCRIPTIONS[combo.command];
-    lines.push(`  ${displayKey.padEnd(16)} ${desc ?? ""}`);
+    lines.push(`  ${displayKey.padEnd(16)} ${combo.description}`);
 
     const flags = combo.flags;
     if (flags.length > 0) {

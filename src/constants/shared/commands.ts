@@ -56,6 +56,8 @@ export type CommandFlagEntry =
 
 export interface CommandFlagCombination {
   command: CommandBaseName;
+  /** One-line description for help output. */
+  description: string;
   flags: readonly CommandFlagEntry[];
 }
 
@@ -74,6 +76,8 @@ export interface CommandFlagCombination {
 export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "audit-functions",
+    description:
+      "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi scan:file)",
     flags: [
       { flag: "folder" },
       { flag: "print" },
@@ -86,6 +90,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   },
   {
     command: "doctor",
+    description: "Diagnose the environment (Node, build tooling, layout)",
     flags: [
       { flag: "print" },
       { flag: "save" },
@@ -93,6 +98,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   },
   {
     command: "health",
+    description: "Verify src/ structure against docs/id/src-structure.md",
     flags: [
       {
         flag: "fix",
@@ -105,6 +111,8 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   },
   {
     command: "init",
+    description:
+      "Scaffold per-project zhi state (.zhi.json, .zhi/, .gitignore, CHANGELOG_FIXES.md)",
     flags: [
       { flag: "print" },
       {
@@ -115,6 +123,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   },
   {
     command: "log",
+    description: "Show recorded command history (see .zhi/log.json)",
     flags: [
       { flag: "force" },
       { flag: "limit" },
@@ -129,6 +138,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   },
   {
     command: "scan-file",
+    description: "Scan for .ts/.tsx files (or --ext …) in the project",
     flags: [
       { flag: "ext" },
       { flag: "folder" },
