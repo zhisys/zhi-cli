@@ -16,7 +16,9 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { COMMAND_BASE_NAMES } from "../../constants/shared/commands.js";
+import {
+  COMMAND_BASE_NAMES,
+} from "../../constants/shared/commands.js";
 import {
   COMING_FLAGS,
   IMPLEMENTED_FLAGS,
@@ -490,6 +492,39 @@ function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
           })),
     ),
   );
+
+  // cmd-excess: files in functions/commands/ not in COMMAND_BASE_NAMES.
+  const declaredCommands = new Set<string>(COMMAND_BASE_NAMES);
+  const excessFn = fnFiles.filter((name) => !declaredCommands.has(name));
+  results.push(
+    makeCheck(
+      "cmd-excess",
+      excessFn.length === 0 ? "ok" : "error",
+      excessFn.length === 0
+        ? "all files in functions/commands/ are declared in COMMAND_BASE_NAMES"
+        : `not in COMMAND_BASE_NAMES: ${excessFn.join(", ")} �� add to src/constants/shared/commands.ts or move to shared/`,
+    ),
+  );
+
+  // cmd-missing-*: declared commands without a module in a category.
+  for (const category of ["functions", "constants", "types"] as const) {
+    const files = ctx.categoryFiles[`${category}/commands`] ?? [];
+    const fileSet = new Set(files);
+    const missing = COMMAND_BASE_NAMES.filter((name) => !fileSet.has(name));
+    const suffix = category === "constants" ? "const" : "types";
+    results.push(
+      ...makeChecks(
+        `cmd-missing-${category === "functions" ? "fn" : suffix}`,
+        missing.length === 0
+          ? [{ status: "ok" as HealthStatus, detail: `every command in COMMAND_BASE_NAMES has ${category}/commands/ module` }]
+          : missing.map((name) => ({
+              status: "warn" as HealthStatus,
+              detail: `${category}/commands/${name}.ts missing (declared in COMMAND_BASE_NAMES)`,
+            })),
+      ),
+    );
+  }
+
   return results;
 }
 
@@ -517,11 +552,11 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
     );
   }
 
-  // Orphan proposals: doc without any module.
-  const moduleNames = new Set(
+  // Orphan proposals: doc without any module in any category.
+  const allFlagModules = new Set(
     CATEGORIES.flatMap((category) => ctx.categoryFiles[`${category}/flags`] ?? []),
   );
-  const orphans = ctx.flagProposals.filter((name) => !moduleNames.has(name));
+  const orphans = ctx.flagProposals.filter((name) => !allFlagModules.has(name));
   results.push(
     ...makeChecks(
       "flag-orphan-proposal",
@@ -533,6 +568,49 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
           })),
     ),
   );
+
+  // flag-excess: files in */flags/ that are neither in the declared lists
+  // nor have a proposal doc.
+  const declaredFlags = new Set<string>([
+    ...IMPLEMENTED_FLAGS,
+    ...COMING_FLAGS.map((entry) => entry.flag),
+  ]);
+  const knownFlags = new Set([...declaredFlags, ...ctx.flagProposals]);
+  const allFlagFiles = CATEGORIES.flatMap(
+    (category) => ctx.categoryFiles[`${category}/flags`] ?? [],
+  );
+  const excessFlags = [...new Set(allFlagFiles)].filter(
+    (name) => !knownFlags.has(name),
+  );
+  results.push(
+    makeCheck(
+      "flag-excess",
+      excessFlags.length === 0 ? "ok" : "error",
+      excessFlags.length === 0
+        ? "all files in */flags/ are declared in shared/flags.ts or have a proposal"
+        : `not declared and no proposal: ${excessFlags.join(", ")} — add to IMPLEMENTED_FLAGS/COMING_FLAGS in src/constants/shared/flags.ts or create docs/id/flags/<name>.md`,
+    ),
+  );
+
+  // flag-missing-*: declared flags without a module in a specific category.
+  for (const category of CATEGORIES) {
+    const files = ctx.categoryFiles[`${category}/flags`] ?? [];
+    const fileSet = new Set(files);
+    const missing = [...declaredFlags].filter((name) => !fileSet.has(name));
+    const label = category === "functions" ? "fn" : category === "constants" ? "const" : "types";
+    results.push(
+      ...makeChecks(
+        `flag-missing-${label}`,
+        missing.length === 0
+          ? [{ status: "ok" as HealthStatus, detail: `every declared flag has ${category}/flags/ module` }]
+          : missing.map((name) => ({
+              status: "warn" as HealthStatus,
+              detail: `${category}/flags/${name}.ts missing (declared in shared/flags.ts)`,
+            })),
+      ),
+    );
+  }
+
   return results;
 }
 

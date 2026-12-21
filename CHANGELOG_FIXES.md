@@ -4,6 +4,25 @@ Riwayat perbaikan zhi-cli. Terbaru di atas, terlama di bawah.
 
 <!-- ENTRI BARU DI BAWAH BARIS INI -->
 
+## Fix #14 — `zhi health`: tambah cek `cmd-excess`, `cmd-missing-*`, `flag-excess`, `flag-missing-*`
+
+`zhi health` v1 (Fix #11) hanya mengecek arah satu: file di `*/commands/`/`*/flags/`
+harus ada deklarasi (rule 1:1). Tidak ada check untuk arah berlawanan
+(direksi "tidak seharusnya ada" & "harus ada per kategori"). Fix #14
+menambah 8 check baru.
+
+| | |
+|---|---|
+| **Tanggal** | 2026-12-22 |
+| **File** | `src/functions/commands/health.ts` (`checkCommand1to1` + `checkFlag1to1` diperluas: `cmd-excess`, `cmd-missing-fn/const/types`, `flag-excess`, `flag-missing-fn/const/types`), `docs/id/commands/health.md` (§3.2 & §3.3 tabel check diperluas) |
+| **Masalah** | (1) `src/types/flags/test.ts` liar (tidak terdaftar di `shared/flags.ts`, tidak punya proposal) → hanya `flag-1to1-types` error generik, tidak menyebut path file; (2) `src/types/flags/fix.ts` dihapus sementara → tidak ada check yang menangkapnya karena `flag-orphan-proposal` hanya cek "≥1 modul di mana pun"; (3) modul command/flag yang hilang di salah satu kategori tidak terdeteksi |
+| **Akar** | Check v1 dirancang untuk state awal saat semua modul sudah ada; arah "harus ada per kategori" dan "tidak boleh ada file liar" belum diimplementasikan |
+| **Fix** | `cmd-excess`: file di `functions/commands/` yang bukan anggota `COMMAND_BASE_NAMES` → `error`. `cmd-missing-{fn,const,types}`: base name di `COMMAND_BASE_NAMES` tanpa modul di kategori tertentu → `warn`. `flag-excess`: file di `*/flags/` yang tidak terdaftar di `IMPLEMENTED_FLAGS` ∪ `COMING_FLAGS` dan tidak punya proposal → `error` (menangkap `test.ts`). `flag-missing-{fn,const,types}`: flag terdaftar di `shared/flags.ts` tanpa modul di kategori tertentu → `warn` (menangkap `fix.ts` terhapus dari `types/`) |
+| **Verifikasi** | `tsc --noEmit` + `npm run build` hijau. Skenario `test.ts` liar → `[error] flag-excess: not declared and no proposal: test`, exit 1. Skenario `fix.ts` dihapus dari `types/` → `[warn] flag-missing-types: types/flags/fix.ts missing`, exit 0 (warn tidak memengaruhi exit code). State repo normal: 53 total check (37 ok / 15 warn / 0 error / 1 skip) — 15 warn dari `flag-missing-*` karena `ext`, `force`, `paths`, `root`, `since` terdaftar di `IMPLEMENTED_FLAGS` tapi modul belum ada di ketiga kategori |
+| **Pelajaran** | (1) Check "≥1 modul di mana pun" (`flag-orphan-proposal`) tidak cukup — perlu cek per kategori untuk menangkap modul yang hilang di salah satu kategori; (2) `flag-excess` mendeteksi file liar lebih spesifik daripada `flag-1to1-*` generik — pesan menyebut nama file secara eksplisit; (3) `IMPLEMENTED_FLAGS` yang belum di-*gap-fill* oleh `--fix` (karena tidak punya proposal) akan selalu memunculkan `warn` `flag-missing-*` — ini sinyal bahwa modul perlu dibuat manual atau proposal perlu dibuat |
+| **Log Keyword** | `cmd-excess`, `cmd-missing-fn`, `flag-excess`, `flag-missing-types`, `zhi health`, `COMMAND_BASE_NAMES`, `IMPLEMENTED_FLAGS`, `COMING_FLAGS`, `docs/id/commands/health.md §3.2/§3.3` |
+| **Deploy** | ✅ LIVE 2026-12-22 (commit lokal; push belum) |
+
 ## Fix #13 — Pindahkan `audit-rules.ts` & `audit-targets.ts` dari `functions/commands/` ke `functions/shared/`; kosongkan allow-list
 
 `audit-rules` & `audit-targets` tidak memenuhi rule 1:1 `commands/`

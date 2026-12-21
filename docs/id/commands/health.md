@@ -125,6 +125,10 @@ hanya sah bila base name-nya **persis sama** dengan file di
 | `cmd-1to1-const` | tiap file di `constants/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` (tidak ada allow-list di `constants/` — konstanta domain `audit:functions` saat ini di `constants/commands/scan-file.ts`, nama sah 1:1 dengan `cli/commands/scan-file.ts`) |
 | `cmd-1to1-types` | tiap file di `types/commands/` → ada di `cli/commands/` | base name `X` tak ada di `cli/commands/` → `error` |
 | `cmd-orphan` | file di `cli/commands/` tanpa counter-pair di `functions/commands/` | ada `cli/commands/X.ts` tapi tidak ada `functions/commands/X.ts` → `warn` (bukan `error`: handler boleh self-contained; `src-structure.md` §2 mengharuskan modul placeholder — jadi `warn` mengingatkan untuk menambah placeholder. `audit-functions` kini sudah punya placeholder, jadi `warn` hilang) |
+| `cmd-excess` | file di `functions/commands/` yang base name-nya **bukan** anggota `COMMAND_BASE_NAMES` (`src/constants/shared/commands.ts`) | file `X` ada di `functions/commands/` tapi `X` tidak ada di `COMMAND_BASE_NAMES` → `error` (memasuki folder `commands/` harus didaftarkan di `shared/commands.ts` — mencegah file liar tanpa deklarasi) |
+| `cmd-missing-fn` | base name di `COMMAND_BASE_NAMES` tanpa modul di `functions/commands/` | ada `X` di `COMMAND_BASE_NAMES` tapi tidak ada `functions/commands/X.ts` → `warn` (placeholder dibutuhkan untuk rule 1:1 — sama dengan `cmd-orphan` tapi arah berlawanan: deklarasi ada, modul belum) |
+| `cmd-missing-const` | base name di `COMMAND_BASE_NAMES` tanpa modul di `constants/commands/` | ada `X` di `COMMAND_BASE_NAMES` tapi tidak ada `constants/commands/X.ts` → `warn` |
+| `cmd-missing-types` | base name di `COMMAND_BASE_NAMES` tanpa modul di `types/commands/` | ada `X` di `COMMAND_BASE_NAMES` tapi tidak ada `types/commands/X.ts` → `warn` |
 
 
 > **Allow-list** (keputusan #9): `[]` — kosong sejak Fix #13
@@ -145,7 +149,11 @@ hanya sah bila ada proposal `docs/id/flags/<base-name>.md`.
 | `flag-1to1-fn` | tiap file di `functions/flags/` → ada `docs/id/flags/X.md` | tak ada proposal → `error` |
 | `flag-1to1-const` | tiap file di `constants/flags/` → ada proposal | tak ada proposal → `error` |
 | `flag-1to1-types` | tiap file di `types/flags/` → ada proposal | tak ada proposal → `error` |
-| `flag-orphan-proposal` | tiap proposal di `docs/id/flags/` punya ≥1 modul di `*/flags/` | proposal tanpa modul → `warn` (placeholder model `src-structure.md` §9 — sah, tapi mengingatkan proposal belum diimplementasi) |
+| `flag-orphan-proposal` | tiap proposal di `docs/id/flags/` punya ≥1 modul di `*/flags/` | proposal tanpa modul di ketiga kategori → `warn` (placeholder model `src-structure.md` §9 — sah, tapi mengingatkan proposal belum diimplementasi) |
+| `flag-excess` | file di `*/flags/` yang base name-nya tidak terdaftar di `IMPLEMENTED_FLAGS` ∪ `COMING_FLAGS` (`src/constants/shared/flags.ts`) dan tidak punya proposal `docs/id/flags/X.md` | file `X.ts` ada di salah satu `*/flags/` tapi `X` tidak muncul di daftar mana pun → `error` (file liar tanpa deklarasi — mis. `test.ts` yang tidak terdaftar di `shared/flags.ts` dan tidak punya proposal) |
+| `flag-missing-fn` | flag di `COMING_FLAGS` ∪ `IMPLEMENTED_FLAGS` tanpa modul di `functions/flags/` | ada `X` di daftar `shared/flags.ts` tapi tidak ada `functions/flags/X.ts` → `warn` |
+| `flag-missing-const` | flag di daftar tanpa modul di `constants/flags/` | tidak ada `constants/flags/X.ts` → `warn` |
+| `flag-missing-types` | flag di daftar tanpa modul di `types/flags/` | tidak ada `types/flags/X.ts` → `warn` (mis. `fix.ts` dihapus dari `types/flags/` — `COMING_FLAGS` tetap memuat `fix`, tapi modul di `types/` hilang) |
 
 > **`parse-flags.ts`** — sesuai `src-structure.md` §2 & §5 #3,
 > `functions/shared/parse-flags.ts` **tidak** masuk `flags/` karena
