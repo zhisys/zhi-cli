@@ -4,9 +4,9 @@
  */
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
-import { runDoctorChecks } from "../../functions/shared/doctor-checks.js";
+import { runDoctorChecks } from "../../functions/commands/doctor-checks.js";
 import { saveJsonFile } from "../../functions/shared/output-dir.js";
-import type { DoctorCheck, DoctorFlags } from "../../types/shared/doctor.js";
+import type { DoctorCheck, DoctorFlags } from "../../types/commands/doctor.js";
 
 /**
  * Parsed arguments specific to `zhi doctor`.

@@ -23,7 +23,7 @@ import type {
   AuditDetail,
   AuditFileReport,
   AuditStatus,
-} from "../../types/shared/audit.js";
+} from "../../types/commands/audit-functions.js";
 
 // ---------------------------------------------------------------------------
 // Plumb

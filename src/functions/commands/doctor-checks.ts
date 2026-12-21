@@ -10,8 +10,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { findProjectRoot } from "./ensure-zhi-dir.js";
-import type { DoctorCheck } from "../../types/shared/doctor.js";
+import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
+import type { DoctorCheck } from "../../types/commands/doctor.js";
 
 // ---------------------------------------------------------------------------
 // Context passed to every check (keeps them pure-ish, testable)
