@@ -80,7 +80,7 @@ zhi ai test --save              # hasil test → .output/ai-test.json
 |---|---|---|
 | 1 | Apakah `zhi ai` memanggil LLM? | **Tidak.** `setup`/`test` hanya menyiapkan state & memvalidasi output. LLM dipakai agen/layers lain. Menjaga deterministik & tanpa API-key. |
 | 2 | Subcommand apa saja di v1? | **`setup` & `test` saja.** `setup` = siapkan lingkungan AI-ready; `test` = validasi output. Subcommand lain (`context`, `summarize`, `ask`) → v2 (§8). |
-| 3 | Apa yang `setup` lakukan? | (a) verifikasi envelope `ts-scan`/`ts-functions` bisa di-generate & `JSON.parse()`-able; (b) tulis state `.zhi/ai.json` (`AiState`: folder, generatedAt, entrypoint); (c) generate `.output/ai-context.json` (entrypoint = snapshot `AiContextPayload` v1, ringkas — struktur + audit + git, tanpa isi file). |
+| 3 | Apa yang `setup` lakukan? | (a) verifikasi envelope `ts-scan`/`ts-functions` bisa di-generate & `JSON.parse()`-able; (b) **verify-ai-config**: bila `.zhi.json` tak punya blok `ai.{baseUrl,model}` (atau kosong) → **langsung tulis default** `ai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" }` (merge, field lain tak disentuh); cek `AI_API_KEY` di `.env` (missing → step error, tak bisa di-generate); (c) tulis state `.zhi/ai.json` (`AiState`: folder, generatedAt, entrypoint); (d) generate `.output/ai-context.json` (entrypoint = snapshot `AiContextPayload` v1, ringkas — struktur + audit + git, tanpa isi file). |
 | 4 | Apa yang `test` lakukan? | Suite uji non-LLM terhadap output zhi: (a) `--print` envelope parseable & `summary.files` ≡ `reports.length`, `summary.functions` ≡ total `functions`; (b) tak ada dependensi LLM/API-key di `src/`; (c) aturan `AGENTS.md` §6 (perusak data) ter-maintain (list tak berubah); (d) exit code mengikuti hasil: semua pass → `0`, ada fail → `1`. |
 | 5 | `--folder`? | Ya untuk `setup` — membatasi snapshot ke subtree (default `src`), konsisten dengan `ts-scan`/`ts-functions` (§4a `functions.md`). `test` tak perlu `--folder` (menguji codebase, bukan folder tertentu). |
 | 6 | `--print`? | Ya — `setup` & `test` menghasilkan JSON bila `--print` (kontrak `print.md` §2 #3). Default teks. |
@@ -90,7 +90,7 @@ zhi ai test --save              # hasil test → .output/ai-test.json
 | 10 | Apakah mengubah state? | `setup` **ya** — menulis `.zhi/ai.json` + `.output/ai-context.json` (ini memang fungsi "setup"). `test` **tidak** — read-only (hanya `--save` tulis `.output/`). |
 | 11 | Tercatat di log? | **Ya** — auto-append `.zhi/log.json` (mekanisme global). |
 | 12 | Ukuran payload? | Terbatas: `setup` snapshot hanya merangkum (path, symbol, status, count) — tidak menyertakan isi file mentah (hindari context window blowup). Lihat §6. |
-| 13 | Config `AI_BASE_URL`/`AI_MODEL` di mana? | **`.zhi.json`** (committed, metadata per-project) — ditambah blok `ai: { baseUrl, model }`. Alasannya: (a) `.zhi.json` memang metadata committed (kebalikan `.zhi/` yang gitignored); (b) value-nya bukan rahasia, perlu bisa di-sync antar mesin sesuai `init.md` §2 #11; (c) `zhi ai setup` bisa memvalidasi & menulis default-nya. Tipe: `ZhiManifest` di `types/shared/manifest.ts` diperluas (`AiConfig`). |
+| 13 | Config `AI_BASE_URL`/`AI_MODEL` di mana? | **`.zhi.json`** (committed, metadata per-project) — blok `ai: { baseUrl, model }`. Alasannya: (a) `.zhi.json` memang metadata committed (kebalikan `.zhi/` yang gitignored); (b) value-nya bukan rahasia, perlu bisa di-sync antar mesin sesuai `init.md` §2 #11; (c) `zhi ai setup` **menulis default** bila blok `ai` belum ada / belum lengkap — user tak perlu mengisinya manual. Tipe: `ZhiManifest` di `types/shared/manifest.ts` diperluas (`AiConfig`). |
 | 14 | `AI_API_KEY` di mana? | **Hanya `.env`** (gitignored, `GITIGNORE_MANDATORY`) — rahasia tak boleh masuk `.zhi.json`. Dikonsumsi lewat var `process.env.AI_API_KEY`. |
 | 15 | Bagaimana `.env` dibaca? | Install package **`dotenv`** — satu-satunya cara standar Node untuk memuat `.env` ke `process.env` (Node 22 `--env-file` ada, tapi butuh flag launch; `dotenv` portable & tanpa side-effect bila file tak ada). `zhi ai setup` memuat `.env` via `dotenv.config()` lalu **hanya mengecek keberadaan** `AI_API_KEY` — nilai key tidak pernah dicetak/di-log. Check `no-llm-dep` (§4.2) di-update: `openai` + `dotenv` **diperbolehkan** sebagai dependensi AI (bukan pelanggaran); yang tetap dilarang = dependensi LLM lain (`anthropic`, `@google/ai`, `fetch` ke API LLM). |
 
@@ -106,12 +106,17 @@ state `.zhi/ai.json`, dan menghasilkan entrypoint `.output/ai-context.json`
 langkah (`[ok]`/`[skip]`/`[error]`), mirip `zhi init`.
 
 Langkah `verify-ai-config`:
-- `.zhi.json` → blok `ai.baseUrl` + `ai.model` ada & non-kosong (bila belum,
-  tulis default `{ "ai": { "baseUrl": "https://api.openai.com/v1",
-  "model": "gpt-4o-mini" } }` — atau tampilkan `[error]` bila `.zhi.json`
-  tidak bisa ditulis)
+- `.zhi.json` → bila blok `ai` **belum ada atau belum lengkap** (`baseUrl`
+  / `model` kosong), `setup` **langsung menuliskan default**
+  `{ "ai": { "baseUrl": "https://api.openai.com/v1",
+  "model": "gpt-4o-mini" } }` ke `.zhi.json` (merge, tanpa menyentuh field
+  lain). Pesan step: `added default ai config to .zhi.json`.
+  Step hanya `error` bila `.zhi.json` sama sekali tak bisa dibaca/ditulis
+  (mis. file korup / tidak ada project root).
 - `.env` → `AI_API_KEY` ada (via `dotenv`); **nilainya tidak pernah
-  dicetak** — pesan hanya `AI_API_KEY present` / `AI_API_KEY missing`
+  dicetak** — pesan hanya `AI_API_KEY present` / `AI_API_KEY missing`.
+  Bila missing → step `error` (ini memang perlu tindakan user — key
+  tidak bisa di-generate otomatis).
 
 ```ts
 export interface AiSetupResult {
@@ -307,12 +312,18 @@ npm i openai dotenv
 ```ts
 import { config as loadDotenv } from "dotenv";
 // 1. load .env → process.env.AI_API_KEY (tanpa mencetak nilainya)
-loadDotenv();
+loadDotenv({ path: "<projectRoot>/.env", quiet: true });
 // 2. baca .zhi.json → ai.baseUrl + ai.model (ZhiManifest.ai, §3 #13)
-// 3. validasi: baseUrl/model non-kosong; AI_API_KEY !== undefined
+// 3. BILA blok `ai` belum ada / baseUrl kosong / model kosong:
+//    → tulis default ke .zhi.json (merge, field lain utuh):
+//        manifest.ai = { baseUrl: "https://api.openai.com/v1",
+//                        model: "gpt-4o-mini" }
+//    → step "verify-ai-config" status "ok",
+//      pesan "added default ai config to .zhi.json"
+// 4. cek AI_API_KEY !== undefined
 //    - missing → step "verify-ai-config" status "error", pesan
 //      "AI_API_KEY missing di .env" (nilainya TIDAK dicetak)
-// 4. v2: new OpenAI({ baseURL: manifest.ai.baseUrl,
+// 5. v2: new OpenAI({ baseURL: manifest.ai.baseUrl,
 //        apiKey: process.env.AI_API_KEY })
 ```
 
@@ -329,7 +340,7 @@ loadDotenv();
 | # | Kriteria | Verifikasi |
 |---|---|---|
 | 1 | `zhi ai setup --folder src` menulis `.zhi/ai.json` + `.output/ai-context.json` dan return `AiSetupResult` | `node dist/cli/index.js ai setup --folder src` → 2 file dibuat, exit 0 |
-| 1a | `zhi ai setup` menjalankan step `verify-ai-config`: `.zhi.json` punya `ai.baseUrl`/`ai.model`, `.env` punya `AI_API_KEY` | `steps[]` memuat `verify-ai-config`; bila `.env` tanpa key → step `error` "AI_API_KEY missing di .env", nilai tak dicetak |
+| 1a | `zhi ai setup` step `verify-ai-config`: bila `.zhi.json` tak punya `ai.{baseUrl,model}` (atau kosong) → **auto-tulis default**; `.env` tanpa `AI_API_KEY` → step error | `steps[]` memuat `verify-ai-config`: default ditambahkan → pesan "added default ai config to .zhi.json" + `.zhi.json` kini punya blok `ai`; `.env` tanpa key → step `error` "AI_API_KEY missing di .env", nilai tak dicetak |
 | 2 | `zhi ai setup` (tanpa `--folder`) → exit 2 USAGE (konsisten Fix #23) | `node dist/cli/index.js ai setup; echo $?` → 2 |
 | 3 | `zhi ai setup --print` menghasilkan `AiSetupResult` JSON 100% parseable | stdout `JSON.parse()` sukses; `steps[]`, `context` terisi |
 | 4 | `zhi ai test` menjalankan 5 check (envelope-parseable, summary-consistent, no-llm-dep, destructive-guard, ai-config-secret-free) & return `AiTestResult` | exit 0 bila semua pass; `checks[].ok` benar |
