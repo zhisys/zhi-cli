@@ -221,6 +221,13 @@ diganti nama command). File tanpa `--folder` tetap
 - Validasi skema `zod` untuk isi file yang disimpan (mengikuti §7
   `print.md`, kontrak stabil untuk agen).
 
+> **Catatan:** Bila `zhi create-command` atau `zhi create-flag`
+> (`docs/id/commands/create/`) me-scaffold command/flag baru yang
+> mendukung `--save`, perilaku flag-nya mengikuti aturan §4 dokumen ini
+> (JSON = bentuk `--print`, overwrite, stderr untuk pesan sukses, exit
+> code tidak terpengaruh). Proposal ini adalah sumber kontrak untuk
+> semua implementasi `--save` di `zhi`.
+
 ## 8. Definition of Done
 
 - `zhi log --save` menulis `.output/log.json` berisi `LogEntry[]`

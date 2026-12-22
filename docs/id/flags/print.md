@@ -119,6 +119,13 @@ error (flag tidak dikenal di level global), yang *tepat*, karena
 - `--print=minimal` (compact JSON, tanpa indent) untuk konsumsi
   mesin/CI.
 
+> **Catatan:** Bila `zhi create-command` atau `zhi create-flag`
+> (`docs/id/commands/create/`) me-scaffold command/flag baru yang
+> mendukung `--print`, perilaku flag-nya mengikuti aturan §4 dokumen ini
+> (default teks, JSON saat `--print`, stdout 100% `JSON.parse()`-able,
+> exit code tidak terpengaruh). Proposal ini adalah sumber kontrak
+> untuk semua implementasi `--print` di `zhi`.
+
 ## 8. Definition of Done
 
 - `CliFlags.print` dihapus dari `src/types/shared/cli.ts` dan

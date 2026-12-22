@@ -272,6 +272,13 @@ ber-prefix `_` tidak di-rename ulang.
 - `hyg-kebab` akan `warn` untuk file ber-`_` prefix (bukan
   kebab-case) — ini by design, sinyal bahwa file itu belum
   di-resolve.
+- `zhi create-flag` / `zhi create-command` (proposal di
+  `docs/id/commands/create/`) me-scaffold file placeholder secara
+  langsung — `--fix` tidak perlu dijalankan lagi untuk command/flag
+  yang di-scaffold oleh command tersebut. `--fix` tetap berguna
+  untuk gap-fill base name yang sudah ada di `COMMAND_BASE_NAMES`
+  atau `IMPLEMENTED_FLAGS`/`COMING_FLAGS` tapi modulnya belum
+  dibuat.
 
 ## 8. Definition of Done
 

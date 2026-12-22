@@ -14,6 +14,13 @@ perintah: file placeholder di tiga kategori (`functions/flags/`,
 **Argument wajib:** nama flag (kebab-case, tanpa `--`), mis. `verbose`,
 `dry-run`.
 
+> **Catatan:** Flag yang sudah didokumentasikan (properti, perilaku, aturan
+> kombinasi) ada di `docs/id/flags/` — contoh: `--help`
+> (`docs/id/flags/help.md`), `--print` (`docs/id/flags/print.md`),
+> `--save` (`docs/id/flags/save.md`). `zhi create-flag` tidak mengganti
+> proposal yang sudah ada; ia hanya menyediakan cara cepat untuk
+> me-scaffold flag baru yang belum terdaftar.
+
 ## 2. Keputusan Desain
 
 | # | Pertanyaan | Keputusan |

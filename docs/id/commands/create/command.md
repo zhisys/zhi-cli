@@ -25,6 +25,14 @@ satu — cukup satu invocation, struktur langsung lengkap.
   (`docs/id/commands/create/flag.md` §5)
 - **Ada di `REMOVED_FLAGS`** → exit 2 (flag terhapus, jangan pakai lagi)
 
+> **Catatan:** `zhi create-command` dan `zhi create-flag` adalah proposal
+> scaffold command/flag baru di luar struktur per-command yang sudah
+> terdokumentasi (`docs/id/commands/doctor.md`, `docs/id/commands/health.md`,
+> `docs/id/commands/init.md`, `docs/id/commands/log.md`,
+> `docs/id/commands/vcs.md`). Proposal ini tidak mengubah proposal yang
+> sudah ada; ia hanya menyediakan cara cepat untuk menambah command/flag
+> baru setelah scaffold selesai.
+
 Contoh:
 ```bash
 zhi create-command test --help        # --help sudah di IMPLEMENTED_FLAGS → langsung masuk matriks
