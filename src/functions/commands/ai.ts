@@ -244,29 +244,65 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
     process.env[AI_API_KEY_ENV] !== undefined && process.env[AI_API_KEY_ENV] !== "";
 
   // Read .zhi.json → ai block.
+  const manifestPath = path.join(projectRoot, ".zhi.json");
   let manifest: ZhiManifest | null = null;
   try {
-    const raw = fs.readFileSync(path.join(projectRoot, ".zhi.json"), "utf8");
+    const raw = fs.readFileSync(manifestPath, "utf8");
     manifest = JSON.parse(raw) as ZhiManifest;
   } catch {
     manifest = null;
   }
 
-  const aiBlock = manifest?.ai;
+  // `.zhi.json` exists but is unreadable/corrupt → cannot write the default.
+  if (manifest === null) {
+    return {
+      ok: false,
+      message: "could not read .zhi.json — cannot write default ai config",
+    };
+  }
+
+  const aiBlock = manifest.ai;
   const baseUrlOk =
     aiBlock !== undefined && aiBlock.baseUrl !== undefined && aiBlock.baseUrl.length > 0;
   const modelOk =
     aiBlock !== undefined && aiBlock.model !== undefined && aiBlock.model.length > 0;
 
   const configOk = baseUrlOk && modelOk;
-  const message = [
-    !configOk ? "missing/invalid ai.baseUrl or ai.model in .zhi.json" : "",
-    !apiKeyPresent ? "AI_API_KEY missing in .env" : "AI_API_KEY present",
-  ]
-    .filter(Boolean)
-    .join("; ");
+  let message: string;
+  let ok = configOk && apiKeyPresent;
 
-  return { ok: configOk && apiKeyPresent, message };
+  if (!configOk) {
+    // Missing/empty `ai.{baseUrl,model}` → write the default right away
+    // (merge: other manifest fields are left untouched, docs §4.1).
+    const updated: ZhiManifest = {
+      ...manifest,
+      ai: {
+        baseUrl: aiBlock?.baseUrl !== undefined && aiBlock.baseUrl.length > 0
+          ? aiBlock.baseUrl
+          : AI_DEFAULT_CONFIG.baseUrl,
+        model: aiBlock?.model !== undefined && aiBlock.model.length > 0
+          ? aiBlock.model
+          : AI_DEFAULT_CONFIG.model,
+      },
+    };
+    try {
+      fs.writeFileSync(manifestPath, JSON.stringify(updated, null, 2) + "\n", "utf8");
+      message = [
+        "added default ai config to .zhi.json",
+        apiKeyPresent ? "AI_API_KEY present" : "AI_API_KEY missing in .env",
+      ].join("; ");
+      ok = apiKeyPresent; // config now present; only the key can still fail
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      message = `could not write default ai config to .zhi.json: ${reason}`;
+      ok = false;
+    }
+  } else {
+    message = apiKeyPresent ? "AI_API_KEY present" : "AI_API_KEY missing in .env";
+    if (!apiKeyPresent) ok = false;
+  }
+
+  return { ok, message };
 }
 
 // ---------------------------------------------------------------------------
