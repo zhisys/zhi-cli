@@ -36,6 +36,8 @@
     "typescript": "^5.7.0"
   },
   "dependencies": {
+    "dotenv": "^18.0.10",
+    "openai": "^7.80.0",
     "zod": "^4.0.0"
   }
 }

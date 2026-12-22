@@ -43,6 +43,18 @@ export interface ZhiManagedFile {
   updatedAt: string;
 }
 
+/**
+ * Konfigurasi AI per-project — disimpan di `.zhi.json` (bukan rahasia).
+ * `AI_API_KEY` sengaja TIDAK ada di sini: key hanya boleh berada di
+ * `.env` (gitignored), dibaca via `dotenv` (docs/id/commands/ai.md §11).
+ */
+export interface AiConfig {
+  /** Endpoint OpenAI-compatible, mis. "https://api.openai.com/v1". */
+  readonly baseUrl: string;
+  /** Nama model, mis. "gpt-4o-mini". */
+  readonly model: string;
+}
+
 /** Bentuk akar file `.zhi.json` */
 export interface ZhiManifest {
   /** Versi skema untuk keperluan migrasi di masa depan */
@@ -55,6 +67,12 @@ export interface ZhiManifest {
   template?: ZhiTemplateRef | undefined;
   /** Pengaturan sinkronisasi */
   sync: ZhiSyncConfig;
+  /**
+   * Konfigurasi AI (`zhi ai`, docs/id/commands/ai.md §11).
+   * Opsi — ditambahkan 2026-12-22; project yang di-init lebih awal
+   * (tanpa `ai` block) tetap valid.
+   */
+  ai?: AiConfig | undefined;
   /**
    * Peta file terkelola oleh zhi.
    * Key: path relatif POSIX dari project root (mis. "src/cli/index.ts").

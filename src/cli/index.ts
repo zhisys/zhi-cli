@@ -38,6 +38,7 @@ import * as initModule from "../functions/commands/init.js";
 import * as logModule from "../functions/commands/log.js";
 import * as tsFunctionsModule from "../functions/commands/ts-functions.js";
 import * as tsScanModule from "../functions/commands/ts-scan.js";
+import * as aiModule from "../functions/commands/ai.js";
 import { appendLog } from "../functions/commands/log.js";
 
 type Handler = (a: readonly string[]) => Promise<ExitCode>;
@@ -56,6 +57,7 @@ const MODULES: Partial<Record<CommandBaseName, unknown>> = {
   log: logModule,
   "ts-functions": tsFunctionsModule,
   "ts-scan": tsScanModule,
+  ai: aiModule,
 };
 
 /**
