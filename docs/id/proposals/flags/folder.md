@@ -342,7 +342,7 @@ $ zhi ts-scan --folder src/functions --print
 | `src/functions/commands/ts-scan.ts` | Tambah `folder` ke `ScanFileFlags` + parser (di `functions/` sejak Fix #19; handler sudah pindah dari `cli/`). Fix #23: `--root` dan `--paths` dihapus dari parser (keduanya kini → `unknown` → USAGE 2). Usage string: `[--folder <dir>]` |
 | `src/functions/commands/ts-functions.ts` | Fix #23: `resolveAuditTargets()` & `audit-targets.ts` **dihapus**. `ts-functions` kini wajib `--folder` (exit 2 bila tidak diberikan); scan in-memory via `scanFiles({ folder })`. |
 | `src/cli/index.ts` | **Tidak berubah** — `--folder` tidak global |
-| `docs/id/commands/ts/scan.md` | Update §3 Interface CLI (tambah `--folder`), §4 Aturan (tambah rule 10 untuk `--folder`), §4.1 (path bersubsidi saat `--folder`), §5 (update `ScanOptions` + `scanFiles()`) |
+| `docs/id/proposals/commands/ts/scan.md` | Update §3 Interface CLI (tambah `--folder`), §4 Aturan (tambah rule 10 untuk `--folder`), §4.1 (path bersubsidi saat `--folder`), §5 (update `ScanOptions` + `scanFiles()`) |
 
 ## 7. Keterbatasan v1
 

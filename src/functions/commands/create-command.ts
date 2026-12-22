@@ -1,6 +1,6 @@
 /**
  * Handler for `zhi create-command` — scaffold a new subcommand.
- * See docs/id/commands/create/command.md for the full design.
+ * See docs/id/proposals/commands/create/command.md for the full design.
  *
  * Creates three placeholder modules (functions/constants/types commands/),
  * registers the new name in COMMAND_BASE_NAMES + COMMAND_HANDLER_EXPORTS,
@@ -47,7 +47,7 @@ function toExportName(name: string): string {
 function commandFnPlaceholder(name: string): string {
   return (
     `/**\n` +
-    ` * ${name} — see docs/id/commands/${name}.md.\n` +
+    ` * ${name} — see docs/id/proposals/commands/${name}.md.\n` +
     ` *\n` +
     ` * Reserved placeholder. Implementation currently lives in\n` +
     ` * src/functions/commands/${name}.ts. Split out into a dedicated\n` +
@@ -67,7 +67,7 @@ function placeholder(name: string, kind: "constants" | "types"): string {
   return (
     `/**\n` +
     ` * ${kind} module for ${name} — reserved placeholder\n` +
-    ` * (docs/id/src-structure.md §2).\n` +
+    ` * (docs/id/proposals/src-structure.md §2).\n` +
     ` */\n\n` +
     `export {};\n`
   );
@@ -76,7 +76,7 @@ function placeholder(name: string, kind: "constants" | "types"): string {
 function flagFnPlaceholder(flag: string): string {
   return (
     `/**\n` +
-    ` * ${flag} flag — see docs/id/flags/${flag}.md.\n` +
+    ` * ${flag} flag — see docs/id/proposals/flags/${flag}.md.\n` +
     ` *\n` +
     ` * Reserved placeholder. Implementation currently lives in\n` +
     ` * src/functions/flags/${flag}.ts.\n` +
@@ -87,7 +87,7 @@ function flagFnPlaceholder(flag: string): string {
 
 /**
  * Minimal (near-empty) proposal docs. `zhi health` requires a
- * `docs/id/flags/<name>.md` for every flag module (flag-1to1-*),
+ * `docs/id/proposals/flags/<name>.md` for every flag module (flag-1to1-*),
  * so a new flag gets this stub; the user fills in the real proposal.
  */
 function flagDocPlaceholder(flag: string): string {
@@ -397,7 +397,7 @@ export async function handleCreateCommand(
       ["src/functions/flags/" + flag + ".ts",   flagFnPlaceholder(flag)],
       ["src/constants/flags/" + flag + ".ts",   placeholder(flag, "constants")],
       ["src/types/flags/" + flag + ".ts",       placeholder(flag, "types")],
-      ["docs/id/flags/" + flag + ".md",        flagDocPlaceholder(flag)],
+      ["docs/id/proposals/flags/" + flag + ".md",        flagDocPlaceholder(flag)],
     ];
     for (const [rel, content] of flagFiles) {
       const result = writeFile(root, rel, content, flags.force);
@@ -413,7 +413,7 @@ export async function handleCreateCommand(
   // 3. Proposal doc for the new command — skip if the user already
   //    wrote one (never overwrite a hand-edited doc).
   if (error === undefined) {
-    const docRel = "docs/id/commands/" + name + ".md";
+    const docRel = "docs/id/proposals/commands/" + name + ".md";
     const result = writeFile(root, docRel, commandDocPlaceholder(name), flags.force);
     if (result.status === "error") {
       error = result.detail;

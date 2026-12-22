@@ -10,9 +10,9 @@
 | `.gitignore` | `node_modules/`, `dist/`, `.output/`, `.zhi/`, `*.log`, `.env` |
 | `scripts/postbuild-check.mjs` | Verifies `dist/cli/index.js` exists, non-empty, has shebang; no `.cjs`/`.cts` under `dist/` |
 | `AGENTS.md` | Agent conventions: Node ≥ 22, no `any`/`@ts-ignore`, copy-only templates, exit codes 0–3, `.output/` isolation, file placement rules |
-| `docs/id/` | Design docs in Indonesian: command specs, flag proposals, `src-structure.md` (module placement rule) |
+| `docs/id/` | Design docs in Indonesian: `handoffs/` (sticky notes) + `proposals/` (command specs, flag proposals, `src-structure.md` module placement rule) |
 
-## `src/` layout (per `docs/id/src-structure.md`)
+## `src/` layout (per `docs/id/proposals/src-structure.md`)
 ```
 src/cli/
   index.ts              entry point + dispatch
@@ -32,7 +32,7 @@ src/functions/
     doctor.ts           runDoctorChecks() + all individual checks
     log.ts              appendLog, readLog, clearLog, readLast, readSince
     scan-file.ts        scanFiles, extractSymbols
-  flags/                flag-owned behaviour (must match docs/id/flags/<name>.md)
+  flags/                flag-owned behaviour (must match docs/id/proposals/flags/<name>.md)
     save.ts             saveJsonFile, ensureOutputDir (--save helper)
     folder.ts / limit.ts / print.ts   placeholders (no implementation yet)
 
@@ -58,13 +58,13 @@ src/types/
   flags/                flag type placeholders (folder/limit/print/save)
 ```
 
-## Placement rule (summary — full version: `docs/id/src-structure.md`)
+## Placement rule (summary — full version: `docs/id/proposals/src-structure.md`)
 - **`shared/`** — module is imported by ≥2 *different* subcommands.
 - **`commands/<name>.ts`** — module belongs to exactly one subcommand;
   `<name>` must derive from the command (`doctor.ts`, `scan-file.ts`,
   `audit-rules.ts`/`audit-targets.ts` for `audit:functions`).
 - **`flags/<name>.ts`** — module implements behaviour owned by a flag;
-  a file is valid **only** if `docs/id/flags/<name>.md` exists.
+  a file is valid **only** if `docs/id/proposals/flags/<name>.md` exists.
 - `shared/` may import types/constants from `commands/`/`flags/`
   but must **never** import execution logic from `functions/commands/`.
 

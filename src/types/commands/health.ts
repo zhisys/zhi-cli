@@ -1,8 +1,8 @@
 /**
  * Types for `zhi health` — static structure verification of `src/`
- * against `docs/id/src-structure.md`.
+ * against `docs/id/proposals/src-structure.md`.
  * Type-only module: no runtime values.
- * See docs/id/commands/health.md §5.
+ * See docs/id/proposals/commands/health.md §5.
  */
 
 /**
@@ -27,7 +27,7 @@ export interface HealthFlags {
   print: boolean;
   save: boolean;
   /**
-   * Auto-repair mode (docs/id/flags/fix.md): create placeholder
+   * Auto-repair mode (docs/id/proposals/flags/fix.md): create placeholder
    * modules for missing `commands/`/`flags/` files declared in
    * `src/constants/shared/{commands,flags}.ts`.
    */

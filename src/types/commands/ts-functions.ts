@@ -1,7 +1,7 @@
 /**
  * Types for `zhi ts-functions` — function quality audit.
  * Type-only module: no runtime values.
- * See docs/id/commands/ts/functions.md §4 "--print (JSON)".
+ * See docs/id/proposals/commands/ts/functions.md §4 "--print (JSON)".
  */
 
 /** Status kepatuhan aturan audit. */
@@ -82,7 +82,7 @@ export interface AuditFunctionsFlags {
   readonly save: boolean;
   /**
    * Subdirectory to auto-scan before auditing
-   * (docs/id/commands/ts/functions.md §4a).
+   * (docs/id/proposals/commands/ts/functions.md §4a).
    * `undefined` = flag tidak diberikan → USAGE (Fix #23).
    * `--folder` tanpa nilai default `"src"` (DEFAULT_SCAN_FOLDER).
    */

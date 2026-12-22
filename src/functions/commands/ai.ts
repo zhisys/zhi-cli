@@ -1,6 +1,6 @@
 /**
  * `zhi ai` — AI context builder & validation.
- * See docs/id/commands/ai.md.
+ * See docs/id/proposals/commands/ai.md.
  *
  * v1 subcommands:
  *   `zhi ai setup [--folder <dir>] [--print] [--save]`
@@ -241,7 +241,7 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
   // "◇ injected env …" banner so `--print` JSON stays clean). If it does NOT
   // exist, create it with an empty `AI_API_KEY=` placeholder so the user
   // only has to fill in the value — never delete or overwrite an existing
-  // `.env` (docs/id/commands/ai.md §4.1).
+  // `.env` (docs/id/proposals/commands/ai.md §4.1).
   const envPath = path.join(projectRoot, ".env");
   const envExists = fs.existsSync(envPath);
   let envCreated = false;

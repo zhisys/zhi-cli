@@ -1,5 +1,5 @@
 /**
- * save flag — see docs/id/flags/save.md.
+ * save flag — see docs/id/proposals/flags/save.md.
  *
  * Reserved placeholder. Implementation currently lives in
  * src/cli/commands/ (handler) and src/functions/shared/.

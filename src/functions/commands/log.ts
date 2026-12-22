@@ -1,6 +1,6 @@
 /**
  * Read/write operations for the per-project command history (`.zhi/log.json`).
- * See docs/id/commands/log.md for the full design.
+ * See docs/id/proposals/commands/log.md for the full design.
  *
  * All reads/writes go through this module — no other file should touch
  * `.zhi/log.json` directly, so the format stays consistent.
@@ -115,7 +115,7 @@ export function clearLog(cwd: string = process.cwd()): void {
 // ==========================================================================
 
 /**
- * Handler for `zhi log` — see docs/id/commands/log.md for the full design.
+ * Handler for `zhi log` — see docs/id/proposals/commands/log.md for the full design.
  */
 
 
@@ -220,7 +220,7 @@ export async function handleLog(
   if (flags.subcommand === "clear") {
     if (flags.save) {
       // `clear` is a side effect, not data — `--save` is not valid here
-      // (docs/id/flags/save.md §2, decision #10).
+      // (docs/id/proposals/flags/save.md §2, decision #10).
       console.error(
         `[zhi log] --save is not valid with "clear" (nothing to save).` +
           `\n  Usage: zhi log clear [--force]`,

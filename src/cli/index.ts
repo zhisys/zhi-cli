@@ -212,7 +212,7 @@ function displayKey(command: string): string {
 main()
   .then((code) => {
     // Best-effort: record this invocation in the per-project history
-    // (docs/id/commands/log.md). A logging failure must never change the
+    // (docs/id/proposals/commands/log.md). A logging failure must never change the
     // command's own exit code.
     const rawArgs = process.argv.slice(2);
     const command = rawArgs.find((arg) => !arg.startsWith("-")) ?? "";

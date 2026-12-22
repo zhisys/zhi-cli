@@ -1,5 +1,5 @@
 /**
- * folder flag — see docs/id/flags/folder.md.
+ * folder flag — see docs/id/proposals/flags/folder.md.
  *
  * Reserved placeholder. Implementation currently lives in
  * src/cli/commands/ (handler) and src/functions/shared/.

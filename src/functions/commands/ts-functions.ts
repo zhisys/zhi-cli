@@ -1,6 +1,6 @@
 /**
  * Handler for `zhi ts-functions` — function quality audit.
- * See docs/id/commands/ts/functions.md for the full design.
+ * See docs/id/proposals/commands/ts/functions.md for the full design.
  * `--folder` — see §4a (Fix #9).
  */
 
@@ -78,7 +78,7 @@ export function parseAuditFunctionsArgs(
 
 /**
  * Builds the `.output/` file name for `--save`, appending a `--folder`
- * suffix when active (docs/id/flags/save.md §4a):
+ * suffix when active (docs/id/proposals/flags/save.md §4a):
  *   `--folder src/functions` → `audit-functions_src_functions.json`
  *   `--folder` (default)     → `audit-functions_src.json`
  * No `--folder`             → `audit-functions.json` (legacy, unchanged).
@@ -87,7 +87,7 @@ export function parseAuditFunctionsArgs(
 function auditSaveName(folder: string | undefined): string {
   // Basis nama memakai nama command (`ts-functions`), bukan nama modul
   // lama (`audit-functions`) — konsisten dengan rename command Fix #18
-  // & aturan `docs/id/flags/save.md` §4 (nama file = nama command,
+  // & aturan `docs/id/proposals/flags/save.md` §4 (nama file = nama command,
   // `:`/`-` disesuaikan agar legal di Windows/NTFS).
   if (folder === undefined) return "ts-functions.json";
   const suffix = folder.split(/[\\/]/).join("_");

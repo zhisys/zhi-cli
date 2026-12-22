@@ -1,7 +1,7 @@
 /**
  * Types for `zhi doctor` — environment diagnostics.
  * Type-only module: no runtime values.
- * See docs/id/commands/doctor.md §5.
+ * See docs/id/proposals/commands/doctor.md §5.
  */
 
 /**

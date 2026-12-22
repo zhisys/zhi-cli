@@ -28,7 +28,7 @@ tidak ada file yang pernah dihapus atau di-overwrite.
 | 1 | Apakah `zhi init` tercatat di `.zhi/log.json`? | **Ya** — ia sebuah `zhi <command>`, mekanisme global log berlaku (efek samping global, bukan dari init sendiri). |
 | 2 | Idempoten? | **Ya** — jalankan dua kali = hasil identik; baris kedua ke atas tidak menambah duplikat. Status per-langkah: `ok` (sudah ada) / `created` (baru dibuat). |
 | 3 | Output default? | **Teks** — satu baris per langkah, prefix status, siap di-grep (lihat §4). |
-| 4 | Output `--print`? | **JSON** — array objek langkah (`InitStep[]`), konsisten dengan pola `--print` per-subcommand di `docs/id/flags/print.md`. |
+| 4 | Output `--print`? | **JSON** — array objek langkah (`InitStep[]`), konsisten dengan pola `--print` per-subcommand di `docs/id/proposals/flags/print.md`. |
 | 5 | `zhi init` dukung `--save`? | **Tidak** — hasilnya metadata *aksi setup*, bukan data hasil kerja; menyimpan ke `.output/` kurang bermakna (aturan `save.md` §3: "tidak semua subcommand menghasilkan data yang bisa disimpan secara bermakna"). |
 | 6 | Exit code? | **0** bila semua langkah `ok`/`created`. **1 (FAIL)** bila ada langkah `error` (filesystem tak bisa ditulis, project root tak terdeteksi, dsb.). |
 | 7 | Langkah apa saja? | Daftar di §3: `.zhi.json`, `.zhi/`, `.gitignore`, `CHANGELOG_FIXES.md`. |
@@ -148,7 +148,7 @@ Aturan:
 
 ### 3.2 `.zhi/` (mkdir)
 
-Folder state runtime per-project (lihat `docs/id/commands/log.md` §3).
+Folder state runtime per-project (lihat `docs/id/proposals/commands/log.md` §3).
 Sudah ada → `ok`; belum ada → `mkdir -p` → `created`.
 Manifest `.zhi.json` ada **di samping** folder ini (di root, bukan di
 dalamnya): `.zhi.json` = metadata di-commit; `.zhi/` = state gitignored.
@@ -291,9 +291,9 @@ JSON dicetak `JSON.stringify(data, null, 2)`, stdout 100% parseable
 | `src/functions/commands/init.ts` (baru) | `runInit(root: string): Promise<InitStep[]>` — empat langkah (§3), tiap langkah fungsi terpisah yang terisolasi agar mudah diuji & ditambah. `makeDefaultManifest(kind)` — pembentuk manifest default (pure, tanpa I/O); file `.zhi.json` & `.gitignore` dibaca/ditulis hanya di sini (I/O terbatas fs, pola sama dengan `log.ts`/`doctor.ts`). |
 | `src/cli/index.ts` | Tambah `case "init"` → `handleInit(subcommandArgs)`. |
 | `src/constants/shared/gitignore-entries.ts` | Dipakai untuk langkah 3.3 (sudah ada — satu-satunya sumber baris gitignore). |
-| `docs` | Proposal ini + entri `docs/id/flags/print.md` §4 yang menambahkan `zhi init` ke tabel subcommand. |
+| `docs` | Proposal ini + entri `docs/id/proposals/flags/print.md` §4 yang menambahkan `zhi init` ke tabel subcommand. |
 
-> Catatan penempatan (sesuai `docs/id/src-structure.md`): logika langkah
+> Catatan penempatan (sesuai `docs/id/proposals/src-structure.md`): logika langkah
 > init masuk `commands/` karena hanya dimiliki `zhi init`; tapi
 > `src/types/shared/manifest.ts` masuk `shared/` karena tipe `ZhiManifest`
 > akan dipakai ≥2 subcommand (`init` menuliskannya, sync/doctor

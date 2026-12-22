@@ -29,7 +29,7 @@ export const GITIGNORE_MANDATORY: readonly GitignoreSpec[] = [
   },
   {
     pattern: ".zhi/",
-    reason: "Per-project runtime state (command history in `log.json` per docs/id/commands/log.md) — private by design, must never be committed.",
+    reason: "Per-project runtime state (command history in `log.json` per docs/id/proposals/commands/log.md) — private by design, must never be committed.",
     severity: "mandatory",
   },
   {
@@ -39,7 +39,7 @@ export const GITIGNORE_MANDATORY: readonly GitignoreSpec[] = [
   },
   {
     pattern: ".zhi.json",
-    reason: "Per-project zhi manifest — committed metadata (docs/id/commands/init.md §2 decision #11): it describes the project for cross-machine sync/doctor, so it must be versioned. Only the .zhi/ runtime-state dir is gitignored.",
+    reason: "Per-project zhi manifest — committed metadata (docs/id/proposals/commands/init.md §2 decision #11): it describes the project for cross-machine sync/doctor, so it must be versioned. Only the .zhi/ runtime-state dir is gitignored.",
     severity: "mandatory",
   },
 ];

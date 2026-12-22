@@ -9,7 +9,7 @@
 
 `zhi log` dan `zhi ts-scan` saat ini hanya bisa mengeluarkan data ke
 **stdout** — teks (default) atau JSON (dengan `--print`, lihat
-`docs/id/flags/print.md`). Ini cocok untuk pipe (`| head`, `| wc -l`), tapi
+`docs/id/proposals/flags/print.md`). Ini cocok untuk pipe (`| head`, `| wc -l`), tapi
 tidak ada cara bawaan untuk **menyimpan** hasil sebagai artefak file.
 
 `AGENTS.md` sudah mendefinisikan `.output/` sebagai *scratch directory*
@@ -116,7 +116,7 @@ Aturan umum:
 ## 4a. Suffix Nama File Berdasarkan `--folder` (Fix #9)
 
 > Status: **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
-> Bergantung pada `--folder` di `ts-scan` (Fix #8, `docs/id/flags/folder.md`).
+> Bergantung pada `--folder` di `ts-scan` (Fix #8, `docs/id/proposals/flags/folder.md`).
 
 ### Masalah yang Diatasi
 
@@ -222,7 +222,7 @@ diganti nama command). File tanpa `--folder` tetap
   `print.md`, kontrak stabil untuk agen).
 
 > **Catatan:** Bila `zhi create-command` atau `zhi create-flag`
-> (`docs/id/commands/create/`) me-scaffold command/flag baru yang
+> (`docs/id/proposals/commands/create/`) me-scaffold command/flag baru yang
 > mendukung `--save`, perilaku flag-nya mengikuti aturan §4 dokumen ini
 > (JSON = bentuk `--print`, overwrite, stderr untuk pesan sukses, exit
 > code tidak terpengaruh). Proposal ini adalah sumber kontrak untuk

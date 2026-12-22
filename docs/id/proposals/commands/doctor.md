@@ -22,11 +22,11 @@ lingkungan ini, dan kalau tidak, apa yang salah?"**
 | 1 | Apakah `zhi doctor` mengubah state? | **Tidak** — pure read/diagnostics. Tidak menulis file apa pun. (Sesuai "perintah efek-samping" vs "hasil data"; doctor meng-*amati*, bukan *berbuat*.) |
 | 2 | Apakah `zhi doctor` tercatat di `.zhi/log.json`? | **Ya** — ia tetap sebuah `zhi <command>`, jadi auto-append log berlaku seperti command lain (bukan efek samping *dari* doctor, tapi mekanisme global zhi). |
 | 3 | Output default? | **Teks** — satu baris per cek, prefix status, siap di-grep (lihat §4). |
-| 4 | Output `--print`? | **JSON** — array objek cek (lihat §4 "Dukungan flag `--print` & `--save`"), konsisten dengan pola `--print` per-subcommand di `docs/id/flags/print.md`. |
-| 5 | `zhi doctor` dukung `--save`? | **Ya, v1** — hasil diagnosis adalah *data* yang bermakna untuk disimpan (mirip `ts-scan`), mengikuti aturan `docs/id/flags/save.md` → `.output/doctor.json`. |
+| 4 | Output `--print`? | **JSON** — array objek cek (lihat §4 "Dukungan flag `--print` & `--save`"), konsisten dengan pola `--print` per-subcommand di `docs/id/proposals/flags/print.md`. |
+| 5 | `zhi doctor` dukung `--save`? | **Ya, v1** — hasil diagnosis adalah *data* yang bermakna untuk disimpan (mirip `ts-scan`), mengikuti aturan `docs/id/proposals/flags/save.md` → `.output/doctor.json`. |
 | 6 | Exit code `zhi doctor`? | **0** bila *semua* cek lulus **atau** hanya ada `warn`. **1 (FAIL)** bila ada cek `error` (lingkungan memang tidak sehat). `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 keputusan #4 & `--save` §2 keputusan #5). |
 | 7 | Cek apa saja? | Daftar di §3 — dikelompokkan: runtime, build tooling, project layout, optional. |
-| 8 | Apakah ada flag `--fix`? | **Tidak** — `--fix` hanya dimiliki `zhi health` (proposal `docs/id/flags/fix.md`; `COMING_FLAGS` di `src/constants/shared/flags.ts` merujuk ke situ). `doctor` hanya mendiagnosis; perbaiki manual atau lewat command lain. Lihat juga `COMMAND_FLAG_MATRIX` di `src/constants/shared/commands.ts` (baris `doctor`: hanya `print` & `save` dikenal, tidak ada entri `fix`). |
+| 8 | Apakah ada flag `--fix`? | **Tidak** — `--fix` hanya dimiliki `zhi health` (proposal `docs/id/proposals/flags/fix.md`; `COMING_FLAGS` di `src/constants/shared/flags.ts` merujuk ke situ). `doctor` hanya mendiagnosis; perbaiki manual atau lewat command lain. Lihat juga `COMMAND_FLAG_MATRIX` di `src/constants/shared/commands.ts` (baris `doctor`: hanya `print` & `save` dikenal, tidak ada entri `fix`). |
 
 ## 3. Daftar Cek (Checks)
 
@@ -162,7 +162,7 @@ aturan `save.md` §4), pesan sukses ke stderr.
 | `src/types/commands/doctor.ts` (baru) | `type DoctorStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface DoctorCheck { id, status, detail }`; `interface DoctorFlags { print, save, unknown }`. |
 | `src/cli/index.ts` | Tambah `case "doctor"` → `handleDoctor(subcommandArgs)`. |
 | `src/functions/flags/save.ts` | Dipakai untuk `--save` (helper `saveJsonFile`; sudah ada sejak `--save` diimplementasi — sebelumnya `src/functions/core/output-dir.ts`, dipindah & diganti nama saat restrukturisasi `flags/`). |
-| `docs` | Proposal ini + entri `docs/id/flags/print.md`/`save.md` (§4) yang menambahkan `zhi doctor` ke tabel subcommand. |
+| `docs` | Proposal ini + entri `docs/id/proposals/flags/print.md`/`save.md` (§4) yang menambahkan `zhi doctor` ke tabel subcommand. |
 
 > Catatan: cek "node_modules" & "versi typescript" dibaca via
 > `node:fs`/`readFile`, bukan `require` — sesuai aturan "pure utility, no I/O

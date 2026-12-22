@@ -1,7 +1,7 @@
 /**
  * Types for `zhi create-flag` — scaffold a new flag.
  * Type-only module: no runtime values.
- * See docs/id/commands/create/flag.md §2.
+ * See docs/id/proposals/commands/create/flag.md §2.
  */
 
 /** Parsed arguments for the `zhi create-flag` subcommand. */

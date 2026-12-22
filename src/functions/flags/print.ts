@@ -1,5 +1,5 @@
 /**
- * print flag — see docs/id/flags/print.md.
+ * print flag — see docs/id/proposals/flags/print.md.
  *
  * Reserved placeholder. Implementation currently lives in
  * src/cli/commands/ (handler) and src/functions/shared/.

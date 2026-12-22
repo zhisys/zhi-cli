@@ -1,7 +1,7 @@
 /**
  * Types for `zhi ai` — AI context builder & validation.
  * Type-only module: no runtime values.
- * See docs/id/commands/ai.md §4.
+ * See docs/id/proposals/commands/ai.md §4.
  */
 
 /** Status satu langkah setup (mirip step style `zhi init`). */

@@ -1,7 +1,7 @@
 /**
  * Types for `zhi init` — per-project scaffolding.
  * Type-only module: no runtime values.
- * See docs/id/commands/init.md §5.
+ * See docs/id/proposals/commands/init.md §5.
  */
 
 /**

@@ -12,12 +12,12 @@
  *
  * A flag is "implemented" when its base name appears in at least one
  * `case "--X"` branch of a `src/cli/commands/*.ts` parser. A flag is
- * "coming" when a proposal exists in `docs/id/flags/` but no handler
+ * "coming" when a proposal exists in `docs/id/proposals/flags/` but no handler
  * parses it yet.
  *
  * Both lists are consumed by `COMMAND_FLAG_MATRIX` (commands.ts) to
  * declare which flags each subcommand accepts, and by `zhi health --fix`
- * (docs/id/flags/fix.md §4) to auto-create placeholder modules for
+ * (docs/id/proposals/flags/fix.md §4) to auto-create placeholder modules for
  * `COMING_FLAGS` entries.
  */
 
@@ -58,7 +58,7 @@ export interface ComingFlag {
   flag: string;
   /**
    * Reference to the proposal or decision that introduces this flag.
-   * Format: `docs/id/flags/<name>.md` (proposal) or `Fix #N`
+   * Format: `docs/id/proposals/flags/<name>.md` (proposal) or `Fix #N`
    * (changelog entry that will implement it).
    */
   comingFlag: string;

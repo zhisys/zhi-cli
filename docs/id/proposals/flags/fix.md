@@ -45,7 +45,7 @@ mengubah status `cmd-orphan`).
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Apakah `--fix` tersedia di subcommand lain? | **Tidak** — hanya `zhi health`. `--fix` adalah bagian dari *perbaikan struktur*, bukan efek-samping data seperti `--save`. |
-| 2 | File apa saja yang ditulis? | Modul placeholder di `src/{functions,constants,types}/{commands,flags}/*.ts` yang ada di daftar `COMMAND_BASE_NAMES` (`shared/commands.ts`) dan di `COMING_FLAGS` + `IMPLEMENTED_FLAGS` **yang punya proposal `docs/id/flags/<name>.md`** (`shared/flags.ts`). File yang sudah ada (apa pun isinya — placeholder JSDoc, logika nyata, apa pun) **tidak disentuh** → `[skip]`. Flag tanpa proposal (mis. `ext`, `force`, `paths`, `root`, `since`) tidak dapat modul baru — membuat placeholder justru menambah pelanggaran `flag-1to1-*`. |
+| 2 | File apa saja yang ditulis? | Modul placeholder di `src/{functions,constants,types}/{commands,flags}/*.ts` yang ada di daftar `COMMAND_BASE_NAMES` (`shared/commands.ts`) dan di `COMING_FLAGS` + `IMPLEMENTED_FLAGS` **yang punya proposal `docs/id/proposals/flags/<name>.md`** (`shared/flags.ts`). File yang sudah ada (apa pun isinya — placeholder JSDoc, logika nyata, apa pun) **tidak disentuh** → `[skip]`. Flag tanpa proposal (mis. `ext`, `force`, `paths`, `root`, `since`) tidak dapat modul baru — membuat placeholder justru menambah pelanggaran `flag-1to1-*`. |
 | 3 | Apa yang ditulis di tiap file? | JSDoc header + komentar "reserved placeholder" + export kosong, sesuai `src-structure.md` §2 catatan placeholder. Bentuknya di §3. |
 | 4 | Apakah `--fix` mengubah `shared/commands.ts` & `shared/flags.ts`? | **Ya** — satu kali, saat implementasi (bagian dari §4): isi daftar base-name berdasarkan kondisi terkini `src/`. Setelah itu, `--fix` hanya membaca keduanya, tidak menulis ulang. |
 | 5 | Apakah `--fix` mengubah exit code? | **Tidak** — `--fix` adalah *efek samping tambahan* seperti `--save`; exit code tetap mengikuti hasil cek (keputusan #4 `health.md`: ada `error` → 1, `warn`/`skip`/`ok` → 0). |
@@ -63,7 +63,7 @@ Untuk tiap base name `X` di `commands.ts`, tulis di
 ```ts
 /**
  * Placeholder for `zhi <command>` — reserved module
- * (docs/id/src-structure.md §2: "file placeholder sengaja
+ * (docs/id/proposals/src-structure.md §2: "file placeholder sengaja
  * dipertahankan agar rule 1:1 bisa diverifikasi secara statis").
  *
  * Filled in when the domain logic for `zhi <command>` is split out
@@ -79,7 +79,7 @@ Untuk base name `X` di `flags.ts`, tulis di
 
 ```ts
 /**
- * Placeholder for the `--X` flag (docs/id/flags/X.md).
+ * Placeholder for the `--X` flag (docs/id/proposals/flags/X.md).
  * Reserved until the flag's behaviour is implemented.
  */
 
@@ -119,7 +119,7 @@ export const IMPLEMENTED_FLAGS = [
 ] as const;
 
 export const COMING_FLAGS: readonly ComingFlag[] = [
-  { flag: "fix", comingFlag: "docs/id/flags/fix.md (proposal — zhi health --fix)" },
+  { flag: "fix", comingFlag: "docs/id/proposals/flags/fix.md (proposal — zhi health --fix)" },
 ] as const;
 ```
 
@@ -158,7 +158,7 @@ placeholder-nya).
 > membuat placeholder `functions/flags/fix.ts` dst. berdasarkan
 > `COMING_FLAGS` — placeholder bukan pengganti implementasi,
 > hanya reservasi modul agar rule 1:1 `flags/` (ada proposal
-> `docs/id/flags/fix.md` ↔ ada modul di `*/flags/`) terpenuhi
+> `docs/id/proposals/flags/fix.md` ↔ ada modul di `*/flags/`) terpenuhi
 > secara statis. Implementasi nyata datang kemudian dan
 > mengganti isi placeholder saat domain logic-nya dipecah dari
 > handler (rule 1:1 tetap terjaga).
@@ -166,7 +166,7 @@ placeholder-nya).
 > **Catatan filter proposal**: `IMPLEMENTED_FLAGS` berisi flag
 > yang sudah di-parse oleh minimal satu handler (`ext`, `force`,
 > `folder`, `limit`, `paths`, `print`, `root`, `save`, `since`),
-> tapi hanya 4 yang punya proposal `docs/id/flags/<name>.md`
+> tapi hanya 4 yang punya proposal `docs/id/proposals/flags/<name>.md`
 > (`folder`, `limit`, `print`, `save`). `--fix` hanya membuat
 > modul untuk flag yang punya proposal — membuat
 > `functions/flags/ext.ts` dst. tanpa proposal baru akan
@@ -197,7 +197,7 @@ ber-prefix `_` tidak di-rename ulang.
    file sudah ada (apa pun isinya) → `[skip]`, lanjut. File yang
    sudah ada tidak pernah di-*overwrite* (keputusan #2 & #8).
 3. Ulangi untuk `COMING_FLAGS` + `IMPLEMENTED_FLAGS` **yang punya
-   proposal `docs/id/flags/<name>.md`** di `functions/flags/`,
+   proposal `docs/id/proposals/flags/<name>.md`** di `functions/flags/`,
    `constants/flags/`, `types/flags/`. Flag tanpa proposal
    (`ext`, `force`, `paths`, `root`, `since`) dilewati — membuat
    modul baru untuk flag tanpa proposal justru menambah pelanggaran
@@ -242,8 +242,8 @@ ber-prefix `_` tidak di-rename ulang.
 | `src/functions/commands/health.ts` | Tambah `fix: boolean` di `HealthFlags`; `parseHealthArgs` mengenali `--fix`; setelah `runHealthChecks()`, panggil `runFix(root, flags.fix)` bila `flags.fix === true`; hasil fix di-campur ke daftar `HealthCheck[]` sebelum output. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) |
 | `src/functions/commands/health.ts` | Tambah `runFix(root: string, baseNames: …): HealthCheck[]` — fungsi per-file yang membaca daftar, menulis placeholder bila kosong, `[skip]` bila sudah berisi. I/O `fs.writeFileSync` terbatas di fungsi ini (modul domain boleh menulis — aturan §4 `src-structure.md` hanya melarang *import dari* `flags/`, bukan I/O tulis). |
 | `src/types/commands/health.ts` | Tambah `fix: boolean` di `HealthFlags`. |
-| `docs/id/commands/health.md` | Tambah `--fix` ke tabel §2 keputusan #7 (ubah jadi "Ya, v1"); §4 matriks flag; §5 dampak kode; §8 DoD. |
-| `docs/id/flags/fix.md` | Proposal ini. |
+| `docs/id/proposals/commands/health.md` | Tambah `--fix` ke tabel §2 keputusan #7 (ubah jadi "Ya, v1"); §4 matriks flag; §5 dampak kode; §8 DoD. |
+| `docs/id/proposals/flags/fix.md` | Proposal ini. |
 
 > **Catatan penempatan**: `runFix` hidup di
 > `functions/commands/health.ts` (bukan `shared/`) karena hanya
@@ -273,7 +273,7 @@ ber-prefix `_` tidak di-rename ulang.
   kebab-case) — ini by design, sinyal bahwa file itu belum
   di-resolve.
 - `zhi create-flag` / `zhi create-command` (proposal di
-  `docs/id/commands/create/`) me-scaffold file placeholder secara
+  `docs/id/proposals/commands/create/`) me-scaffold file placeholder secara
   langsung — `--fix` tidak perlu dijalankan lagi untuk command/flag
   yang di-scaffold oleh command tersebut. `--fix` tetap berguna
   untuk gap-fill base name yang sudah ada di `COMMAND_BASE_NAMES`
@@ -301,7 +301,7 @@ ber-prefix `_` tidak di-rename ulang.
   - Tiap base name di `COMMAND_BASE_NAMES` sudah punya modul di
     ketiga kategori (`functions/`, `constants/`, `types/`); tiap
     flag di `COMING_FLAGS` + `IMPLEMENTED_FLAGS` yang punya
-    proposal `docs/id/flags/<name>.md` juga sudah punya modul di
+    proposal `docs/id/proposals/flags/<name>.md` juga sudah punya modul di
     ketiga kategori.
 - `cmd-orphan` tetap `warn` untuk `audit-functions` pasca `--fix`
   — cek ini hanya verifikasi `functions/commands/`, bukan

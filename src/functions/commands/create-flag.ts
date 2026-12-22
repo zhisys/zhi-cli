@@ -1,9 +1,9 @@
 /**
  * Handler for `zhi create-flag` — scaffold a new flag.
- * See docs/id/commands/create/flag.md for the full design.
+ * See docs/id/proposals/commands/create/flag.md for the full design.
  *
  * Creates three placeholder modules (functions/constants/types flags/),
- * a minimal proposal doc at `docs/id/flags/<name>.md` (keeps
+ * a minimal proposal doc at `docs/id/proposals/flags/<name>.md` (keeps
  * `zhi health` `flag-1to1-*` green), registers the flag in
  * IMPLEMENTED_FLAGS (src/constants/shared/flags.ts), and — when
  * `--command <cmd>` is given — adds `{ flag: "<name>" }` to that
@@ -42,7 +42,7 @@ const NAME_RE = /^[a-z][a-z0-9-]{0,63}$/;
 function flagFnPlaceholder(flag: string): string {
   return (
     `/**\n` +
-    ` * ${flag} flag — see docs/id/flags/${flag}.md.\n` +
+    ` * ${flag} flag — see docs/id/proposals/flags/${flag}.md.\n` +
     ` *\n` +
     ` * Reserved placeholder. Implementation currently lives in\n` +
     ` * src/functions/flags/${flag}.ts. Split out into a dedicated\n` +
@@ -57,7 +57,7 @@ function flagPlaceholder(flag: string, kind: "constants" | "types"): string {
   return (
     `/**\n` +
     ` * ${kind} module for the ${flag} flag — reserved placeholder\n` +
-    ` * (docs/id/src-structure.md §2).\n` +
+    ` * (docs/id/proposals/src-structure.md §2).\n` +
     ` */\n\n` +
     `export {};\n`
   );
@@ -66,7 +66,7 @@ function flagPlaceholder(flag: string, kind: "constants" | "types"): string {
 /**
  * Minimal proposal doc so `zhi health` `flag-1to1-*` stays green after
  * scaffolding (same policy as `create-command`'s command doc stub —
- * docs/id/commands/create/command.md §6): never overwrite a hand-edited
+ * docs/id/proposals/commands/create/command.md §6): never overwrite a hand-edited
  * doc.
  */
 function flagDocPlaceholder(flag: string): string {
@@ -383,7 +383,7 @@ export async function handleCreateFlag(
     ["src/functions/flags/" + name + ".ts",  flagFnPlaceholder(name)],
     ["src/constants/flags/" + name + ".ts",   flagPlaceholder(name, "constants")],
     ["src/types/flags/" + name + ".ts",       flagPlaceholder(name, "types")],
-    ["docs/id/flags/" + name + ".md",         flagDocPlaceholder(name)],
+    ["docs/id/proposals/flags/" + name + ".md",         flagDocPlaceholder(name)],
   ];
   for (const [rel, content] of files) {
     const result = writeFile(root, rel, content, flags.force);

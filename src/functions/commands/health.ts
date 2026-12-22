@@ -1,13 +1,13 @@
 /**
  * Structure-compliance checks for `zhi health` — see
- * docs/id/commands/health.md §3.
+ * docs/id/proposals/commands/health.md §3.
  *
  * Each check is a small function returning one or more `HealthCheck`
  * entries. Checks are isolated so a single failure never blocks the
  * others (§3: additive & failure-tolerant). All filesystem I/O is
  * read-only; the module never writes or creates anything.
  *
- * Placement note (docs/id/src-structure.md §4): this module lives in
+ * Placement note (docs/id/proposals/src-structure.md §4): this module lives in
  * `functions/commands/` and must NOT import from `functions/flags/`
  * (e.g. `save.ts`) — `--save` I/O is performed by the handler in
  * `cli/`, not by this module.
@@ -36,7 +36,7 @@ import type { HealthCheck, HealthFlags, HealthStatus } from "../../types/command
 /**
  * Domain modules that legitimately live in `functions/commands/` even
  * though their base name has no 1:1 match in `cli/commands/`
- * (docs/id/src-structure.md §3 exception — see health.md §3.2).
+ * (docs/id/proposals/src-structure.md §3 exception — see health.md §3.2).
  *
  * Empty list: `audit-rules` was moved to `functions/shared/`
  * (Fix #13) — it is no longer an exception. `audit-targets` was
@@ -75,7 +75,7 @@ export interface HealthContext {
   packageJson: Record<string, unknown> | undefined;
   /** First line of `src/cli/index.ts` (or `undefined` when missing). */
   cliIndexFirstLine: string | undefined;
-  /** Flag proposal base names found in `docs/id/flags/`. */
+  /** Flag proposal base names found in `docs/id/proposals/flags/`. */
   flagProposals: string[];
   /** Resolved import targets per source file (relative path → absolute). */
   importsByFile: ReadonlyMap<string, string[]>;
@@ -328,9 +328,11 @@ export function buildHealthContext(cwd: string = process.cwd()): HealthContext {
     }
   }
 
-  // Flag proposals: docs/id/flags/*.md (base names without .md).
+  // Flag proposals: docs/id/proposals/flags/*.md (base names without .md).
   const flagProposalsDir =
-    root !== undefined ? path.join(root, "docs", "id", "flags") : undefined;
+    root !== undefined
+      ? path.join(root, "docs", "id", "proposals", "flags")
+      : undefined;
   const flagProposals =
     flagProposalsDir !== undefined && isDir(flagProposalsDir)
       ? listDir(flagProposalsDir)
@@ -584,8 +586,8 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
         `flag-1to1-${label}`,
         missing.length === 0 ? "ok" : "error",
         missing.length === 0
-          ? `${files.length} file(s) in ${category}/flags/ have proposals in docs/id/flags/`
-          : `no proposal docs/id/flags/<name>.md: ${missing.join(", ")}`,
+          ? `${files.length} file(s) in ${category}/flags/ have proposals in docs/id/proposals/flags/`
+          : `no proposal docs/id/proposals/flags/<name>.md: ${missing.join(", ")}`,
       ),
     );
     if (part.quarantined.length > 0) {
@@ -611,7 +613,7 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
         ? [{ status: "ok" as HealthStatus, detail: "every flag proposal has ≥1 module" }]
         : orphans.map((name) => ({
             status: "warn" as HealthStatus,
-            detail: `docs/id/flags/${name}.md has no module in */flags/ yet`,
+            detail: `docs/id/proposals/flags/${name}.md has no module in */flags/ yet`,
           })),
     ),
   );
@@ -645,7 +647,7 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
       excessFlags.length === 0 ? "ok" : "error",
       excessFlags.length === 0
         ? "all files in */flags/ are declared in shared/flags.ts or have a proposal"
-        : `not declared and no proposal: ${excessFlags.join(", ")} — add to IMPLEMENTED_FLAGS/COMING_FLAGS in src/constants/shared/flags.ts or create docs/id/flags/<name>.md`,
+        : `not declared and no proposal: ${excessFlags.join(", ")} — add to IMPLEMENTED_FLAGS/COMING_FLAGS in src/constants/shared/flags.ts or create docs/id/proposals/flags/<name>.md`,
     ),
   );
   if (quarantinedExcess.length > 0) {
@@ -947,7 +949,7 @@ function checkHygiene(ctx: HealthContext): HealthCheck[] {
 }
 
 // ---------------------------------------------------------------------------
-// --fix (docs/id/flags/fix.md): auto-create placeholder modules
+// --fix (docs/id/proposals/flags/fix.md): auto-create placeholder modules
 // ---------------------------------------------------------------------------
 
 /**
@@ -959,7 +961,7 @@ function commandPlaceholder(command: string): string {
   return (
     `/**\n` +
     ` * Placeholder for \`zhi ${command}\` — reserved module\n` +
-    ` * (docs/id/src-structure.md §2: "file placeholder sengaja\n` +
+    ` * (docs/id/proposals/src-structure.md §2: "file placeholder sengaja\n` +
     ` * dipertahankan agar rule 1:1 bisa diverifikasi secara statis").\n` +
     ` *\n` +
     ` * Filled in when the domain logic for \`zhi ${command}\` is split out\n` +
@@ -976,7 +978,7 @@ function commandPlaceholder(command: string): string {
 function flagPlaceholder(flag: string): string {
   return (
     `/**\n` +
-    ` * Placeholder for the \`--${flag}\` flag (docs/id/flags/${flag}.md).\n` +
+    ` * Placeholder for the \`--${flag}\` flag (docs/id/proposals/flags/${flag}.md).\n` +
     ` * Reserved until the flag's behaviour is implemented.\n` +
     ` */\n\n` +
     `export {};\n`
@@ -1078,7 +1080,7 @@ function quarantineRogueFiles(
  * - `COMMAND_BASE_NAMES` → ensures `functions/commands/<name>.ts`,
  *   `constants/commands/<name>.ts`, `types/commands/<name>.ts` exist.
  * - `COMING_FLAGS` + `IMPLEMENTED_FLAGS` that have a proposal doc in
- *   `docs/id/flags/` → same for the three `flags/` subfolders.
+ *   `docs/id/proposals/flags/` → same for the three `flags/` subfolders.
  *
  * Existing files are never overwritten — `[skip]` instead
  * (fix.md §2 #2, §7). The function is idempotent (fix.md §2 #7).
@@ -1097,7 +1099,7 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
   const results: HealthCheck[] = [];
 
   // Build the set of known/declared flag names for quarantine logic.
-  const flagProposalsDir = path.join(root, "docs", "id", "flags");
+  const flagProposalsDir = path.join(root, "docs", "id", "proposals", "flags");
   const proposalNames = new Set(
     listDir(flagProposalsDir)
       .filter((f) => f.endsWith(".md"))
@@ -1145,7 +1147,7 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
   }
 
   // Phase 2 — Flag modules: 3 categories × (COMING_FLAGS + IMPLEMENTED_FLAGS
-  // that have a proposal doc in docs/id/flags/). Flags without a proposal
+  // that have a proposal doc in docs/id/proposals/flags/). Flags without a proposal
   // (e.g. ext, force, since) must NOT get new modules —
   // creating them would introduce flag-1to1-* violations instead of
   // resolving them. REMOVED_FLAGS (paths, root) are excluded entirely:

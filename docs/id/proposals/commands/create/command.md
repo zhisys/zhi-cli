@@ -22,14 +22,14 @@ satu — cukup satu invocation, struktur langsung lengkap.
 - **Sudah di `IMPLEMENTED_FLAGS`** → langsung ditambahkan ke `COMMAND_FLAG_MATRIX`
 - **Belum ada** → scaffold otomatis: buat 3 placeholder file flag + update
   `IMPLEMENTED_FLAGS`, persis seperti `zhi create-flag <name>`
-  (`docs/id/commands/create/flag.md` §5)
+  (`docs/id/proposals/commands/create/flag.md` §5)
 - **Ada di `REMOVED_FLAGS`** → exit 2 (flag terhapus, jangan pakai lagi)
 
 > **Catatan:** `zhi create-command` dan `zhi create-flag` adalah proposal
 > scaffold command/flag baru di luar struktur per-command yang sudah
-> terdokumentasi (`docs/id/commands/doctor.md`, `docs/id/commands/health.md`,
-> `docs/id/commands/init.md`, `docs/id/commands/log.md`,
-> `docs/id/commands/vcs.md`). Proposal ini tidak mengubah proposal yang
+> terdokumentasi (`docs/id/proposals/commands/doctor.md`, `docs/id/proposals/commands/health.md`,
+> `docs/id/proposals/commands/init.md`, `docs/id/proposals/commands/log.md`,
+> `docs/id/proposals/commands/vcs.md`). Proposal ini tidak mengubah proposal yang
 > sudah ada; ia hanya menyediakan cara cepat untuk menambah command/flag
 > baru setelah scaffold selesai.
 
@@ -71,7 +71,7 @@ zhi create-command vcs-status         # tanpa flag
 JSDoc template command:
 ```
 /**
- * <name> — see docs/id/commands/<name>.md.
+ * <name> — see docs/id/proposals/commands/<name>.md.
  *
  * Reserved placeholder. Implementation currently lives in
  * src/functions/commands/<name>.ts. Split out into a dedicated
@@ -83,7 +83,7 @@ JSDoc template command:
 ### 3.1a Peringatan: function di folder `{constants,types}` → pindahkan ke `functions/`
 
 `src/constants/` dan `src/types/` **bukan** tempat function. Sesuai aturan
-kategori di `docs/id/src-structure.md` §1:
+kategori di `docs/id/proposals/src-structure.md` §1:
 
 | Folder | Boleh berisi | **Tidak boleh** |
 |---|---|---|
@@ -103,7 +103,7 @@ kategori di `docs/id/src-structure.md` §1:
 >
 > `constants/` hanya untuk konstanta & variable; `types/` hanya untuk
 > `type` & `interface` (type-only, tanpa runtime code). Lihat
-> `docs/id/src-structure.md` §1 butir 1 & 5.
+> `docs/id/proposals/src-structure.md` §1 butir 1 & 5.
 
 Peringatan ini relevan untuk hasil scaffold `create-command` maupun file
 yang sudah ada sebelumnya — placeholder `constants/`/`types/` dibuat dengan
@@ -133,7 +133,7 @@ sebagai check `fn-in-const-types` (kategori salah) bila ditambahkan di sana.
 
 ### 3.2 Placeholder modules flag (baru dibuat, hanya untuk flag yang belum di `IMPLEMENTED_FLAGS`)
 
-Persis seperti `zhi create-flag <name>` — lihat `docs/id/commands/create/flag.md` §3.1:
+Persis seperti `zhi create-flag <name>` — lihat `docs/id/proposals/commands/create/flag.md` §3.1:
 
 | File | Isian awal |
 |---|---|
@@ -209,7 +209,7 @@ Setelah `create-command` dijalankan:
 ## 6. Keterbatasan v1
 
 - Proposal doc yang dibuat hanya stub minimal (`# Proposal: …` + baris
-  status) — `docs/id/commands/<name>.md` dan `docs/id/flags/<flag>.md`
+  status) — `docs/id/proposals/commands/<name>.md` dan `docs/id/proposals/flags/<flag>.md`
   dibuat kosong agar `zhi health` (`flag-1to1-*`) tetap hijau; isi
   proposal ditulis manual oleh user. Doc yang sudah ada tidak
   di-overwrite (skip).

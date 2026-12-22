@@ -1,5 +1,5 @@
 /**
- * Scaffolding steps for `zhi init` — see docs/id/commands/init.md §3.
+ * Scaffolding steps for `zhi init` — see docs/id/proposals/commands/init.md §3.
  *
  * Each step is a small function returning one `InitStep`. Steps are
  * isolated so a single failure never blocks the others (§3: additive &
@@ -336,7 +336,7 @@ export function runInit(cwd: string = process.cwd()): InitStep[] {
 
 /**
  * Handler for `zhi init` — per-project scaffolding.
- * See docs/id/commands/init.md for the full design.
+ * See docs/id/proposals/commands/init.md for the full design.
  */
 
 

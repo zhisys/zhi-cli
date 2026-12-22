@@ -1,5 +1,5 @@
 /**
- * Limits for `zhi log` command history — see docs/id/commands/log.md.
+ * Limits for `zhi log` command history — see docs/id/proposals/commands/log.md.
  */
 
 /** Maximum number of entries kept in `.zhi/log.json` (oldest dropped first). */

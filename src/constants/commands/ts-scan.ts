@@ -1,5 +1,5 @@
 /**
- * Constants for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
+ * Constants for `zhi ts-scan` — see docs/id/proposals/commands/ts/scan.md.
  */
 
 import {
@@ -9,7 +9,7 @@ import {
 
 /**
  * Fixed set of extensions scanned by `zhi ts-scan`
- * (docs/id/commands/ts/scan.md §2 decision #2). The `--ext` flag was
+ * (docs/id/proposals/commands/ts/scan.md §2 decision #2). The `--ext` flag was
  * removed on 2026-12-22 — the set is hardcoded and cannot be changed
  * from the CLI.
  */
@@ -17,7 +17,7 @@ export const DEFAULT_SCAN_EXTS: readonly string[] = ["ts", "tsx", "mts"];
 
 /**
  * Default folder when `--folder` is given without an explicit value
- * (docs/id/flags/folder.md §5.1). The `--folder` flag is value-taking
+ * (docs/id/proposals/flags/folder.md §5.1). The `--folder` flag is value-taking
  * with a default: `--folder` alone means "src", `--folder <path>`
  * means the given path, `--folder ""` is a USAGE error.
  */
@@ -31,7 +31,7 @@ export const DEFAULT_SCAN_FOLDER: string = "src";
  *
  * Everything else (node_modules/, dist/, .output/, .zhi/, .env, *.log, …)
  * is sourced from `gitignore-entries.ts` so there is a single source of truth
- * — see docs/id/commands/ts/scan.md §4 rule 3.
+ * — see docs/id/proposals/commands/ts/scan.md §4 rule 3.
  */
 export const SCAN_ALWAYS_IGNORED: readonly string[] = [".git"];
 

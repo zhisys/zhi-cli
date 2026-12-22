@@ -1,5 +1,5 @@
 /**
- * help flag — see docs/id/flags/help.md.
+ * help flag — see docs/id/proposals/flags/help.md.
  *
  * Reserved placeholder. Implementation currently lives in
  * src/cli/index.ts (printHelp). Split out into a dedicated

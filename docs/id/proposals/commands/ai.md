@@ -2,13 +2,13 @@
 
 > Status: **PROPOSAL** — belum diimplementasikan.
 > Dibuat: 2026-12-22.
-> Menggantikan stub `docs/id/commands/ai.md` ("Reserved placeholder").
+> Menggantikan stub `docs/id/proposals/commands/ai.md` ("Reserved placeholder").
 > Update 2026-12-22: integrasi LLM memakai package `openai` (OpenAI
 > SDK, kompatibel dengan endpoint apa pun via `baseURL`); config
 > `AI_BASE_URL`/`AI_MODEL` di `.zhi.json`, `AI_API_KEY` hanya di
 > `.env` (dibaca via `dotenv`). Lihat §3 (keputusan 8, 13–15) & §11.
-> Terkait: `docs/id/commands/vcs.md` (integrasi agen), `docs/id/flags/print.md`,
-> `docs/id/flags/save.md`, `docs/id/commands/ts/functions.md` §7 (CI hook).
+> Terkait: `docs/id/proposals/commands/vcs.md` (integrasi agen), `docs/id/proposals/flags/print.md`,
+> `docs/id/proposals/flags/save.md`, `docs/id/proposals/commands/ts/functions.md` §7 (CI hook).
 
 ## 1. Konteks & Masalah
 
@@ -233,7 +233,7 @@ Catatan `llm-echo`:
 > tidak hilang saat `summarize` diimplementasikan.
 
 `AiSuggestion.fix` diambil dari tabel statis berikut (bukan output LLM —
-ini knowledge dari `docs/id/commands/ts/functions.md` §3):
+ini knowledge dari `docs/id/proposals/commands/ts/functions.md` §3):
 
 | Slug | Saran fix |
 |---|---|

@@ -8,7 +8,7 @@
 > output `ts-scan`, nama file save basis detail = `scan-file`).
 > `--folder` flag (auto-scan sebelum audit) didokumentasikan di §4a.
 > Update 2026-12-22 (migrasi): dokumen pindah ke
-> `docs/id/commands/ts/functions.md`; `ts-scan` kini memakai set
+> `docs/id/proposals/commands/ts/functions.md`; `ts-scan` kini memakai set
 > extension hardcode `{ts,tsx,mts}` — flag `--ext` dihapus.
 > Update 2026-12-22 (Fix #23): jalur lama `.output/ts-scan-paths.json`
 > dihapus; `--folder` kini wajib (tanpa `--folder` → exit 2 USAGE);
@@ -207,8 +207,8 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 | 1 | Apakah `zhi ts-functions` mengubah state? | **Tidak** — pure read/analysis. Tidak menulis ke `src/`, tidak menjalankan build. (Sesuai pola `doctor`: meng-*amati*, bukan *berbuat*.) |
 | 2 | Apakah `zhi ts-functions` tercatat di `.zhi/log.json`? | **Ya** — ia tetap sebuah `zhi <command>`, jadi auto-append log berlaku seperti command lain (mekanisme global zhi, bukan efek dari audit). |
 | 3 | Output default? | **Teks** — satu baris per **function** (unit audit-nya per-function, bukan per-file — lihat §1), prefix status, siap di-grep (lihat §4). File tanpa function declaration tidak masuk daftar sama sekali. |
-| 4 | Output `--print`? | **JSON** — envelope `TsFunctionsJsonOutput` (`root` + `summary: AuditSummary` + `reports: AuditFileReport[]`, lihat §4 `--print`), konsisten dengan pola `--print` per-subcommand di `docs/id/flags/print.md`. |
-| 5 | `zhi ts-functions` dukung `--save`? | **Ya, v1** — hasil audit adalah *data* yang bermakna untuk disimpan (mirip `ts-scan` & `doctor`), mengikuti aturan `docs/id/flags/save.md` → `.output/ts-functions.json` (tanpa `--folder`) atau `.output/ts-functions_<folder_suffix>.json` (dengan `--folder`, aturan `save.md` §4a). |
+| 4 | Output `--print`? | **JSON** — envelope `TsFunctionsJsonOutput` (`root` + `summary: AuditSummary` + `reports: AuditFileReport[]`, lihat §4 `--print`), konsisten dengan pola `--print` per-subcommand di `docs/id/proposals/flags/print.md`. |
+| 5 | `zhi ts-functions` dukung `--save`? | **Ya, v1** — hasil audit adalah *data* yang bermakna untuk disimpan (mirip `ts-scan` & `doctor`), mengikuti aturan `docs/id/proposals/flags/save.md` → `.output/ts-functions.json` (tanpa `--folder`) atau `.output/ts-functions_<folder_suffix>.json` (dengan `--folder`, aturan `save.md` §4a). |
 | 6 | Exit code `zhi ts-functions`? | **0** bila *tidak ada* temuan `error`. **1 (FAIL)** bila ada minimal 1 temuan `error`. Temuan `warn`/`info`/`ok` saja → exit 0. `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 #4 & `--save` §2 #5). |
 | 7 | Apa yang diaudit? | Daftar aturan di §3 — dikelompokkan: konvensi modul, tipe, I/O, penamaan, konstanta. |
 | 8 | Apakah ada flag `--fix`? | **Tidak di v1** (lihat §7). `ts-functions` hanya mendiagnosis; perbaiki manual. |
@@ -284,7 +284,7 @@ Status pelanggaran: **`warn`** (konvensi penamaan, bukan aturan
 ### 3b. Aturan Kategori: Function di `{constants,types}` → Pindahkan ke `functions/`
 
 `src/constants/` dan `src/types/` **bukan** tempat function — aturan
-kategori `docs/id/src-structure.md` §1 (satu fungsi per kategori):
+kategori `docs/id/proposals/src-structure.md` §1 (satu fungsi per kategori):
 
 | Folder | Boleh berisi | **Tidak boleh** |
 |---|---|---|
@@ -302,7 +302,7 @@ arrow constant) di file `src/constants/**` atau `src/types/**`:**
 > - function yang dipakai ≥2 command/flag → `src/functions/shared/<base>.ts`
 >
 > `constants/` hanya untuk konstanta & variable; `types/` hanya untuk
-> `type` & `interface` (type-only). Lihat `docs/id/src-structure.md` §1
+> `type` & `interface` (type-only). Lihat `docs/id/proposals/src-structure.md` §1
 > butir 1 & 5.
 
 Detail rule (v1, regex):
@@ -334,7 +334,7 @@ Konsekuensi & cakupan:
   function yang salah kategori di `src/constants/` atau `src/types/` ikut
   tampil di report dengan slug `fn-in-const-types`.
 - Aturan ini juga relevan untuk hasil scaffold `zhi create-command` /
-  `zhi create-flag` (lihat `docs/id/commands/create/command.md` §3.1a) —
+  `zhi create-flag` (lihat `docs/id/proposals/commands/create/command.md` §3.1a) —
   placeholder `constants/`/`types/` dibuat dengan `export {};` (tanpa
   function), tapi function bisa saja ditambahkan manual saat implementasi.
 
@@ -637,7 +637,7 @@ berdasarkan nilai `--folder` — `--folder src/functions --save` →
 ## 4a. Flag `--folder` — Auto-Scan Sebelum Audit (Fix #9)
 
 > Status: **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
-> `--folder` di sini mengacu pada `docs/id/flags/folder.md` (Fix #8):
+> `--folder` di sini mengacu pada `docs/id/proposals/flags/folder.md` (Fix #8):
 > flag value-taking, default `src`, scan dibatasi ke subtree folder,
 > path hasil relatif terhadap project root.
 
@@ -705,7 +705,7 @@ zhi ts-functions --folder src/functions
 | _`audit-targets.ts` (riwayat)_ | Membaca `.output/ts-scan-paths.json`, memvalidasi tiap entri adalah nama file flat (tanpa `/`), lalu membangun path target `src/functions/<nama>`. Pengecualian: `log.ts` & `save.ts` (I/O write, di-*skip* dari aturan I/O tapi tetap dilaporkan). Bila file tidak ada → return `{ status: "missing" }`; bila ada entri bersubsisi → return `{ status: "invalid", offending: string[] }`. Handler (`ts-functions.ts`) memetakan `missing`/`invalid` → exit 1 + pesan instruksi. (Sejak Fix #19 modul di `shared/`, bukan `commands/`; `output-dir.ts` kini `flags/save.ts`.) |
 | `src/cli/index.ts` | Tambah `case "ts-functions"` → `handleAuditFunctions(subcommandArgs)`. |
 | `src/functions/flags/save.ts` | Dipakai untuk `--save` (sudah ada sejak Fix #2). |
-| `docs` | Proposal ini + entri `docs/id/flags/print.md`/`save.md` (§4) yang menambahkan `zhi ts-functions` ke tabel subcommand. |
+| `docs` | Proposal ini + entri `docs/id/proposals/flags/print.md`/`save.md` (§4) yang menambahkan `zhi ts-functions` ke tabel subcommand. |
 
 > Catatan: audit membaca isi file `src/functions/*.ts` via `fs.readFileSync`
 > (read-only) — sesuai aturan "pure utility, no I/O state" di `src/functions/`

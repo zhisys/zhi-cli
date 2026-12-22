@@ -26,11 +26,11 @@ Cakupan: reorganisasi `src/` dari layout datar menjadi layout bersarang
      tanpa `.ts`) dengan file di `src/cli/commands/`. Syarat 1:1 mapping.
      Tiap file berisi modul kosong (JSDoc header + komentar "reserved
      placeholder") sampai logika di `shared/` memang dipindah.
-   - `flags/` — **hanya** file yang punya proposal di `docs/id/flags/<nama>.md`
+   - `flags/` — **hanya** file yang punya proposal di `docs/id/proposals/flags/<nama>.md`
      (base name tanpa `.ts` sama dengan nama proposal).
      Tiap file berisi modul kosong (JSDoc header + rujukan proposal).
      `parse-flags.ts` tetap di `shared/` karena tidak ada proposal
-     `docs/id/flags/parse-flags.md`.
+     `docs/id/proposals/flags/parse-flags.md`.
 3. **Dependensi satu arah** — `shared` tidak boleh import dari
    `commands`/`flags`; `commands` boleh import `shared` & `flags`;
    `flags` boleh import `shared`; `cli` boleh import semuanya.
@@ -61,12 +61,12 @@ src/
 │   │   │                                  # Fix #13 — dipindah dari commands/)
 │   │   ├── ensure-zhi-dir.ts           # findProjectRoot, ensureZhiDir
 │   │   └── parse-flags.ts            # parseFlags (global flags — tidak ada proposal
-│   │                                  # docs/id/flags/parse-flags.md, jadi tetap shared/)
+│   │                                  # docs/id/proposals/flags/parse-flags.md, jadi tetap shared/)
 │   ├── commands/                       # logika domain spesifik 1 command
 │   │   ├── doctor.ts                   # runDoctorChecks (digabung dari doctor-checks.ts)
 │   │   ├── log.ts                      # appendLog, readLog, clearLog, readLast, readSince
 │   │   └── ts-scan.ts                      # scanFiles, extractSymbols
-│   └── flags/                          # implementasi flag spesifik (ada proposal di docs/id/flags/)
+│   └── flags/                          # implementasi flag spesifik (ada proposal di docs/id/proposals/flags/)
 │       ├── folder.ts                   # kosong — JSDoc header only
 │       ├── limit.ts                    # kosong — JSDoc header only
 │       ├── save.ts                     # saveJsonFile, ensureOutputDir (helper --save flag)
@@ -80,7 +80,7 @@ src/
 │   │   │                               # SCAN_ALWAYS_IGNORED, SCAN_IGNORED_DIR_NAMES
 │   │   ├── doctor.ts                   # kosong — JSDoc header only
 │   │   └── log.ts                      # LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
-│   └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/flags/)
+│   └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/proposals/flags/)
 │       ├── folder.ts                   # kosong — JSDoc header only
 │       ├── limit.ts                    # kosong — JSDoc header only
 │       ├── save.ts                     # kosong — JSDoc header only
@@ -96,7 +96,7 @@ src/
     │   │                                  ScannedFileSymbols, ScanFileJsonOutput
     │   ├── doctor.ts                   # DoctorStatus, DoctorCheck, DoctorFlags
     │   └── log.ts                      # LogEntry, LogSubFlags
-    └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/flags/)
+    └── flags/                          # reserved placeholder (rule: ada proposal di docs/id/proposals/flags/)
         ├── folder.ts                   # kosong — JSDoc header only
         ├── limit.ts                    # kosong — JSDoc header only
         ├── save.ts                     # kosong — JSDoc header only
@@ -126,7 +126,7 @@ src/
 | `functions/doctor-checks.ts` | digabung ke `functions/commands/doctor.ts` | logika domain **hanya** `doctor`; digabung ke placeholder `doctor.ts` agar tidak ada file terpisah yang hanya dipanggil 1x |
 
 > **Rule 1:1 di `flags/`** — file masuk `{functions|constants|types}/flags/`
-> **hanya** jika ada proposal `docs/id/flags/<base-name>.md`. Proposal
+> **hanya** jika ada proposal `docs/id/proposals/flags/<base-name>.md`. Proposal
 > flag yang ada saat ini: `folder.md`, `limit.md`, `print.md`, `save.md`.
 > Karena tidak ada `parse-flags.md`, `parse-flags.ts` masuk `shared/`.
 > Contoh valid di masa depan: bila proposal `--folder` diimplementasi
@@ -233,12 +233,12 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
      `cli/commands/ts-scan.ts` + `functions/commands/ts-scan.ts`)
 3. **Rule 1:1 untuk `flags/`** — file masuk
    `{functions|constants|types}/flags/` **hanya** jika ada proposal
-   `docs/id/flags/<base-name>.md`.
+   `docs/id/proposals/flags/<base-name>.md`.
    - Proposal yang ada saat ini: `folder.md`, `limit.md`, `print.md`, `save.md`
    - Jadi `flags/folder.ts` valid **jika** modulnya dibuat;
      `flags/parse-flags.ts` **tidak valid** (tidak ada proposal
      `parse-flags.md`) → masuk `shared/`
-   - Bila di masa depan ada proposal flag baru (mis. `docs/id/flags/paths.md`),
+   - Bila di masa depan ada proposal flag baru (mis. `docs/id/proposals/flags/paths.md`),
      barulah file `flags/paths.ts` boleh dibuat
 4. Nama export **PascalCase** untuk tipe, **camelCase** untuk
    fungsi/const.
@@ -294,9 +294,9 @@ types/*              ──✗──→ (import apa pun runtime) ✗  (type-only
       → semua ada di `cli/commands/` → lulus)
 - [x] Verifikasi rule 1:1 di `flags/` — setiap file di
       `{functions|constants|types}/flags/` punya proposal
-      `docs/id/flags/<base-name>.md` yang sesuai
+      `docs/id/proposals/flags/<base-name>.md` yang sesuai
       (verifikasi: `folder.ts`, `limit.ts`, `save.ts`, `print.ts`
-      → semua proposal ada di `docs/id/flags/` → lulus)
+      → semua proposal ada di `docs/id/proposals/flags/` → lulus)
 - [x] `types/` tetap type-only (grep `export const` di `types/` → tidak ada;
       file placeholder di `types/commands/` & `types/flags/` hanya berisi
       JSDoc, tanpa `export const`)

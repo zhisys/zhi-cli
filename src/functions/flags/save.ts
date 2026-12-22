@@ -5,7 +5,7 @@
  *
  * All `--save` writes go through this module so the directory-creation and
  * file-naming rules stay consistent across subcommands
- * (docs/id/flags/save.md §4).
+ * (docs/id/proposals/flags/save.md §4).
  */
 
 import fs from "node:fs";

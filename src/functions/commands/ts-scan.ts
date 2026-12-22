@@ -1,5 +1,5 @@
 /**
- * File scanner for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
+ * File scanner for `zhi ts-scan` — see docs/id/proposals/commands/ts/scan.md.
  *
  * Iterative DFS (no recursion), prunes ignored directories, matches
  * extensions case-insensitively, returns alphabetically-sorted relative
@@ -31,7 +31,7 @@ import type {
  * Scans the scan base (`options.folder`, or CWD) and returns a sorted
  * array of relative file paths matching the requested extensions.
  *
- * With `options.folder` (docs/id/flags/folder.md): the scan is limited
+ * With `options.folder` (docs/id/proposals/flags/folder.md): the scan is limited
  * to the subtree rooted at that folder, but every returned path is
  * re-based onto the **project root** (e.g. `src/functions/scan.ts`
  * instead of `scan.ts`). The folder itself is resolved relative to
@@ -53,7 +53,7 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
   try {
     rootStat = fs.statSync(root);
   } catch {
-    // folder-specific error messages (docs/id/flags/folder.md §5.2):
+    // folder-specific error messages (docs/id/proposals/flags/folder.md §5.2):
     if (folder !== undefined) {
       const projectRoot = findProjectRoot(process.cwd());
       if (projectRoot === undefined) {
@@ -82,7 +82,7 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
   }
 
   // Compute the path prefix used to re-base results onto the project root
-  // when --folder is active (docs/id/flags/folder.md §5.3).
+  // when --folder is active (docs/id/proposals/flags/folder.md §5.3).
   // For --root / CWD, `folder === undefined` → prefix stays undefined →
   // legacy behaviour (results relative to the scan root, no prefix).
   let folderPrefix: string | undefined;
@@ -95,7 +95,7 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
     }
     // Normalize backslashes (Windows) → forward slashes so the prefix
     // composes correctly with the posix-join path segments produced by
-    // the DFS walk below (docs/id/commands/ts/scan.md §4 rule 2).
+    // the DFS walk below (docs/id/proposals/commands/ts/scan.md §4 rule 2).
     folderPrefix = path.relative(projectRoot, root).split(path.sep).join("/"); // e.g. "src" or "src/functions"
     // A result path "." (i.e. the folder itself, which is a directory and
     // therefore never pushed onto the stack) is not reachable in practice;
@@ -401,8 +401,8 @@ export function extractSymbols(
 // ==========================================================================
 
 /**
- * Handler for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
- * `--folder` — see docs/id/flags/folder.md.
+ * Handler for `zhi ts-scan` — see docs/id/proposals/commands/ts/scan.md.
+ * `--folder` — see docs/id/proposals/flags/folder.md.
  * `--root` & `--paths` were removed 2026-12-22 (Fix #23, non-standard
  * flags): both now land in `unknown` → USAGE (2). Detail symbol mode is
  * always the output mode.
@@ -412,12 +412,12 @@ export function extractSymbols(
 /**
  * Parsed arguments specific to `zhi ts-scan`.
  * `--ext` was removed on 2026-12-22 (extension set `{ts,tsx,mts}` is
- * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/commands/ts/scan.md §2
+ * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/proposals/commands/ts/scan.md §2
  * decision #2–3); any `--ext` occurrence is an unknown flag → USAGE.
  * `--root` & `--paths` were removed 2026-12-22 (Fix #23) — legacy
  * flags, now both land in `unknown` → USAGE (2).
  * `--folder` is value-taking with a default (`src`) — see
- * docs/id/flags/folder.md §5.1.
+ * docs/id/proposals/flags/folder.md §5.1.
  */
 export interface ScanFileFlags {
   folder: string | undefined; // undefined = flag not given at all
@@ -456,7 +456,7 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
         break;
       }
       case "--folder": {
-        // --folder is value-taking with a default (docs/id/flags/folder.md §5.1):
+        // --folder is value-taking with a default (docs/id/proposals/flags/folder.md §5.1):
         //   --folder          → DEFAULT_SCAN_FOLDER ("src")
         //   --folder <path>   → <path>
         //   --folder ""       → USAGE: explicit empty value is not valid
@@ -477,7 +477,7 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
       }
       case "--ext": {
         // --ext was removed on 2026-12-22 (extension set {ts,tsx,mts} is
-        // hardcoded in DEFAULT_SCAN_EXTS, docs/id/commands/ts/scan.md §2).
+        // hardcoded in DEFAULT_SCAN_EXTS, docs/id/proposals/commands/ts/scan.md §2).
         // Consume its value (if any) and flag both as unknown → USAGE (2).
         i += 1;
         const value = i < argv.length ? (argv[i] as string) : undefined;
@@ -545,7 +545,7 @@ function ctMarks(ct: ScannedConstant): string {
 
 /**
  * Maps an error thrown by `scanFiles()` to the right exit code
- * (docs/id/flags/folder.md §5.2, §4 rules 6–7):
+ * (docs/id/proposals/flags/folder.md §5.2, §4 rules 6–7):
  * - no-project-root errors        → USAGE (2)
  * - folder does-not-exist / not-a-directory → ENV_GUARD (3)
  * - anything else                → FAIL (1)
@@ -562,7 +562,7 @@ function mapScanError(message: string): ExitCode {
 
 /**
  * Builds the `.output/` file name for `--save` on `zhi ts-scan`
- * (docs/id/flags/save.md §4a):
+ * (docs/id/proposals/flags/save.md §4a):
  *   no `--folder`               → `ts-scan.json`
  *   `--folder src/functions`   → `ts-scan_src_functions.json`
  * Slash separators (`/` and `\`) become underscores.

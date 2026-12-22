@@ -1,5 +1,5 @@
 /**
- * Constants for `zhi ai` — see docs/id/commands/ai.md.
+ * Constants for `zhi ai` — see docs/id/proposals/commands/ai.md.
  */
 
 /** Default snapshot folder for `zhi ai setup` (same as ts-scan/ts-functions). */
@@ -7,7 +7,7 @@ export const AI_DEFAULT_FOLDER: string = "src";
 
 /**
  * Default `ai` block written to `.zhi.json` by `zhi ai setup` when the
- * block is missing (docs/id/commands/ai.md §3 #13, §11).
+ * block is missing (docs/id/proposals/commands/ai.md §3 #13, §11).
  */
 export const AI_DEFAULT_CONFIG = {
   baseUrl: "https://api.openai.com/v1",

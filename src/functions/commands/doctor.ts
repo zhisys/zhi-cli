@@ -1,5 +1,5 @@
 /**
- * Diagnostic checks for `zhi doctor` — see docs/id/commands/doctor.md §3.
+ * Diagnostic checks for `zhi doctor` — see docs/id/proposals/commands/doctor.md §3.
  *
  * Each check is a small function returning one `DoctorCheck`. Checks are
  * isolated so a single failure never blocks the others (§3: additive &
@@ -518,7 +518,7 @@ export function runDoctorChecks(cwd: string = process.cwd()): DoctorCheck[] {
 
 /**
  * Handler for `zhi doctor` — environment diagnostics.
- * See docs/id/commands/doctor.md for the full design.
+ * See docs/id/proposals/commands/doctor.md for the full design.
  */
 
 

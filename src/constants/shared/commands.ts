@@ -4,12 +4,12 @@ import type { FlagBaseName } from "./flags.js";
  * Single source of truth: the base names of every `zhi` subcommand
  * whose logic lives in (or will live in) a commands/ module.
  *
- * Consumed by `zhi health --fix` (docs/id/flags/fix.md §4) to
+ * Consumed by `zhi health --fix` (docs/id/proposals/flags/fix.md §4) to
  * auto-create placeholder modules under `src/{functions,constants,
  * types}/commands/`.
  *
  * Keep in sync with `src/cli/commands/` — every entry here must have
- * a matching handler file there (rule 1:1, docs/id/src-structure.md
+ * a matching handler file there (rule 1:1, docs/id/proposals/src-structure.md
  * §3). Adding a new subcommand = adding its base name here.
  */
 export const COMMAND_BASE_NAMES = [
@@ -142,7 +142,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   },
   {
     command: "health",
-    description: "Verify src/ structure against docs/id/src-structure.md",
+    description: "Verify src/ structure against docs/id/proposals/src-structure.md",
     flags: [
       { flag: "fix" },
       { flag: "print" },

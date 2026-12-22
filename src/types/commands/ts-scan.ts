@@ -1,5 +1,5 @@
 /**
- * Types for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
+ * Types for `zhi ts-scan` — see docs/id/proposals/commands/ts/scan.md.
  * Type-only module: no runtime values.
  */
 
@@ -8,7 +8,7 @@ export interface ScanOptions {
   /** Extensions to match (no leading dot). Case-insensitive on match. */
   readonly ext: readonly string[];
   /**
-   * Subdirectory filter (docs/id/flags/folder.md). When set, the scan is
+   * Subdirectory filter (docs/id/proposals/flags/folder.md). When set, the scan is
    * limited to the subtree rooted at this folder, but all returned paths
    * stay relative to the **project root** (not to the folder itself).
    * `undefined` = filter not active (scan starts from CWD).
@@ -23,7 +23,7 @@ export type ScanResult = readonly string[];
 
 // ---------------------------------------------------------------------------
 // Detail symbol mode (the only output mode, §4.2) — see
-// docs/id/commands/ts/scan.md §4.2
+// docs/id/proposals/commands/ts/scan.md §4.2
 // `--paths` was removed 2026-12-22 (Fix #23).
 // ---------------------------------------------------------------------------
 

@@ -1,7 +1,7 @@
 # Proposal: `zhi create-flag` — Scaffold Flag Baru
 
 > Status: **TERIMPLEMENTASI** (v1, 2026-12-22) — scaffold 3 placeholder
-> + proposal doc `docs/id/flags/<name>.md` + update `IMPLEMENTED_FLAGS`.
+> + proposal doc `docs/id/proposals/flags/<name>.md` + update `IMPLEMENTED_FLAGS`.
 > Dibuat: 2026-12-22.
 
 ## 1. Ringkasan
@@ -16,9 +16,9 @@ perintah: file placeholder di tiga kategori (`functions/flags/`,
 `dry-run`.
 
 > **Catatan:** Flag yang sudah didokumentasikan (properti, perilaku, aturan
-> kombinasi) ada di `docs/id/flags/` — contoh: `--help`
-> (`docs/id/flags/help.md`), `--print` (`docs/id/flags/print.md`),
-> `--save` (`docs/id/flags/save.md`). `zhi create-flag` tidak mengganti
+> kombinasi) ada di `docs/id/proposals/flags/` — contoh: `--help`
+> (`docs/id/proposals/flags/help.md`), `--print` (`docs/id/proposals/flags/print.md`),
+> `--save` (`docs/id/proposals/flags/save.md`). `zhi create-flag` tidak mengganti
 > proposal yang sudah ada; ia hanya menyediakan cara cepat untuk
 > me-scaffold flag baru yang belum terdaftar.
 
@@ -36,7 +36,7 @@ perintah: file placeholder di tiga kategori (`functions/flags/`,
 | 8 | `--save`? | **Ya** — hasil di-save ke `.output/create-flag.json`. |
 | 9 | `--force`? | **Ya** — override bila file placeholder sudah ada (tanpa → exit 1). |
 | 10 | Apakah update `COMMAND_FLAG_MATRIX`? | Opsional — flag baru hanya masuk ke matriks bila user memberikan `--command <name>` (lihat §4). Tanpa `--command` → hanya scaffold file + `flags.ts`. |
-| 11 | Apakah buat proposal doc? | **Tidak** v1 — user tulis manual di `docs/id/flags/<name>.md` bila diperlukan. |
+| 11 | Apakah buat proposal doc? | **Tidak** v1 — user tulis manual di `docs/id/proposals/flags/<name>.md` bila diperlukan. |
 
 ## 3. File yang Dibuat & Diperbarui
 
@@ -51,7 +51,7 @@ perintah: file placeholder di tiga kategori (`functions/flags/`,
 JSDoc template:
 ```
 /**
- * <name> flag — see docs/id/flags/<name>.md.
+ * <name> flag — see docs/id/proposals/flags/<name>.md.
  *
  * Reserved placeholder. Implementation currently lives in
  * src/functions/flags/<name>.ts. Split out into a dedicated
@@ -117,7 +117,7 @@ zhi create-flag <name> [--command <cmd>] [--force] [--print] [--save]
 
 ## 6. Keterbatasan v1
 
-- Tidak membuat proposal doc `docs/id/flags/<name>.md`
+- Tidak membuat proposal doc `docs/id/proposals/flags/<name>.md`
 - Tidak mengupdate `COMMAND_FLAG_MATRIX` untuk command yang belum ada di
   `COMMAND_BASE_NAMES` (exit 2)
 - Tidak mengecek apakah flag sudah di-parse oleh handler mana pun
