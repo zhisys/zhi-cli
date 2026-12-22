@@ -58,14 +58,30 @@ export interface CommandFlagCombination {
   command: CommandBaseName;
   /** One-line description for help output. */
   description: string;
-  /**
-   * Name of the exported handler function in
-   * `src/functions/commands/${command}.ts` (e.g. `"handleScanFile"`).
-   * Used by `zhi health` to verify the handler is actually exported.
-   */
-  run: string;
   flags: readonly CommandFlagEntry[];
 }
+
+/**
+ * Handler export-name lookup (string-based dispatch).
+ *
+ * Maps each command base name to the exported handler symbol in
+ * `src/functions/commands/<module>.js`. `src/cli/index.ts` keeps a static
+ * import table of every module and resolves the named export through this
+ * map — so `constants/` carries no `functions/*` import (rule §4), while
+ * dispatch stays centralized in `cli/`.
+ *
+ * The module path is intentionally NOT stored here: it is always
+ * `src/functions/commands/${command}.js`, which `cli/` can derive from the
+ * base name. Only the export symbol varies (e.g. `ts-scan` → `handleScanFile`).
+ */
+export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
+  doctor: "handleDoctor",
+  health: "handleHealth",
+  init: "handleInit",
+  log: "handleLog",
+  "ts-functions": "handleAuditFunctions",
+  "ts-scan": "handleScanFile",
+};
 
 // ---------------------------------------------------------------------------
 // Matrix
@@ -84,7 +100,6 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
     command: "ts-functions",
     description:
       "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi ts-scan)",
-    run: "handleAuditFunctions",
     flags: [
       { flag: "folder" },
       { flag: "print" },
@@ -94,7 +109,6 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "doctor",
     description: "Diagnose the environment (Node, build tooling, layout)",
-    run: "handleDoctor",
     flags: [
       { flag: "print" },
       { flag: "save" },
@@ -103,13 +117,8 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "health",
     description: "Verify src/ structure against docs/id/src-structure.md",
-    run: "handleHealth",
     flags: [
-      {
-        flag: "fix",
-        note: "not yet implemented",
-        comingFlag: "docs/id/flags/fix.md (proposal — zhi health --fix)",
-      },
+      { flag: "fix" },
       { flag: "print" },
       { flag: "save" },
     ],
@@ -118,7 +127,6 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
     command: "init",
     description:
       "Scaffold per-project zhi state (.zhi.json, .zhi/, .gitignore, CHANGELOG_FIXES.md)",
-    run: "handleInit",
     flags: [
       { flag: "print" },
       {
@@ -130,7 +138,6 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "log",
     description: "Show recorded command history (see .zhi/log.json)",
-    run: "handleLog",
     flags: [
       { flag: "force" },
       { flag: "limit" },
@@ -146,7 +153,6 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "ts-scan",
     description: "Scan for .ts/.tsx/.mts files (extension set hardcoded) in the project",
-    run: "handleScanFile",
     flags: [
       { flag: "folder" },
       { flag: "limit" },

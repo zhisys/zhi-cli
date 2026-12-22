@@ -18,11 +18,53 @@
  */
 
 import process from "node:process";
-import { COMMAND_FLAG_MATRIX } from "../constants/shared/commands.js";
+import {
+  COMMAND_FLAG_MATRIX,
+  COMMAND_HANDLER_EXPORTS,
+} from "../constants/shared/commands.js";
+import type { CommandBaseName } from "../constants/shared/commands.js";
 import { ExitCode } from "../constants/shared/exit-codes.js";
-import { HANDLERS } from "../constants/shared/handlers.js";
 import { parseFlags } from "../functions/shared/parse-flags.js";
+
+// Static import table: command base name → its module. `cli/` may import
+// `functions/*` (rule §4), but `constants/` may not — so the module→export
+// wiring lives here, resolved by name via COMMAND_HANDLER_EXPORTS.
+// Each command module exports exactly one handler (see run field docs).
+import * as doctorModule from "../functions/commands/doctor.js";
+import * as healthModule from "../functions/commands/health.js";
+import * as initModule from "../functions/commands/init.js";
+import * as logModule from "../functions/commands/log.js";
+import * as tsFunctionsModule from "../functions/commands/ts-functions.js";
+import * as tsScanModule from "../functions/commands/ts-scan.js";
 import { appendLog } from "../functions/commands/log.js";
+
+type Handler = (a: readonly string[]) => Promise<ExitCode>;
+
+const MODULES: Record<CommandBaseName, unknown> = {
+  doctor: doctorModule,
+  health: healthModule,
+  init: initModule,
+  log: logModule,
+  "ts-functions": tsFunctionsModule,
+  "ts-scan": tsScanModule,
+};
+
+/**
+ * Resolve a subcommand to its handler: pull the module from the static table,
+ * read the handler export name from COMMAND_HANDLER_EXPORTS, and look it up
+ * on the module. Returns undefined when the command is unknown.
+ */
+function resolveHandler(command: string): Handler | undefined {
+  const exportName = (
+    COMMAND_HANDLER_EXPORTS as Record<string, string>
+  )[command];
+  if (exportName === undefined) {
+    return undefined;
+  }
+  const mod = MODULES[command as CommandBaseName] as Record<string, unknown>;
+  const handler = mod[exportName] as Handler | undefined;
+  return typeof handler === "function" ? handler : undefined;
+}
 
 // ---------------------------------------------------------------------------
 // Main
@@ -70,7 +112,7 @@ async function main(): Promise<ExitCode> {
         printHelp();
         return ExitCode.OK;
       }
-      const handler = (HANDLERS as Record<string, (a: readonly string[]) => Promise<ExitCode>>)[subcommand];
+      const handler = resolveHandler(subcommand);
       if (handler === undefined) {
         console.error(`[zhi] Unknown command: "${subcommand}"`);
         return ExitCode.USAGE;

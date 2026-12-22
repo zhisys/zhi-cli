@@ -26,6 +26,7 @@
 // ---------------------------------------------------------------------------
 
 export const IMPLEMENTED_FLAGS = [
+  "fix",
   "force",
   "folder",
   "limit",
@@ -63,12 +64,7 @@ export interface ComingFlag {
   comingFlag: string;
 }
 
-export const COMING_FLAGS: readonly ComingFlag[] = [
-  {
-    flag: "fix",
-    comingFlag: "docs/id/flags/fix.md (proposal — zhi health --fix)",
-  },
-] as const;
+export const COMING_FLAGS: readonly ComingFlag[] = [] as const;
 
 export type ComingFlagName = (typeof COMING_FLAGS)[number]["flag"];
 
