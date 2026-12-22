@@ -235,14 +235,23 @@ interface AiConfigCheckResult {
 }
 
 function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
-  // Check `.env` presence only — never create/delete/overwrite it. If the
-  // file exists, load it via dotenv so `process.env.AI_API_KEY` reflects
-  // its contents (quiet: silences dotenv's banner line "◇ injected env …"
-  // so stdout stays clean for `--print` JSON consumers). If absent → no-op.
+  // `.env` handling: if it exists, load it via dotenv (quiet: silences the
+  // "◇ injected env …" banner so `--print` JSON stays clean). If it does NOT
+  // exist, create it with an empty `AI_API_KEY=` placeholder so the user
+  // only has to fill in the value — never delete or overwrite an existing
+  // `.env` (docs/id/commands/ai.md §4.1).
   const envPath = path.join(projectRoot, ".env");
   const envExists = fs.existsSync(envPath);
+  let envCreated = false;
   if (envExists) {
     loadDotenv({ path: envPath, quiet: true });
+  } else {
+    try {
+      fs.writeFileSync(envPath, `${AI_API_KEY_ENV}=\n`, "utf8");
+      envCreated = true;
+    } catch {
+      // could not create .env — the missing-key error below still applies
+    }
   }
 
   // Only checks whether AI_API_KEY is present (value never printed).
@@ -250,9 +259,11 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
     process.env[AI_API_KEY_ENV] !== undefined && process.env[AI_API_KEY_ENV] !== "";
   const apiKeyMessage = apiKeyPresent
     ? "AI_API_KEY present"
-    : envExists
-      ? "AI_API_KEY missing in .env"
-      : ".env not found — AI_API_KEY missing in .env";
+    : envCreated
+      ? `.env created with ${AI_API_KEY_ENV}= — fill in your key`
+      : envExists
+        ? `AI_API_KEY missing in .env`
+        : `.env not found — AI_API_KEY missing in .env`;
 
   // Read .zhi.json → ai block.
   const manifestPath = path.join(projectRoot, ".zhi.json");

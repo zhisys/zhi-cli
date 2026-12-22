@@ -113,10 +113,14 @@ Langkah `verify-ai-config`:
   lain). Pesan step: `added default ai config to .zhi.json`.
   Step hanya `error` bila `.zhi.json` sama sekali tak bisa dibaca/ditulis
   (mis. file korup / tidak ada project root).
-- `.env` → `AI_API_KEY` ada (via `dotenv`); **nilainya tidak pernah
-  dicetak** — pesan hanya `AI_API_KEY present` / `AI_API_KEY missing`.
-  Bila missing → step `error` (ini memang perlu tindakan user — key
-  tidak bisa di-generate otomatis).
+- `.env` → bila `.env` **belum ada**, `setup` **membuatnya** dengan
+  placeholder `AI_API_KEY=` (satu baris kosong) agar user tinggal mengisi
+  nilainya — `.env` yang sudah ada **tidak pernah dihapus/ditimpa**.
+  Pesan step: `.env created with AI_API_KEY= — fill in your key`.
+  Bila `.env` ada → `AI_API_KEY` dicek via `dotenv`; **nilainya tidak
+  pernah dicetak** — pesan hanya `AI_API_KEY present` /
+  `AI_API_KEY missing in .env`. Key kosong/missing → step `error`
+  (key tidak bisa di-generate otomatis; user perlu mengisinya).
 
 ```ts
 export interface AiSetupResult {
