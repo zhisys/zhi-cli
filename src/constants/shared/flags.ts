@@ -64,7 +64,9 @@ export interface ComingFlag {
   comingFlag: string;
 }
 
-export const COMING_FLAGS: readonly ComingFlag[] = [] as const;
+export const COMING_FLAGS: readonly ComingFlag[] = [
+  { flag: "file", comingFlag: "docs/id/proposals/flags/file.md" },
+] as const;
 
 export type ComingFlagName = (typeof COMING_FLAGS)[number]["flag"];
 

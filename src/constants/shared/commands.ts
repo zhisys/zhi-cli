@@ -128,6 +128,11 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
       "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi ts-scan)",
     flags: [
       { flag: "folder" },
+      {
+        flag: "file",
+        comingFlag: "docs/id/proposals/flags/file.md",
+        note: "--file (single-file audit target) — proposed, not yet implemented (mutually exclusive with --folder)",
+      },
       { flag: "print" },
       { flag: "save" },
     ],
