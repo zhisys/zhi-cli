@@ -11,6 +11,7 @@ import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { DEFAULT_SCAN_FOLDER } from "../../constants/commands/ts-scan.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
+import { saveJsonFile } from "../flags/save.js";
 import { auditFile } from "../shared/audit-rules.js";
 import { scanFiles } from "./ts-scan.js";
 import type {
@@ -131,6 +132,14 @@ function auditFileSaveName(file: string): string {
   return `ts-functions_${stem}.txt`;
 }
 
+/**
+ * `.output/` file name for `--save`: `--json` → `.json`, otherwise `.txt`
+ * (Fix #35: the format flag decides the extension).
+ */
+function withAuditFormatExt(name: string, json: boolean): string {
+  return name.replace(/\.txt$/, json ? ".json" : ".txt");
+}
+
 // ---------------------------------------------------------------------------
 // Output helpers
 // ---------------------------------------------------------------------------
@@ -200,6 +209,35 @@ function buildSummary(
 /** Total function count across reports. */
 function countFunctions(reports: readonly AuditFileReport[]): number {
   return reports.reduce((n, r) => n + r.functions.length, 0);
+}
+
+/** P1 — LLM-focused text rendering of audit reports (`--print` stdout & `--save` .txt). */
+function formatAuditText(
+  reports: readonly AuditFileReport[],
+  summary: AuditSummary,
+): string {
+  const lines: string[] = [];
+  for (const r of reports) {
+    for (let i = 0; i < r.functions.length; i++) {
+      const f = r.functions[i] as AuditFunctionFinding;
+      lines.push(formatFindingLine(r, f, i === 0));
+    }
+  }
+  lines.push("-".repeat(40));
+  const total = countFunctions(reports);
+  lines.push(`  ${summary.ok} ok · ${summary.warn} warn · ${summary.error} error · ${summary.info} info`);
+  if (summary.error > 0) {
+    lines.push(
+      `zhi ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
+    );
+  } else {
+    lines.push(
+      summary.warn > 0
+        ? `zhi ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
+        : `zhi ts-functions: all ${total} functions passed.`,
+    );
+  }
+  return lines.join("\n") + "\n";
 }
 
 // ---------------------------------------------------------------------------
@@ -330,9 +368,12 @@ export async function handleAuditFunctions(
     reports,
   };
 
-  if (flags.print || flags.json) {
-    // v2 (Fix #34): compact single-line JSON.
+  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+  // Combined `--print --json` → JSON wins (explicit format flag).
+  if (flags.json) {
     console.log(JSON.stringify(output));
+  } else if (flags.print) {
+    process.stdout.write(formatAuditText(reports, summary));
   } else {
     // Text: one line per function (§1 Granularitas), grouped by file.
     for (const r of reports) {
@@ -362,11 +403,14 @@ export async function handleAuditFunctions(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      const saveName =
+      const baseName =
         flags.file !== undefined
           ? auditFileSaveName(flags.file)
           : auditSaveName(flags.folder);
-      saved = saveTextFile(saveName.replace(/\.json$/, ".txt"), output);
+      const saveName = withAuditFormatExt(baseName, flags.json);
+      saved = flags.json
+        ? saveJsonFile(saveName, output)
+        : saveTextFile(saveName, formatAuditText(reports, summary));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi ts-functions] could not save to .output/: ${message}`);

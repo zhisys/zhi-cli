@@ -27,6 +27,7 @@ import {
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
+import { saveJsonFile } from "../flags/save.js";
 import type { HealthCheck, HealthFlags, HealthStatus } from "../../types/commands/health.js";
 
 // ---------------------------------------------------------------------------
@@ -1221,6 +1222,14 @@ export function runHealthChecks(cwd: string = process.cwd()): HealthCheck[] {
 // ==========================================================================
 
 
+/** P1 — LLM-focused text rendering of checks (`--print` stdout & `--save` .txt). */
+function formatHealthText(checks: readonly HealthCheck[]): string {
+  const lines = checks.map(
+    (c) => `[${c.status.padEnd(5)}]  ${c.id.padEnd(16)} ${c.detail ?? ""}`,
+  );
+  return lines.join("\n") + "\n";
+}
+
 export function parseHealthArgs(argv: readonly string[]): HealthFlags {
   const flags: HealthFlags = {
     fix: false,
@@ -1267,9 +1276,12 @@ export async function handleHealth(
     error: checks.filter((c) => c.status === "error").length,
   };
 
-  if (flags.print || flags.json) {
-    // v2 (Fix #34): compact single-line JSON.
+  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+  // Combined `--print --json` → JSON wins (explicit format flag).
+  if (flags.json) {
     console.log(JSON.stringify(checks));
+  } else if (flags.print) {
+    process.stdout.write(formatHealthText(checks));
   } else {
     for (const c of checks) {
       console.log(`[${c.status.padEnd(5)}]  ${c.id.padEnd(16)} ${c.detail ?? ""}`);
@@ -1278,7 +1290,9 @@ export async function handleHealth(
 
   if (flags.save) {
     try {
-      const saved = saveTextFile("health.txt", checks);
+      const saved = flags.json
+        ? saveJsonFile("health.json", checks)
+        : saveTextFile("health.txt", formatHealthText(checks));
       if (saved === undefined) {
         console.error("[zhi health] no project root found; nothing saved to .output/");
       } else {

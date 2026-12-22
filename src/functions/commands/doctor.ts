@@ -13,6 +13,7 @@ import path from "node:path";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
+import { saveJsonFile } from "../flags/save.js";
 import type { DoctorCheck, DoctorFlags } from "../../types/commands/doctor.js";
 
 // ---------------------------------------------------------------------------
@@ -574,6 +575,22 @@ function formatCheckLine(check: DoctorCheck): string {
   return `  ${label} ${name} ${check.detail}`;
 }
 
+/** P1 — LLM-focused text rendering of checks (`--print` stdout & `--save` .txt). */
+function formatDoctorText(checks: readonly DoctorCheck[]): string {
+  const lines = checks.map(formatCheckLine);
+  const counts = summarize(checks);
+  lines.push("-".repeat(40));
+  lines.push(`  ${counts.ok} ok · ${counts.warn} warn · ${counts.error} error · ${counts.skip} skip`);
+  if (counts.error > 0) {
+    lines.push(`zhi doctor: ${counts.error} error(s) found, environment is NOT healthy.`);
+  } else if (counts.warn > 0) {
+    lines.push(`zhi doctor: ${counts.warn} warning(s), environment is usable.`);
+  } else {
+    lines.push("zhi doctor: all checks passed, environment is healthy.");
+  }
+  return lines.join("\n") + "\n";
+}
+
 function summarize(checks: readonly DoctorCheck[]): {
   ok: number;
   warn: number;
@@ -607,9 +624,12 @@ export async function handleDoctor(
   const checks = runDoctorChecks();
   const summary = summarize(checks);
 
-  if (flags.print || flags.json) {
-    // v2 (Fix #34): compact single-line JSON.
+  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+  // Combined `--print --json` → JSON wins (explicit format flag).
+  if (flags.json) {
     console.log(JSON.stringify(checks));
+  } else if (flags.print) {
+    process.stdout.write(formatDoctorText(checks));
   } else {
     for (const check of checks) {
       console.log(formatCheckLine(check));
@@ -630,7 +650,12 @@ export async function handleDoctor(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveTextFile("doctor.txt", checks);
+      if (flags.json) {
+        saved = saveJsonFile("doctor.json", checks);
+      } else {
+        // `--print` (or no format flag) → save the P1 text payload.
+        saved = saveTextFile("doctor.txt", formatDoctorText(checks));
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi doctor] could not save to .output/: ${message}`);

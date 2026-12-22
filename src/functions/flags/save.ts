@@ -32,8 +32,12 @@ export function ensureOutputDir(cwd: string = process.cwd()): string | undefined
 }
 
 /**
- * Saves `data` as a 2-space-indented JSON file (trailing newline) inside
+ * Saves `data` as a compact single-line JSON file (trailing newline) inside
  * the project's `.output/` dir, overwriting any previous version.
+ *
+ * v2 (Fix #35, 2026-12-23): compact (was 2-space indent in v1) — matches the
+ * `--json` stdout contract; `.json` files are machine-consumed, indentation
+ * buys nothing for parsers.
  *
  * Returns the **relative** path (e.g. `.output/log.json`) on success —
  * matching zhi's text-output style. Returns `undefined` when no project
@@ -48,6 +52,6 @@ export function saveJsonFile(
   const outDir = ensureOutputDir(cwd);
   if (outDir === undefined) return undefined;
   const filePath = path.join(outDir, name);
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2) + "\n", "utf8");
+  fs.writeFileSync(filePath, JSON.stringify(data) + "\n", "utf8");
   return path.join(OUTPUT_DIR_NAME, name);
 }

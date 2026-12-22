@@ -6,6 +6,25 @@
 > `zhi ts-scan --print` kini hanya menghasilkan `ScanFileJsonOutput`).
 > Diupdate: 2026-12-23 (Fix #34: `--print` v2 compact single-line,
 > `--json` = alias `--print`; `--save` → `.txt` bukan `.json`).
+> Diupdate: 2026-12-23 (Fix #35 — kontrak v3: `--print` = **teks LLM (P1)**,
+> `--json` = **JSON compact**; `--save` ikut format flag: `.txt` untuk
+> `--print`, `.json` untuk `--json`; tanpa `--save` data hanya tampil di
+> stdout. Lihat §2a).
+
+## 2a. Kontrak v3 (Fix #35, 2026-12-23) — Ringkas
+
+| Flag | stdout | `--save` file |
+|---|---|---|
+| (tanpa flag) | teks default | — |
+| `--print` | **teks P1** (fokus LLM, 1 entri/baris) | `.txt` = teks P1 yang sama |
+| `--json` | JSON compact single-line | `.json` = JSON compact |
+| `--print --json` | JSON compact (flag format eksplisit menang) | `.json` |
+
+- `--print` **bukan** JSON lagi (itu v2 Fix #34, sudah diganti). JSON hanya
+  dari `--json`.
+- `--save` tanpa flag format → `.txt` berisi teks P1 (bukan JSON).
+- File `.txt` = payload teks yang sama dengan stdout P1; `.json` = payload
+  JSON yang sama dengan stdout `--json`.
 
 ## 1. Konteks
 
@@ -28,7 +47,7 @@ keduanya.
 |---|---|---|
 | 1 | Apakah `--print` flag **global** atau **per-subcommand**? | **Per-subcommand** (bukan global). Alasannya di §3. |
 | 2 | Output **default** (tanpa flag)? | **Teks** (txt) — manusia-readable, satu entri/hasil per baris. Ini perilaku semua subcommand saat ini dan tidak berubah. |
-| 3 | Output `--print` dalam format apa? | **JSON** (bukan YAML, bukan TSV) — konsisten dengan `zod` yang sudah menjadi dependensi, dan mudah di-parse di Node tanpa dependensi baru. JSON hanya muncul saat `--print` eksplisit; tidak pernah jadi default. |
+| 3 | Output `--print` dalam format apa? | **v1:** JSON. **v2 (Fix #34):** compact single-line JSON. **v3 (Fix #35, 2026-12-23):** **teks P1 untuk LLM** (1 entri per baris, human-readable — lihat §2a). JSON kini hanya dari `--json`. |
 | 4 | Apakah `--print` mengubah exit code? | **Tidak** — `--print` hanya mengubah *format keluaran*, bukan keberhasilan/kegagalan operasi. Exit code tetap mengikuti aturan normal (`OK`/`FAIL`/`USAGE`/`ENV_GUARD`). |
 | 5 | Apakah `--print` perlu validasi skema output (zod)? | **Tidak di v1** — output JSON diserialisasi langsung dari tipe TypeScript yang sudah terdefinisi; validasi skema adalah item v2 (lihat §7). |
 | 6 | Perintah apa saja yang memakai `--print` di v1? | `zhi log`, `zhi ts-scan`, dan `zhi doctor` — ketiganya menghasilkan *data*. Subcommand efek-samping murni (`help`, `version`, `zhi log clear`) tidak butuh `--print`. |

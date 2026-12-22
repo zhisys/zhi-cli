@@ -386,6 +386,20 @@ function formatStepLine(step: InitStep): string {
   return `  ${label} ${name} (${step.detail})`;
 }
 
+/** P1 — LLM-focused text rendering of steps (`--print` stdout & `--save` .txt). */
+function formatInitText(steps: readonly InitStep[]): string {
+  const lines = steps.map(formatStepLine);
+  const counts = summarize(steps);
+  lines.push("-".repeat(40));
+  lines.push(`  ${counts.created} created · ${counts.ok} ok · ${counts.error} error`);
+  if (counts.error > 0) {
+    lines.push(`zhi init: ${counts.error} error(s), setup incomplete.`);
+  } else {
+    lines.push("zhi init: done.");
+  }
+  return lines.join("\n") + "\n";
+}
+
 function summarize(steps: readonly InitStep[]): {
   ok: number;
   created: number;
@@ -416,9 +430,12 @@ export async function handleInit(argv: readonly string[]): Promise<ExitCode> {
   const steps = runInit();
   const summary = summarize(steps);
 
-  if (flags.print || flags.json) {
-    // v2 (Fix #34): compact single-line JSON.
+  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+  // Combined `--print --json` → JSON wins (explicit format flag).
+  if (flags.json) {
     console.log(JSON.stringify(steps));
+  } else if (flags.print) {
+    process.stdout.write(formatInitText(steps));
   } else {
     for (const step of steps) {
       console.log(formatStepLine(step));

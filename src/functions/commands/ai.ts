@@ -8,7 +8,7 @@
  *       1. verifies `ts-functions`/`ts-scan` envelopes are parseable
  *       2. verifies `.zhi.json` has an `ai` block and `.env` has `AI_API_KEY`
  *       3. writes `.zhi/ai.json` (state)
- *       4. writes `.output/ai-context.txt` (entrypoint snapshot)
+ *       4. writes `.output/ai-context.json` (entrypoint snapshot)
  *
  *   `zhi ai test [--print] [--json] [--save]`
  *     Runs 5 deterministic checks + 1 real LLM call (`llm-echo` via
@@ -31,6 +31,7 @@ import {
 } from "../../constants/commands/ai.js";
 import { findProjectRoot, ensureZhiDir } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
+import { saveJsonFile } from "../flags/save.js";
 import { runHealthChecks } from "./health.js";
 import { auditFile } from "../shared/audit-rules.js";
 import { scanFiles, extractSymbols } from "./ts-scan.js";
@@ -408,7 +409,7 @@ export async function handleAiSetup(
       const state: AiState = {
         root: targetFolder,
         generatedAt,
-        entrypoint: `.output/ai-context.txt`,
+        entrypoint: `.output/ai-context.json`,
         envelopeVersion: AI_ENVELOPE_VERSION,
       };
       fs.writeFileSync(
@@ -420,12 +421,14 @@ export async function handleAiSetup(
     }),
   );
 
-  // Step 4: write .output/ai-context.txt (entrypoint snapshot).
+  // Step 4: write .output/ai-context.json (entrypoint snapshot — JSON data,
+  // not text; Fix #35: the `.txt` name was misleading since the payload is
+  // serialized JSON, and `saveTextFile` now takes plain text).
   let context: AiContextPayload | undefined;
   steps.push(
     await runSetupStep("write-context", async () => {
       context = await buildContextPayload(root, targetFolder);
-      const saved = saveTextFile("ai-context.txt", context);
+      const saved = saveJsonFile("ai-context.json", context);
       if (saved === undefined) {
         return { status: "error", message: "no project root found; could not write .output/" };
       }
@@ -443,13 +446,16 @@ export async function handleAiSetup(
     generatedAt,
     steps,
     statePath,
-    entrypointPath: ".output/ai-context.txt",
+    entrypointPath: ".output/ai-context.json",
     context: finalContext,
   };
 
-  if (print || json) {
-    // v2 (Fix #34): compact single-line JSON.
+  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+  // Combined `--print --json` → JSON wins (explicit format flag).
+  if (json) {
     console.log(JSON.stringify(result));
+  } else if (print) {
+    process.stdout.write(formatAiSetupText(steps));
   } else {
     for (const s of steps) {
       const label = `[${s.status}]`.padEnd(7);
@@ -458,7 +464,9 @@ export async function handleAiSetup(
   }
 
   if (save) {
-    const saved = saveTextFile("ai-setup.txt", result);
+    const saved = json
+      ? saveJsonFile("ai-setup.json", result)
+      : saveTextFile("ai-setup.txt", formatAiSetupText(steps));
     if (saved !== undefined) {
       console.error(`[zhi ai] saved ${saved}`);
     }
@@ -467,6 +475,19 @@ export async function handleAiSetup(
   // Exit 1 if any step failed with "error" status.
   const hasError = steps.some((s) => s.status === "error");
   return hasError ? ExitCode.FAIL : ExitCode.OK;
+}
+
+// ---------------------------------------------------------------------------
+// Text output
+// ---------------------------------------------------------------------------
+
+/** P1 — LLM-focused text rendering of `ai setup` steps (`--print` stdout & `--save` .txt). */
+function formatAiSetupText(steps: readonly AiSetupStep[]): string {
+  const lines = steps.map((s) => {
+    const label = `[${s.status}]`.padEnd(7);
+    return `${label} ${s.name.padEnd(20)} ${s.message}`;
+  });
+  return lines.join("\n") + "\n";
 }
 
 // ---------------------------------------------------------------------------
@@ -835,9 +856,12 @@ export async function handleAiTest(
     total: { pass: passCount, fail: failCount, skip: skipCount },
   };
 
-  if (print || json) {
-    // v2 (Fix #34): compact single-line JSON.
+  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+  // Combined `--print --json` → JSON wins (explicit format flag).
+  if (json) {
     console.log(JSON.stringify(result));
+  } else if (print) {
+    process.stdout.write(formatAiTestText(checks, passed, passCount, failCount, skipCount));
   } else {
     for (const c of checks) {
       const label = c.skip ? "[skip]" : c.ok ? "[ok]" : "[fail]";
@@ -849,10 +873,31 @@ export async function handleAiTest(
   }
 
   if (save) {
-    saveTextFile("ai-test.txt", result);
+    if (json) {
+      saveJsonFile("ai-test.json", result);
+    } else {
+      saveTextFile("ai-test.txt", formatAiTestText(checks, passed, passCount, failCount, skipCount));
+    }
   }
 
   return passed ? ExitCode.OK : ExitCode.FAIL;
+}
+
+/** P1 — LLM-focused text rendering of `ai test` results (`--print` stdout & `--save` .txt). */
+function formatAiTestText(
+  checks: readonly AiTestCheck[],
+  passed: boolean,
+  passCount: number,
+  failCount: number,
+  skipCount: number,
+): string {
+  const lines: string[] = [];
+  for (const c of checks) {
+    const label = c.skip ? "[skip]" : c.ok ? "[ok]" : "[fail]";
+    lines.push(`${label.padEnd(7)} ${c.name.padEnd(22)} ${c.message}`);
+  }
+  lines.push(`\n${passed ? "PASS" : "FAIL"}: ${passCount} passed, ${failCount} failed, ${skipCount} skipped`);
+  return lines.join("\n") + "\n";
 }
 
 // ---------------------------------------------------------------------------

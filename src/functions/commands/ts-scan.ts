@@ -17,6 +17,7 @@ import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER, SCAN_IGNORED_DIR_NAMES } from "../../constants/commands/ts-scan.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
+import { saveJsonFile } from "../flags/save.js";
 import type {
   ScanOptions,
   ScanResult,
@@ -572,6 +573,38 @@ function ctMarks(ct: ScannedConstant): string {
   return s + "  ";
 }
 
+/** P1 — LLM-focused text rendering of one scanned file block. */
+function formatScannedFileLines(entry: ScannedFileSymbols): string[] {
+  const lines: string[] = [entry.path];
+  for (const fn of entry.functions ?? []) {
+    lines.push(`  [fn]  ${fnMarks(fn)}${padName(fn.name)}[${fn.startLine}-${fn.endLine}]`);
+  }
+  for (const ty of entry.types ?? []) {
+    lines.push(`  [ty]  ${tyMarks(ty)}${padName(ty.name)}[${ty.startLine}-${ty.endLine}]`);
+  }
+  for (const ct of entry.constants ?? []) {
+    lines.push(`  [ct]  ${ctMarks(ct)}${padName(ct.name)}[${ct.startLine}-${ct.endLine}]`);
+  }
+  return lines;
+}
+
+/** P1 — LLM-focused text rendering of all scanned files (`--print` stdout & `--save` .txt). */
+function formatScanText(files: readonly ScannedFileSymbols[]): string {
+  const lines: string[] = [];
+  for (const entry of files) {
+    lines.push(...formatScannedFileLines(entry));
+  }
+  return lines.join("\n") + "\n";
+}
+
+/**
+ * `.output/` file name for `--save`: `--json` → `.json`, otherwise `.txt`
+ * (Fix #35: the format flag decides the extension).
+ */
+function withFormatExt(name: string, json: boolean): string {
+  return name.replace(/\.txt$/, json ? ".json" : ".txt");
+}
+
 /**
  * Maps an error thrown by `scanFiles()` to the right exit code
  * (docs/id/proposals/flags/folder.md §5.2, §4 rules 6–7):
@@ -693,22 +726,19 @@ export async function handleScanFile(
       files,
     };
 
-    if (flags.print || flags.json) {
-      // v2 (Fix #34): compact single-line JSON.
+    // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+    // Combined `--print --json` → JSON wins (explicit format flag).
+    if (flags.json) {
       console.log(JSON.stringify(output));
+    } else if (flags.print) {
+      if (files.length > 0) {
+        process.stdout.write(formatScanText(files));
+      } else {
+        console.error(`[zhi ts-scan] (no symbols in ${flags.file})`);
+      }
     } else {
       if (files.length > 0) {
-        const entry = files[0] as ScannedFileSymbols;
-        console.log(entry.path);
-        for (const fn of entry.functions ?? []) {
-          console.log(`  [fn]  ${fnMarks(fn)}${padName(fn.name)}[${fn.startLine}-${fn.endLine}]`);
-        }
-        for (const ty of entry.types ?? []) {
-          console.log(`  [ty]  ${tyMarks(ty)}${padName(ty.name)}[${ty.startLine}-${ty.endLine}]`);
-        }
-        for (const ct of entry.constants ?? []) {
-          console.log(`  [ct]  ${ctMarks(ct)}${padName(ct.name)}[${ct.startLine}-${ct.endLine}]`);
-        }
+        console.log(formatScannedFileLines(files[0] as ScannedFileSymbols).join("\n"));
       } else {
         console.error(`[zhi ts-scan] (no symbols in ${flags.file})`);
       }
@@ -717,7 +747,10 @@ export async function handleScanFile(
     if (flags.save) {
       let saved: string | undefined;
       try {
-        saved = saveTextFile(scanFileSaveName(flags.file), output);
+        const saveName = withFormatExt(scanFileSaveName(flags.file), flags.json);
+        saved = flags.json
+          ? saveJsonFile(saveName, output)
+          : saveTextFile(saveName, formatScanText(files));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi ts-scan] could not save to .output/: ${message}`);
@@ -807,39 +840,30 @@ export async function handleScanFile(
       return ExitCode.OK;
     }
 
-    if (flags.print || flags.json) {
-      // v2 (Fix #34): compact single-line JSON.
+    // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+    // Combined `--print --json` → JSON wins (explicit format flag).
+    if (flags.json) {
       console.log(JSON.stringify(output));
+    } else if (flags.print) {
+      process.stdout.write(formatScanText(files));
     } else {
       // Text mode: one block per file
       for (const entry of files) {
-        console.log(entry.path);
-        for (const fn of entry.functions ?? []) {
-          const marks = fnMarks(fn);
-          const range = `[${fn.startLine}-${fn.endLine}]`;
-          console.log(`  [fn]  ${marks}${padName(fn.name)}${range}`);
-        }
-        for (const ty of entry.types ?? []) {
-          const marks = tyMarks(ty);
-          const range = `[${ty.startLine}-${ty.endLine}]`;
-          console.log(`  [ty]  ${marks}${padName(ty.name)}${range}`);
-        }
-        for (const ct of entry.constants ?? []) {
-          const marks = ctMarks(ct);
-          const range = `[${ct.startLine}-${ct.endLine}]`;
-          console.log(`  [ct]  ${marks}${padName(ct.name)}${range}`);
-        }
+        console.log(formatScannedFileLines(entry).join("\n"));
       }
     }
 
     if (flags.save) {
       let saved: string | undefined;
       try {
-        const saveName =
+        const baseName =
           flags.file !== undefined
             ? scanFileSaveName(flags.file)
             : scanSaveName(flags.folder);
-        saved = saveTextFile(saveName, output);
+        const saveName = withFormatExt(baseName, flags.json);
+        saved = flags.json
+          ? saveJsonFile(saveName, output)
+          : saveTextFile(saveName, formatScanText(files));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi ts-scan] could not save to .output/: ${message}`);

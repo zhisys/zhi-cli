@@ -21,6 +21,7 @@ import {
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
+import { saveJsonFile } from "../flags/save.js";
 import type {
   CreateCommandFlags,
   CreateCommandJsonOutput,
@@ -298,6 +299,31 @@ export function parseCreateCommandArgs(argv: readonly string[]): CreateCommandFl
 }
 
 // ---------------------------------------------------------------------------
+// Text output
+// ---------------------------------------------------------------------------
+
+/** P1 — LLM-focused text rendering of scaffolding results (`--print` stdout & `--save` .txt). */
+function formatCreateCommandText(
+  name: string,
+  created: readonly string[],
+  skipped: readonly string[],
+  updated: readonly string[],
+): string {
+  const lines: string[] = [];
+  for (const f of created) lines.push(`  [created] ${f}`);
+  for (const f of skipped) lines.push(`  [skip]    ${f}`);
+  for (const f of updated) lines.push(`  [updated] ${f}`);
+  if (created.length === 0 && updated.length === 0) {
+    lines.push("  [skip]  nothing to do (files already present)");
+  } else {
+    lines.push("-".repeat(40));
+    lines.push(`  ${created.length} created · ${skipped.length} skipped · ${updated.length} updated`);
+  }
+  lines.push(`zhi create-command "${name}": done.`);
+  return lines.join("\n") + "\n";
+}
+
+// ---------------------------------------------------------------------------
 // Handler
 // ---------------------------------------------------------------------------
 
@@ -453,9 +479,12 @@ export async function handleCreateCommand(
     flags: flags.extraFlags,
   };
 
-  if (flags.print || flags.json) {
-    // v2 (Fix #34): compact single-line JSON.
+  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+  // Combined `--print --json` → JSON wins (explicit format flag).
+  if (flags.json) {
     console.log(JSON.stringify(output));
+  } else if (flags.print) {
+    process.stdout.write(formatCreateCommandText(name, created, skipped, updated));
   } else {
     for (const f of created)  console.log(`  [created] ${f}`);
     for (const f of skipped)  console.log(`  [skip]    ${f}`);
@@ -472,7 +501,9 @@ export async function handleCreateCommand(
   }
 
   if (flags.save) {
-    const saved = saveTextFile("create-command.txt", output);
+    const saved = flags.json
+      ? saveJsonFile("create-command.json", output)
+      : saveTextFile("create-command.txt", formatCreateCommandText(name, created, skipped, updated));
     if (saved === undefined) {
       console.error("[zhi create-command] no project root; nothing saved to .output/");
       return ExitCode.FAIL;

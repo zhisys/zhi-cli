@@ -1,21 +1,26 @@
 # Proposal: `--json` — Compact JSON Output Flag
 
 > Status: **TERIMPLEMENTASI** (Fix #34, 2026-12-23) — alias dari `--print` v2.
+> Diupdate: 2026-12-23 (Fix #35 — v3: `--json` **bukan** alias lagi —
+> `--print` = teks P1 untuk LLM; `--json` = satu-satunya sumber JSON compact,
+> dan menentukan ekstensi `.json` pada `--save`).
 > Dibuat: 2026-12-23.
 
 ## 1. Konteks
 
-`--print` v2 (Fix #34) sudah menghasilkan **compact single-line JSON** ke stdout.
-`--json` adalah **alias eksplisit** dari `--print`: keduanya menghasilkan data
-JSON yang sama (compact, `JSON.stringify(data)` tanpa indent) berdasarkan data
-yang sama — data yang `--print` hasilkan.
+**v2 (Fix #34):** `--print` menghasilkan compact single-line JSON dan `--json`
+adalah aliasnya. **v3 (Fix #35):** kontrak dipisah — `--print` menghasilkan
+**teks P1 (fokus LLM)**; `--json` menghasilkan **JSON compact** dan menjadi
+satu-satunya flag yang meminta JSON. Bila keduanya diberikan
+(`--print --json`), JSON menang (flag format eksplisit). `--save` mengikuti
+format: `--json` → `.json`, `--print`/default → `.txt`.
 
 ## 2. Keputusan Desain
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Apa beda `--json` dengan `--print`? | **Tidak ada** — `--json` adalah alias `--print` (v2, compact single-line). Keduanya bisa dipakai bergantian; `if (print || json)` di handler. |
-| 2 | Format output? | **Compact single-line JSON** (`JSON.stringify(data)`) — persis sama dengan `--print` v2. |
+| 1 | Apa beda `--json` dengan `--print`? | **v2 (Fix #34):** tidak ada — alias. **v3 (Fix #35):** `--print` = teks P1 (LLM), `--json` = JSON compact. Bila keduanya diberikan, `--json` menang. |
+| 2 | Format output? | **Compact single-line JSON** (`JSON.stringify(data)`). `--save` dengan `--json` → `.output/<name>.json` (kompak). `--print --save` → `.txt` (teks P1). |
 | 3 | Flag global atau per-subcommand? | **Per-subcommand**, sama dengan `--print`/`--save` (bukan flag global). |
 | 4 | Command mana yang punya `--json`? | Semua command yang punya `--print`: `log`, `ts-functions`, `ts-scan`, `doctor`, `health`, `init`, `ai`, `create-command`, `create-flag`. |
 | 5 | Apakah `--json` mengubah exit code? | **Tidak** — sama dengan `--print` (exit code mencerminkan hasil command, bukan mode output). |

@@ -14,6 +14,7 @@ import { LOG_DEFAULT_LIMIT, LOG_MAX_ENTRIES } from "../../constants/commands/log
 import type { LogEntry, LogSubFlags } from "../../types/commands/log.js";
 import { ensureZhiDir } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
+import { saveJsonFile } from "../flags/save.js";
 
 const LOG_FILE_NAME = "log.json";
 const TMP_FILE_NAME = "log.json.tmp";
@@ -209,6 +210,11 @@ function formatEntryLine(entry: LogEntry): string {
   return ` ${ts}  exit=${entry.exit}   ${command}`;
 }
 
+/** P1 — LLM-focused text rendering of entries (`--print` stdout & `--save` .txt). */
+function formatLogText(entries: readonly LogEntry[]): string {
+  return entries.map(formatEntryLine).join("\n") + "\n";
+}
+
 export async function handleLog(
   argv: readonly string[],
 ): Promise<ExitCode> {
@@ -262,10 +268,12 @@ export async function handleLog(
     return ExitCode.OK;
   }
 
-  if (flags.print || flags.json) {
-    // v2 (Fix #34): compact single-line JSON (`--print` and `--json` are
-    // aliases; both → compact stdout, no indent).
+  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
+  // Combined `--print --json` → JSON wins (explicit format flag).
+  if (flags.json) {
     console.log(JSON.stringify(entries));
+  } else if (flags.print) {
+    process.stdout.write(formatLogText(entries));
   } else {
     for (const entry of entries) {
       console.log(formatEntryLine(entry));
@@ -275,7 +283,12 @@ export async function handleLog(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveTextFile("log.txt", entries);
+      if (flags.json) {
+        saved = saveJsonFile("log.json", entries);
+      } else {
+        // `--print` (or no format flag) → save the P1 text payload.
+        saved = saveTextFile("log.txt", formatLogText(entries));
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi log] could not save to .output/: ${message}`);
