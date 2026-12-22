@@ -56,6 +56,7 @@ zhi create-command vcs-status         # tanpa flag
 | 10 | Nama command sudah ada di `COMMAND_BASE_NAMES`? | **Exit 1** (FAIL) — command sudah terdaftar, scaffold tidak perlu. |
 | 11 | Export name default? | `<command>Handle` — mis. `test` → `testHandle`, `vcs-status` → `vcsStatusHandle` (hyphen dihapus, camelCase). Handler export name di `COMMAND_HANDLER_EXPORTS`. |
 | 12 | Description di `COMMAND_FLAG_MATRIX`? | `<TODO>` — placeholder; user mengisi sendiri setelah scaffold. |
+| 13 | Function di folder `constants/`/`types/`? | **Tidak boleh** (aturan kategori `src-structure.md` §1). Bila terdeteksi (regex `function`/arrow constant di file placeholder `constants/`/`types/`), `create-command` & `create-flag` mencetak peringatan `warn` (bukan error, exit code tidak berubah) agar user memindahkan function ke `src/functions/` (§3.1a). |
 
 ## 3. File yang Dibuat & Diperbarui
 
@@ -78,6 +79,57 @@ JSDoc template command:
  * inline handling.
  */
 ```
+
+### 3.1a Peringatan: function di folder `{constants,types}` → pindahkan ke `functions/`
+
+`src/constants/` dan `src/types/` **bukan** tempat function. Sesuai aturan
+kategori di `docs/id/src-structure.md` §1:
+
+| Folder | Boleh berisi | **Tidak boleh** |
+|---|---|---|
+| `src/constants/**` | konstanta & variable (`const`, `as const` object) | `function` / arrow function |
+| `src/types/**` | `type` & `interface` (type-only, tanpa runtime code) | `function` / arrow function / `const` runtime |
+| `src/functions/**` | `function` & arrow function (eksekusi/logika) | — |
+
+**Jika ditemukan `function` (declaration atau arrow function) di file
+`src/constants/commands/<name>.ts`, `src/constants/flags/<flag>.ts`,
+`src/types/commands/<name>.ts`, atau `src/types/flags/<flag>.ts`:**
+
+> ⚠️ **PERINGATAN** — function di folder `{constants,types}` harus
+> **dipindahkan ke `src/functions/`**:
+> - function milik command `<name>` → `src/functions/commands/<name>.ts`
+> - function milik flag `<flag>` → `src/functions/flags/<flag>.ts`
+> - function yang dipakai ≥2 command/flag → `src/functions/shared/<base>.ts`
+>
+> `constants/` hanya untuk konstanta & variable; `types/` hanya untuk
+> `type` & `interface` (type-only, tanpa runtime code). Lihat
+> `docs/id/src-structure.md` §1 butir 1 & 5.
+
+Peringatan ini relevan untuk hasil scaffold `create-command` maupun file
+yang sudah ada sebelumnya — placeholder `constants/`/`types/` dibuat dengan
+`export {};` (tanpa function), tapi user bisa saja menambah function di
+sana saat mengisi implementasi.
+
+Cara mendeteksinya (v1, regex):
+
+```bash
+grep -nE '^(export\s+)?(async\s+)?function\s+|^(export\s+)?const\s+\w+\s*=\s*(async\s+)?\(' \
+  src/constants/commands/<name>.ts src/types/commands/<name>.ts \
+  src/constants/flags/<flag>.ts  src/types/flags/<flag>.ts
+```
+
+Bila ada match → tampilkan peringatan di output `create-command` (dan
+`create-flag`), mis.:
+
+```
+  [warn]  src/types/commands/test.ts · doThing
+          function di folder types/ — pindahkan ke src/functions/commands/test.ts
+```
+
+Exit code **tidak** berubah karena peringatan ini (tetap `0` bila scaffold
+sukses; `warn` bukan `error` — aturan kategori di `src-structure.md` adalah
+konvensi, bukan hard rule). Peringatan ini juga bisa muncul di `zhi health`
+sebagai check `fn-in-const-types` (kategori salah) bila ditambahkan di sana.
 
 ### 3.2 Placeholder modules flag (baru dibuat, hanya untuk flag yang belum di `IMPLEMENTED_FLAGS`)
 
@@ -136,7 +188,7 @@ export const IMPLEMENTED_FLAGS = [
 
 | Flag | Perilaku |
 |---|---|
-| (default) | Teks: satu baris per file dibuat/diperbarui, prefix status (`[ok]`, `[skip]`, `[error]`), mirip pola `zhi init`. |
+| (default) | Teks: satu baris per file dibuat/diperbarui, prefix status (`[ok]`, `[skip]`, `[error]`), mirip pola `zhi init`. Peringatan `[warn]` ditambahkan bila function terdeteksi di file `constants/`/`types/` placeholder (§3.1a, keputusan #13) — peringatan saja, exit code tetap 0. |
 | `--print` | JSON: `{ command, created: string[], updated: string[], flags: string[] }`. |
 | `--save` | Hasil di-save ke `.output/create-command.json` (suffix `_<folder>` bila ada). |
 | `--force` | Override file yang sudah ada (tanpa → exit 1). |
