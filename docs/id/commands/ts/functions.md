@@ -238,6 +238,7 @@ Setiap aturan mengembalikan salah satu status:
 | | Nama fungsi `camelCase`, diawali huruf kecil | Nama function declaration tidak mengikuti `camelCase` | — |
 | | Export eksplisit | Default export terdeteksi | — |
 | | **Awalan nama function per folder** (lihat §3a) | Function di `src/cli/` tanpa awalan `cli` (mis. `main` alih-alih `cliMain`); function di `src/functions/commands/<base>.ts` tanpa awalan `<base>` (mis. `parseCreateCommandArgs` alih-alih `createCommandParseArgs` di `create-command.ts`) | — |
+| | **Function tak boleh di folder `{constants,types}`** (lihat §3b) | — (tidak ada kondisi `error`) | Function declaration / arrow constant di `src/constants/**` atau `src/types/**` → `warn`: pindahkan ke `src/functions/` (§3b) |
 | **Dokumentasi** | JSDoc di setiap function exported | Function exported tanpa komentar JSDoc (`/** */`) di atasnya | — |
 | | Keterangan `@param`/`@returns` | Function dengan `@param`/`@returns` yang tidak lengkap (ada param tapi tidak ada `@param`, dll.) | — |
 | **State** | No mutable module-level state | `let` di top-level module (di luar function) yang di-assign ulang (bukan `const` + frozen) | `var` di mana pun |
@@ -279,6 +280,63 @@ Status pelanggaran: **`warn`** (konvensi penamaan, bukan aturan
 - file di luar ketiga folder itu (mis. `src/functions/doctor-checks.ts`
   atau `src/functions/shared/**`) → tidak dievaluasi (rule tak
   berkeputusan, bukan skip-file).
+
+### 3b. Aturan Kategori: Function di `{constants,types}` → Pindahkan ke `functions/`
+
+`src/constants/` dan `src/types/` **bukan** tempat function — aturan
+kategori `docs/id/src-structure.md` §1 (satu fungsi per kategori):
+
+| Folder | Boleh berisi | **Tidak boleh** |
+|---|---|---|
+| `src/constants/**` | konstanta & variable (`const`, `as const` object) | `function` / arrow function |
+| `src/types/**` | `type` & `interface` (type-only, tanpa runtime code) | `function` / arrow function / `const` runtime |
+| `src/functions/**` | `function` & arrow function (eksekusi/logika) | — |
+
+**Jika `ts-functions --folder <dir>` menemukan function (declaration atau
+arrow constant) di file `src/constants/**` atau `src/types/**`:**
+
+> ⚠️ **PERINGATAN** — function di folder `{constants,types}` harus
+> **dipindahkan ke `src/functions/`**:
+> - function milik command `<name>` → `src/functions/commands/<name>.ts`
+> - function milik flag `<flag>` → `src/functions/flags/<flag>.ts`
+> - function yang dipakai ≥2 command/flag → `src/functions/shared/<base>.ts`
+>
+> `constants/` hanya untuk konstanta & variable; `types/` hanya untuk
+> `type` & `interface` (type-only). Lihat `docs/id/src-structure.md` §1
+> butir 1 & 5.
+
+Detail rule (v1, regex):
+
+| Aspek | Nilai |
+|---|---|
+| Slug | `fn-in-const-types` |
+| Scope | per-function (unit audit = function declaration / arrow constant) |
+| Path yang diperiksa | `src/constants/**`, `src/types/**` (rekursif, termasuk `commands/`, `flags/`, `shared/`) |
+| Kondisi `warn` | `extractFunctions()` menemukan function di file tersebut |
+| Kondisi `error` | — (tidak ada; aturan kategori = konvensi, bukan hard rule `AGENTS.md`) |
+| Pesan | `function "<name>" di <rel> — folder {constants,types} bukan tempat function; pindahkan ke src/functions/` |
+| Saran tujuan | command `<name>` → `src/functions/commands/<name>.ts`; flag `<flag>` → `src/functions/flags/<flag>.ts`; lainnya → `src/functions/shared/<base>.ts` |
+
+Konsekuensi & cakupan:
+
+- **Exit code tidak berubah** — temuan `warn` saja tidak membuat exit 1
+  (§2 #6); hanya `error` yang menyebabkan exit 1.
+- Aturan ini **hanya muncul bila `--folder` mencakup `src/constants/` atau
+  `src/types/`** — mis. `zhi ts-functions --folder` (default `src`) atau
+  `zhi ts-functions --folder src/constants`. Dengan
+  `--folder src/functions` (scope default di §4a), folder tersebut tidak
+  di-scan sehingga aturan ini tidak dievaluasi (bukan "ok", tapi tak ada
+  file yang diaudit).
+- File `constants/`/`types/` **tanpa** function → tetap tidak muncul sama
+  sekali (§1: file tanpa function declaration dikeluarkan dari report).
+- Daftar file di §1a ("Function yang di-export" / "tidak di-export") saat
+  ini hanya menginventaris `src/functions/`; bila `--folder src` dipakai,
+  function yang salah kategori di `src/constants/` atau `src/types/` ikut
+  tampil di report dengan slug `fn-in-const-types`.
+- Aturan ini juga relevan untuk hasil scaffold `zhi create-command` /
+  `zhi create-flag` (lihat `docs/id/commands/create/command.md` §3.1a) —
+  placeholder `constants/`/`types/` dibuat dengan `export {};` (tanpa
+  function), tapi function bisa saja ditambahkan manual saat implementasi.
 
 ### Aturan yang **tidak** diterapkan di v1
 
