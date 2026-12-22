@@ -510,6 +510,57 @@ const functionPrefix: Rule = {
   },
 };
 
+/**
+ * Kategori (per-function): function tidak boleh berada di folder
+ * `{constants,types}` (§3b, slug `fn-in-const-types`).
+ *
+ * `src/constants/**` hanya untuk konstanta & variable; `src/types/**`
+ * hanya untuk `type`/`interface` (type-only). Function yang ditemukan di
+ * sana harus dipindahkan ke `src/functions/`:
+ *   - command `<name>`  → `src/functions/commands/<name>.ts`
+ *   - flag `<flag>`     → `src/functions/flags/<flag>.ts`
+ *   - lainnya / shared  → `src/functions/shared/<base>.ts`
+ *
+ * Status `warn` (aturan kategori = konvensi, bukan hard rule AGENTS.md)
+ * → tidak memengaruhi exit code (§2 #6). Hanya dievaluasi bila `--folder`
+ * mencakup `src/constants/` atau `src/types/` (mis. default `src`).
+ */
+function constTypesTarget(rel: string): string {
+  // Suggest the matching destination under src/functions/:
+  //   src/constants/commands/foo.ts → src/functions/commands/foo.ts
+  //   src/types/flags/bar.ts        → src/functions/flags/bar.ts
+  //   src/constants/foo.ts          → src/functions/shared/foo.ts
+  const m = rel.match(/^src\/(?:constants|types)\/(commands|flags|shared)\/([^/]+\.ts)$/);
+  if (m !== null) {
+    return `src/functions/${m[1]}/${m[2]}`;
+  }
+  const base = rel.split("/").pop() ?? rel;
+  return `src/functions/shared/${base}`;
+}
+
+const fnInConstTypes: Rule = {
+  slug: "fn-in-const-types",
+  scope: "function",
+  check(rel, _name, scope) {
+    if (scope === undefined) return [];
+    const inConst = rel.startsWith("src/constants/");
+    const inTypes = rel.startsWith("src/types/");
+    if (!inConst && !inTypes) return [];
+    const folder = inConst ? "constants" : "types";
+    const target = constTypesTarget(rel);
+    return [
+      {
+        rule: "fn-in-const-types",
+        line: 1, // slice-relative: declaration is always line 1 of the slice
+        message:
+          `function "${scope.name}" di ${rel} — folder ${folder}/ bukan ` +
+          `tempat function; pindahkan ke ${target}`,
+        status: "warn",
+      },
+    ];
+  },
+};
+
 /** Penamaan (per-file): no default export. */
 const explicitExport: Rule = {
   slug: "explicit-export",
@@ -626,6 +677,7 @@ export const AUDIT_RULES: readonly Rule[] = [
   fileKebabCase,
   functionCamelCase,
   functionPrefix,
+  fnInConstTypes,
   explicitExport,
   jsdoc,
   jsdocTags,
