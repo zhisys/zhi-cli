@@ -498,6 +498,30 @@ Bentuknya:
 }
 ```
 
+### `--print` (P1 text) — output LLM
+
+Sejak Fix #35, `--print` menghasilkan **teks P1** (bukan JSON — JSON via
+`--json`). Perbaikan format (Fix #36): header legenda + pemisah kolom tegas,
+nomor baris `startLine-endLine`, dan status per-rule.
+
+```
+# format: SEVERITY | FILE | LINE | FN_NAME | RULES
+# RULES format: rule:status[,rule2:status2,...]  (status per rule, not just overall)
+# SEVERITY = worst status across all rules in the function
+# LINE = startLine-endLine (from ts-scan; absolute 1-based line numbers)
+------|--------------------------------------|--------|--------------------------|----------------------------------------
+severity|file                                  |lines   |function                  |rules
+------|--------------------------------------|--------|--------------------------|----------------------------------------
+
+error |src/functions/commands/ai.ts          |58-108  |parseAiArgs               |function-prefix:warn,jsdoc:error,jsdoc-tags:warn,hardcoded-constants:warn
+warn  |src/functions/commands/ai.ts          |117-121 |readGitStatus             |fs-read-only:warn,function-prefix:warn,jsdoc-tags:warn
+```
+
+Kolom: `SEVERITY` (status terburuk function) · `FILE` (path relatif) ·
+`LINE` (`startLine-endLine`) · `FN_NAME` · `RULES` (satu `rule:status` per
+aturan yang terpicu, dipisah `,`). `moduleDetails` level-file tampil di
+function **pertama** tiap file saja.
+
 **Tipe TypeScript** (`src/types/commands/ts-functions.ts`):
 
 ```ts

@@ -144,34 +144,81 @@ function withAuditFormatExt(name: string, json: boolean): string {
 // Output helpers
 // ---------------------------------------------------------------------------
 
-const LABEL_WIDTH = 7; // length of "[warn]"/"[error]"/"[info]" + padding
-const TARGET_WIDTH = 52; // "path · funcName" column
+// Column layout — one rigid header row defines widths; every data row
+// reuses the same template so `cut -d'|' -f1` etc. stay aligned.
+const COL_SEVERITY = 6;  // "error " (5 chars + 1 pad)
+const COL_FILE     = 38;  // longest plausible relative path
+const COL_LINE     = 8;   // "64-128  "
+const COL_FN       = 26;  // longest plausible function name
+const COL_RULES    = 40;  // minimum width of the rules column
+
+/** One row of `-` dashes split by `|` — same widths as the data rows. */
+const SEPARATOR =
+  "-".repeat(COL_SEVERITY) + "|" +
+  "-".repeat(COL_FILE) + "|" +
+  "-".repeat(COL_LINE) + "|" +
+  "-".repeat(COL_FN) + "|" +
+  "-".repeat(COL_RULES);
+
+const LEGEND =
+  "# format: SEVERITY | FILE | LINE | FN_NAME | RULES\n" +
+  "# RULES format: rule:status[,rule2:status2,...]  (status per rule, not just overall)\n" +
+  "# SEVERITY = worst status across all rules in the function\n" +
+  "# LINE = startLine-endLine (from ts-scan; absolute 1-based line numbers)\n";
 
 /**
- * One text line per **function** (§1 Granularitas). Rule slugs come from
- * this function's `details`; when none triggered, the file's
- * `moduleDetails` slugs are shown (file-level rules surface on the first
- * function only — here we surface them on every function of the file to
- * avoid a misleading "no-rules-applied" on later functions).
+ * One **function** per text line. Column order is fixed:
+ *   SEVERITY | FILE | LINE | FN_NAME | RULES
+ *
+ * `RULES` expands to one `rule:status` pair per triggered rule, so an LLM
+ * sees *which* rule fired at *what* severity, not just a joined slug list.
+ * File-level `moduleDetails` are surfaced on the **first** function of each
+ * file only (they are not function-specific; mixing them into every row
+ * misleads — see Fix #27 §1 Granularitas).
  */
 function formatFindingLine(
   report: AuditFileReport,
   finding: AuditFunctionFinding,
   isFirstFunctionOfReport: boolean,
 ): string {
-  const label = `[${finding.status}]`.padEnd(LABEL_WIDTH);
-  const target = `${report.file} · ${finding.name}`.padEnd(TARGET_WIDTH);
-  const slugs = new Set(
-    (finding.details ?? []).map((d) => d.rule),
-  );
-  if (isFirstFunctionOfReport) {
-    for (const d of report.moduleDetails ?? []) slugs.add(d.rule);
+  const severity = finding.status.padEnd(COL_SEVERITY);
+  const file = report.file.padEnd(COL_FILE).slice(0, COL_FILE);
+  const line = `${finding.startLine}-${finding.endLine}`.padEnd(COL_LINE);
+  const fn = finding.name.padEnd(COL_FN).slice(0, COL_FN);
+
+  // Collect rule:status pairs from this function's details.
+  const pairs = new Map<string, string>();
+  for (const d of finding.details ?? []) {
+    pairs.set(d.rule, d.status);
   }
+  // File-level rules surface only on the first function of the file.
+  if (isFirstFunctionOfReport) {
+    for (const d of report.moduleDetails ?? []) {
+      // Don't override a per-function rule with the file-level one.
+      if (!pairs.has(d.rule)) pairs.set(d.rule, d.status);
+    }
+  }
+
   const rules =
-    slugs.size > 0
-      ? [...slugs].join(", ")
-      : "no-rules-applied";
-  return `  ${label} ${target} ${rules}`;
+    pairs.size > 0
+      ? [...pairs.entries()].map(([rule, status]) => `${rule}:${status}`).join(",")
+      : "ok:no-rules-applied";
+
+  return `${severity}|${file}|${line}|${fn}|${rules}`;
+}
+
+/** Header block: legend + separator + column labels. */
+function formatAuditHeader(): string {
+  return (
+    LEGEND +
+    SEPARATOR + "\n" +
+    "severity".padEnd(COL_SEVERITY) +
+    "|" + "file".padEnd(COL_FILE) +
+    "|" + "lines".padEnd(COL_LINE) +
+    "|" + "function".padEnd(COL_FN) +
+    "|" + "rules" + "\n" +
+    SEPARATOR + "\n"
+  );
 }
 
 /**
@@ -216,7 +263,7 @@ function formatAuditText(
   reports: readonly AuditFileReport[],
   summary: AuditSummary,
 ): string {
-  const lines: string[] = [];
+  const lines: string[] = [formatAuditHeader()];
   for (const r of reports) {
     for (let i = 0; i < r.functions.length; i++) {
       const f = r.functions[i] as AuditFunctionFinding;
