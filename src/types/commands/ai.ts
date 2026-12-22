@@ -194,6 +194,39 @@ export interface FixPlan {
   readonly files: readonly FixPlanFile[];
 }
 
+/** Hasil apply satu rule pada satu function (§8a "AI dapat mengupdate real code"). */
+export interface FixApplyResult {
+  /** Path file relatif project root (target edit). */
+  readonly file: string;
+  /** Nama function (unit audit). */
+  readonly function: string;
+  /** Slug rule yang di-apply. */
+  readonly rule: string;
+  /** Status rule (error → selalu `skipped`; hanya warn yang di-apply). */
+  readonly ruleStatus: "warn" | "error" | "info";
+  readonly status: "applied" | "skipped";
+  /**
+   * `applied` — perubahan yang dilakukan (mis. "renamed main → cliMain,
+   * 2 call site(s) updated"); `skipped` — alasan (mis. "error rule —
+   * manual review required", "AI API key missing — run `zhi ai setup`").
+   */
+  readonly note: string;
+}
+
+/** Hasil `zhi ai fix-ts-functions` (mode apply, §8a) — stdout `--print` / `--json`, file `--save`. */
+export interface FixApplyReport {
+  readonly command: "ai fix-ts-functions";
+  /** ISO 8601 — waktu apply dijalankan. */
+  readonly generatedAt: string;
+  /** `--file` / `--folder` value. */
+  readonly root: string;
+  readonly applied: number;
+  readonly skipped: number;
+  readonly edits: readonly FixApplyResult[];
+  /** Satu line per perubahan nyata di source (diff-friendly). */
+  readonly changes: readonly string[];
+}
+
 /** Flag lokal command `zhi ai <setup|test|fix-ts-functions>`. */
 export interface AiFlags {
   readonly subcommand: AiSubcommand;

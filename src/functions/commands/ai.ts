@@ -42,6 +42,8 @@ import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER } from "../../constants/commands
 import type {
   AiSubcommand,
   AiAuditRef,
+  FixApplyReport,
+  FixApplyResult,
   FixPlan,
   FixPlanDetail,
   FixPlanFile,
@@ -1128,6 +1130,345 @@ function formatFixPlanText(plan: FixPlan, source: string): string {
   return lines.join("\n") + "\n";
 }
 
+// ---------------------------------------------------------------------------
+// AI apply pipeline (§8a "AI dapat mengupdate real code")
+//
+// Two deterministic pass-1 rewriters cover the cheap, unambiguous fixes:
+//   - `function-prefix` → rename the function + update every call site
+//   - `jsdoc-tags`      → complete `@param`/`@returns` (JSDoc inserted
+//                          above the declaration)
+// Everything else is handed to the configured LLM (`.zhi.json` ai block +
+// `.env` AI_API_KEY, §11): one call per file, prompt = audit findings +
+// source, response = full updated source. LLM is skipped (not failed)
+// when no key is configured, like `llm-echo` in `ai test`.
+// ---------------------------------------------------------------------------
+
+/**
+ * Rename suggestion per §3a folder-prefix rules (audit-rules
+ * `requiredPrefix`): `src/cli/**` → `cli*`; `src/functions/commands/<base>.ts`
+ * → `<camelBase>*`; `src/functions/flags/<base>.ts` → `<base>*`; other
+ * folders are not governed (prefix rule does not apply) → `undefined`.
+ */
+function renameSuggestion(
+  rel: string,
+  name: string,
+): string | undefined {
+  let prefix: string | undefined;
+  if (rel.startsWith("src/cli/") || rel === "src/cli.ts") {
+    prefix = "cli";
+  } else {
+    const m = rel.match(/^src\/functions\/(commands|flags)\/([a-z0-9-]+)\.ts$/);
+    if (m !== null && m[1] !== undefined && m[2] !== undefined) {
+      prefix = m[1] === "flags"
+        ? m[2]
+        : m[2].replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+    }
+  }
+  if (prefix === undefined || name.startsWith(prefix)) return undefined;
+  const rest = name.charAt(0).toUpperCase() + name.slice(1);
+  return `${prefix}${rest}`;
+}
+
+/**
+ * Pass-1 rewriter: rename a function + all of its call sites within the
+ * same file. Returns `undefined` when nothing matched (name already correct
+ * or declaration not found) → caller keeps the old name as "skipped" note.
+ */
+function applyFunctionPrefixRename(
+  content: string,
+  oldName: string,
+  newName: string,
+): string | undefined {
+  if (oldName === newName || oldName === "") return undefined;
+  let out = content.replace(
+    new RegExp(`\\b${oldName}\\b`, "g"),
+    newName,
+  );
+  // JSDoc references (e.g. "@see main") also carry the old name — already
+  // covered by the global \b…\b replace above.
+  return out === content ? undefined : out;
+}
+
+/**
+ * Pass-1 rewriter: complete a truncated JSDoc block (`jsdoc-tags`).
+ * Finds the doc comment above the declaration line and appends the missing
+ * `@param`/`@returns` lines. Heuristic: parameter names from the signature
+ * are NOT reliably parseable from a line slice, so we only add `@returns`
+ * when absent and a non-void-returning function is detected; parameter
+ * lines are left to the LLM pass (needs context).
+ */
+function applyJsdocTagsFix(
+  content: string,
+  startLine: number,
+  fnName: string,
+): string | undefined {
+  const lines = content.split("\n");
+  if (startLine < 1 || startLine > lines.length) return undefined;
+
+  // Walk upward to the JSDoc block (lines ending with `*/`).
+  let docEnd = -1;
+  for (let i = startLine - 2; i >= 0; i--) {
+    const t = (lines[i] ?? "").trim();
+    if (t === "") continue;
+    if (t.endsWith("*/")) docEnd = i;
+    break;
+  }
+  if (docEnd === -1) {
+    // No doc block at all → insert a fresh one with TODO @param/@returns
+    // stubs (deterministic marker; the LLM pass refines the text).
+    lines.splice(
+      startLine - 1,
+      0,
+      "/**",
+      ` * ${fnName} (zhi ai fix-ts-functions, jsdoc-tags)`,
+      " * @param TODO — add @param entries",
+      " * @returns TODO — add @returns",
+      " */",
+    );
+    return lines.join("\n");
+  }
+  void docEnd;
+  // Doc block exists but @returns missing: append before the closing `*/`.
+  const blockText = lines.slice(docEnd, startLine - 1).join("\n");
+  if (/@returns/.test(blockText)) return undefined; // already complete
+  lines.splice(docEnd, 0, ` * @returns TODO — add return description (zhi ai fix-ts-functions)`);
+  return lines.join("\n");
+}
+
+/** Mutable working record for the apply pipeline (frozen to `FixApplyResult` on output). */
+interface FixEditDraft {
+  file: string;
+  function: string;
+  rule: string;
+  ruleStatus: "warn" | "error" | "info";
+  status: "applied" | "skipped";
+  note: string;
+}
+
+/**
+ * Deterministic apply pass. Mutates `work` (content) and records edits.
+ * Only `warn` rules are auto-applied; `error`/unknown rules are skipped
+ * with a note (manual review, §5 `fixType: "manual"`).
+ */
+function runDeterministicApply(
+  plan: FixPlan,
+  projectRoot: string,
+  edits: FixEditDraft[],
+  work: Map<string, string>,
+): void {
+  for (const f of plan.files) {
+    const abs = path.join(projectRoot, f.path);
+    let content: string;
+    try {
+      content = fs.readFileSync(abs, "utf8");
+    } catch {
+      continue;
+    }
+    work.set(f.path, content);
+    for (const item of f.fixes) {
+      for (const d of item.details) {
+        if (d.status === "error") {
+          edits.push({
+            file: f.path,
+            function: item.function,
+            rule: d.rule,
+            ruleStatus: "error",
+            status: "skipped",
+            note: "error rule — manual review required (fixType: manual)",
+          });
+          continue;
+        }
+        if (d.rule === "function-prefix") {
+          const newName = renameSuggestion(f.path, item.function);
+          if (newName === undefined) {
+            edits.push({
+              file: f.path,
+              function: item.function,
+              rule: d.rule,
+              ruleStatus: "warn",
+              status: "skipped",
+              note: "folder not governed by §3a prefix rule — no deterministic rename",
+            });
+            continue;
+          }
+          const next = applyFunctionPrefixRename(work.get(f.path) ?? "", item.function, newName);
+          if (next === undefined) {
+            edits.push({
+              file: f.path,
+              function: item.function,
+              rule: d.rule,
+              ruleStatus: "warn",
+              status: "skipped",
+              note: `declaration of "${item.function}" not found in current source (stale plan?)`,
+            });
+          } else {
+            work.set(f.path, next);
+            edits.push({
+              file: f.path,
+              function: item.function,
+              rule: d.rule,
+              ruleStatus: "warn",
+              status: "applied",
+              note: `renamed ${item.function} → ${newName} (declaration + call sites)`,
+            });
+          }
+        } else if (d.rule === "jsdoc-tags") {
+          const next = applyJsdocTagsFix(work.get(f.path) ?? "", d.line, item.function);
+          if (next === undefined) {
+            edits.push({
+              file: f.path,
+              function: item.function,
+              rule: d.rule,
+              ruleStatus: "warn",
+              status: "skipped",
+              note: "JSDoc @returns already present or doc block not located",
+            });
+          } else {
+            work.set(f.path, next);
+            edits.push({
+              file: f.path,
+              function: item.function,
+              rule: d.rule,
+              ruleStatus: "warn",
+              status: "applied",
+              note: "JSDoc @returns line inserted (TODO marker — LLM pass refines)",
+            });
+          }
+        } else {
+          edits.push({
+            file: f.path,
+            function: item.function,
+            rule: d.rule,
+            ruleStatus: "warn",
+            status: "skipped",
+            note: `rule "${d.rule}" has no deterministic rewriter — left to LLM/manual pass`,
+          });
+        }
+      }
+    }
+  }
+}
+
+/**
+ * LLM apply pass (§8a decision #4, revised): one call per file, prompt =
+ * audit findings + current source → full updated source. Uses
+ * `.zhi.json` ai block + `AI_API_KEY` from `.env` (§11). Skipped — not
+ * failed — when the key is absent (same policy as `llm-echo`).
+ */
+async function runLlmApply(
+  plan: FixPlan,
+  projectRoot: string,
+  work: Map<string, string>,
+  edits: FixEditDraft[],
+): Promise<boolean> {
+  const envPath = path.join(projectRoot, ".env");
+  if (fs.existsSync(envPath)) loadDotenv({ path: envPath, quiet: true });
+  const apiKey = process.env[AI_API_KEY_ENV];
+  const manifest = readManifest(projectRoot);
+  const config = manifest?.ai;
+  if (apiKey === undefined || apiKey === "" || config === undefined) {
+    for (const e of edits) {
+      if (e.status === "skipped" && e.ruleStatus === "warn" && e.note.includes("no deterministic rewriter")) {
+        e.note = "no deterministic rewriter; LLM unavailable (run `zhi ai setup` + set AI_API_KEY in .env) — manual";
+      }
+    }
+    return false;
+  }
+  try {
+    const client = new OpenAI({
+      baseURL: config.baseUrl,
+      apiKey,
+      timeout: 60_000,
+      maxRetries: 0,
+    });
+    for (const f of plan.files) {
+      const source = work.get(f.path);
+      if (source === undefined) continue;
+      const findings = f.fixes
+        .map((it) =>
+          it.details
+            .map((d) => `  - ${d.rule} [line ${d.line}]: ${d.message}\n    fix: ${d.fix}`)
+            .join("\n"),
+        )
+        .join("\n");
+      const prompt =
+        `You are fixing TypeScript audit findings in this file. ` +
+        "Return ONLY the complete updated file content in a single ```typescript fence. " +
+        `Do not change unrelated code.\n\n` +
+        `AUDIT FINDINGS:\n${findings}\n\nSOURCE:\n${source}`;
+      const response = await client.chat.completions.create({
+        model: config.model,
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0,
+      });
+      const raw = response.choices[0]?.message?.content ?? "";
+      const match = raw.match(/```(?:typescript|ts)?\n([\s\S]*?)```/);
+      const next = (match !== null ? (match[1] as string) : raw).trim();
+      if (next.length === 0 || next.length < source.length * 0.5) {
+        for (const e of edits) {
+          if (e.file === f.path && e.status === "skipped") {
+            e.note = "LLM returned empty/truncated output — manual review";
+          }
+        }
+        continue;
+      }
+      work.set(f.path, next);
+      for (const e of edits) {
+        if (e.file === f.path && e.status === "skipped") {
+          e.status = "applied";
+          e.note = "applied via LLM (full-file rewrite)";
+        }
+      }
+    }
+    return true;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    for (const e of edits) {
+      if (e.status === "skipped") e.note = `LLM call failed (${reason}) — manual review`;
+    }
+    return false;
+  }
+}
+
+/** Write back only the files whose content changed; returns change lines. */
+function commitWork(
+  projectRoot: string,
+  work: Map<string, string>,
+): readonly string[] {
+  const changes: string[] = [];
+  for (const [rel, next] of work.entries()) {
+    const abs = path.join(projectRoot, rel);
+    let original: string;
+    try {
+      original = fs.readFileSync(abs, "utf8");
+    } catch {
+      continue;
+    }
+    if (original === next) continue;
+    fs.writeFileSync(abs, next, "utf8");
+    changes.push(`${rel} updated (${original.length} → ${next.length} chars)`);
+  }
+  return changes;
+}
+
+/** Convert mutable drafts to readonly `FixApplyResult[]`. */
+function freezeEdits(drafts: FixEditDraft[]): FixApplyResult[] {
+  return drafts.map((d) => ({ ...d }));
+}
+
+/** P1 — text rendering of a `FixApplyReport`. */
+function formatFixApplyText(report: FixApplyReport): string {
+  const lines: string[] = [];
+  lines.push(`[zhi ai fix-ts-functions] apply report — ${report.applied} applied, ${report.skipped} skipped`);
+  for (const e of report.edits) {
+    const mark = e.status === "applied" ? "[ok] " : "[--] ";
+    lines.push(`${mark}${e.file} · ${e.function} · ${e.rule} — ${e.note}`);
+  }
+  for (const c of report.changes) lines.push(`   • ${c}`);
+  if (report.changes.length === 0) lines.push("   • no source files modified (all skipped or unchanged)");
+  return lines.join("\n") + "\n";
+}
+
 export async function handleAiFixTsFunctions(
   file: string | undefined,
   folder: string | undefined,
@@ -1159,7 +1500,7 @@ export async function handleAiFixTsFunctions(
     return ExitCode.USAGE;
   }
 
-  // §8a decision #2: input must already exist — generated by ts-functions first.
+  // §8a decision: input must already exist — generated by ts-functions first.
   const located = resolveFixInput(projectRoot, file, folder);
   if (located === undefined) {
     const what = file !== undefined ? `--file ${file}` : `--folder ${folder}`;
@@ -1202,27 +1543,49 @@ export async function handleAiFixTsFunctions(
     files: parsed.files,
   };
 
-  // §8a decision #6: the fix plan is ALWAYS written to `.output/` — that is
-  // the subcommand's purpose (no `--save` flag needed; it is not supported).
-  const saved = saveJsonFile(`${fixPlanName(file, folder)}.json`, plan);
-  if (saved === undefined) {
-    console.error("[zhi ai] could not write fix plan to .output/");
-    return ExitCode.FAIL;
-  }
+  // --- Apply to real code (§8a): deterministic pass-1 rewriters + LLM pass.
+  const work = new Map<string, string>();
+  const drafts: FixEditDraft[] = [];
+  runDeterministicApply(plan, projectRoot, drafts, work);
+  await runLlmApply(plan, projectRoot, work, drafts);
+  const changes: readonly string[] = commitWork(projectRoot, work);
 
-  // §8a decision #5: `--json` → compact JSON; `--print`/default → P1 text.
+  const edits = freezeEdits(drafts);
+  const applied = edits.filter((e) => e.status === "applied").length;
+  const skipped = edits.length - applied;
+  const report: FixApplyReport = {
+    command: "ai fix-ts-functions",
+    generatedAt: new Date().toISOString(),
+    root: plan.root,
+    applied,
+    skipped,
+    edits,
+    changes,
+  };
+
+  // Flag precedence (Fix #35 contract, save.md §2a): `--json` wins over
+  // `--print` (explicit format flag); `--print` → P1 task text.
   if (json) {
-    console.log(JSON.stringify(plan));
-  } else {
-    process.stdout.write(formatFixPlanText(plan, located.rel));
+    console.log(JSON.stringify(report));
+  } else if (print) {
+    process.stdout.write(formatFixApplyText(report));
   }
-  console.error(
-    `[zhi ai fix-ts-functions] saved ${saved} (${plan.totalFixes} fix instruction(s))`,
-  );
 
-  // `--save` is accepted but has no effect (§8a decision #6: output always written).
+  // `--save` → persist the report to `.output/` (format flag decides the
+  // extension, Fix #35/#36 contract, save.md §2a):
+  //   --json --save      → .output/ai-fix-ts-functions_<suffix>.json
+  //   --save (no format) → .output/ai-fix-ts-functions_<suffix>.txt
+  //   --print --save     → .output/ai-fix-ts-functions_<suffix>.txt
   if (save) {
-    console.error("[zhi ai] fix-ts-functions always writes to .output/ — `--save` is ignored");
+    const baseName = fixPlanName(file, folder);
+    const saved = json
+      ? saveJsonFile(`${baseName}.json`, report)
+      : saveTextFile(`${baseName}.txt`, formatFixApplyText(report));
+    if (saved === undefined) {
+      console.error("[zhi ai] could not write report to .output/");
+      return ExitCode.FAIL;
+    }
+    console.error(`[zhi ai fix-ts-functions] saved ${saved}`);
   }
 
   return ExitCode.OK;
