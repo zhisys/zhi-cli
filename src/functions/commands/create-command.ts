@@ -85,6 +85,19 @@ function flagFnPlaceholder(flag: string): string {
   );
 }
 
+/**
+ * Minimal (near-empty) proposal docs. `zhi health` requires a
+ * `docs/id/flags/<name>.md` for every flag module (flag-1to1-*),
+ * so a new flag gets this stub; the user fills in the real proposal.
+ */
+function flagDocPlaceholder(flag: string): string {
+  return `# Proposal: \`--${flag}\`\n\n> Status: **PROPOSAL** — belum diimplementasikan.\n`;
+}
+
+function commandDocPlaceholder(name: string): string {
+  return `# Proposal: \`zhi ${name}\`\n\n> Status: **PROPOSAL** — belum diimplementasikan.\n`;
+}
+
 // ---------------------------------------------------------------------------
 // File writes
 // ---------------------------------------------------------------------------
@@ -384,6 +397,7 @@ export async function handleCreateCommand(
       ["src/functions/flags/" + flag + ".ts",   flagFnPlaceholder(flag)],
       ["src/constants/flags/" + flag + ".ts",   placeholder(flag, "constants")],
       ["src/types/flags/" + flag + ".ts",       placeholder(flag, "types")],
+      ["docs/id/flags/" + flag + ".md",        flagDocPlaceholder(flag)],
     ];
     for (const [rel, content] of flagFiles) {
       const result = writeFile(root, rel, content, flags.force);
@@ -393,6 +407,20 @@ export async function handleCreateCommand(
       }
       if (result.status === "created") created.push(rel);
       if (result.status === "skip")   skipped.push(rel);
+    }
+  }
+
+  // 3. Proposal doc for the new command — skip if the user already
+  //    wrote one (never overwrite a hand-edited doc).
+  if (error === undefined) {
+    const docRel = "docs/id/commands/" + name + ".md";
+    const result = writeFile(root, docRel, commandDocPlaceholder(name), flags.force);
+    if (result.status === "error") {
+      error = result.detail;
+    } else if (result.status === "created") {
+      created.push(docRel);
+    } else {
+      skipped.push(docRel);
     }
   }
 

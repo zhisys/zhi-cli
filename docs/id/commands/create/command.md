@@ -156,10 +156,13 @@ Setelah `create-command` dijalankan:
 
 ## 6. Keterbatasan v1
 
-- Tidak membuat proposal doc (`docs/id/commands/<name>.md`) — user tulis manual
-- Tidak membuat proposal doc untuk flag baru (`docs/id/flags/<name>.md`)
-- Tidak mendeteksi konflik nama modul (mis. `types/commands/<name>.ts` sudah
-  ada di kategori lain) — exit 1 dengan pesan eksplisit
+- Proposal doc yang dibuat hanya stub minimal (`# Proposal: …` + baris
+  status) — `docs/id/commands/<name>.md` dan `docs/id/flags/<flag>.md`
+  dibuat kosong agar `zhi health` (`flag-1to1-*`) tetap hijau; isi
+  proposal ditulis manual oleh user. Doc yang sudah ada tidak
+  di-overwrite (skip).
+- Tidak mendeteksi konflik nama modul (mis. `types/commands/<name>.ts`
+  sudah ada di kategori lain) — exit 1 dengan pesan eksplisit
 
 ## 7. Verifikasi (Definition of Done)
 
