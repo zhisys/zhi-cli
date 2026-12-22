@@ -5,6 +5,10 @@
  *   today (verified against `src/cli/commands/*.ts`, 2026-12-22).
  * - `COMING_FLAGS` — proposed but not yet implemented; each entry
  *   carries a `comingFlag` reference (proposal doc / changelog fix).
+ * - `REMOVED_FLAGS` — flags that existed and were implemented, but
+ *   have been deleted from all handlers (Fix #23, 2026-12-22).
+ *   Kept here for `zhi health` audit trail only — not parsed by
+ *   any handler; do NOT add placeholder modules for these.
  *
  * A flag is "implemented" when its base name appears in at least one
  * `case "--X"` branch of a `src/cli/commands/*.ts` parser. A flag is
@@ -25,12 +29,23 @@ export const IMPLEMENTED_FLAGS = [
   "force",
   "folder",
   "limit",
-  "paths",
   "print",
-  "root",
   "save",
   "since",
 ] as const;
+
+/**
+ * Flags removed 2026-12-22 (Fix #23) — non-standard `ts-scan` flags:
+ * `--root` (legacy flat-path scan base) and `--paths` (legacy path-list
+ * output mode). Replaced by `--folder` (standard) and detail-symbol
+ * default output. Any occurrence in a handler → unknown flag → USAGE (2).
+ */
+export const REMOVED_FLAGS = [
+  "paths",
+  "root",
+] as const;
+
+export type RemovedFlag = (typeof REMOVED_FLAGS)[number];
 
 export type ImplementedFlag = (typeof IMPLEMENTED_FLAGS)[number];
 

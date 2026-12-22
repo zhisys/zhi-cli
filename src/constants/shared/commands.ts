@@ -150,9 +150,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
     flags: [
       { flag: "folder" },
       { flag: "limit" },
-      { flag: "paths" },
       { flag: "print" },
-      { flag: "root" },
       { flag: "save" },
       {
         flag: null,
@@ -160,7 +158,11 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
       },
       {
         flag: null,
-        note: "--symbols removed on 2026-12-22 (detail-symbol mode is now the default; --paths is the opt-out)",
+        note: "--root & --paths removed on 2026-12-22 (Fix #23, non-standard flags; --folder is the standard)",
+      },
+      {
+        flag: null,
+        note: "--symbols removed on 2026-12-22 (detail-symbol mode is now the default)",
       },
     ],
   },

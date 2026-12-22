@@ -12,10 +12,6 @@ import { DEFAULT_SCAN_FOLDER } from "../../constants/commands/ts-scan.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveJsonFile } from "../flags/save.js";
 import { auditFile } from "../shared/audit-rules.js";
-import {
-  AUDIT_FUNCTIONS_ROOT,
-  resolveAuditTargets,
-} from "../shared/audit-targets.js";
 import { scanFiles } from "./ts-scan.js";
 import type {
   AuditFileReport,
@@ -172,7 +168,7 @@ export async function handleAuditFunctions(
     return ExitCode.USAGE;
   }
 
-  // --- Resolve audit targets: --folder path (§4a) or legacy .output path ---
+  // --- Resolve audit targets via --folder auto-scan (§4a) ---
   let targets: string[];   // absolute paths to audit
   let projectRoot: string; // project root (for relative-path computation)
 
@@ -207,41 +203,14 @@ export async function handleAuditFunctions(
       return ExitCode.FAIL;
     }
   } else {
-    // Legacy path: read .output/ts-scan-paths.json (resolveAuditTargets, §4).
-    const resolved = resolveAuditTargets();
-    if (resolved.status === "missing") {
-      console.error(
-        "[zhi ts-functions] .output/ts-scan-paths.json not found.\n" +
-          "  Run: zhi ts-scan --root src --paths --save\n" +
-          "  (or any flat --root value; nested paths use --folder)\n" +
-          "  or use: zhi ts-functions --folder src/functions\n" +
-          "zhi ts-functions: cannot start — missing input data.",
-      );
-      return ExitCode.FAIL;
-    }
-    if (resolved.status === "invalid") {
-      console.error(
-        "[zhi ts-functions] .output/ts-scan-paths.json tidak sesuai harapan.\n" +
-          `  Ditemukan path bersubsidi: ${resolved.offending
-            .map((s) => `"${s}"`)
-            .join(", ")}\n` +
-          "  (expected flat file names from a `--root <flat-dir>` scan;\n" +
-          "   run: zhi ts-scan --root src --paths --save\n" +
-          "   (extension set {ts,tsx,mts} is hardcoded since the --ext\n" +
-          "   flag was removed; --root takes a flat, one-level dir name\n" +
-          "   only; docs/id/commands/ts/scan.md §2 #4) or\n" +
-          "   use: zhi ts-functions --folder src/functions)",
-      );
-      return ExitCode.FAIL;
-    }
-    projectRoot = resolved.projectRoot;
-    targets = resolved.targets;
-    if (targets.length === 0) {
-      console.error(
-        "[zhi ts-functions] 0 files from .output/ts-scan-paths.json (nothing to audit).",
-      );
-      return ExitCode.OK;
-    }
+    // No --folder given: the legacy flat-input path is no longer
+    // supported (ts-scan --root/--paths flags removed, Fix #22).
+    console.error(
+      "[zhi ts-functions] --folder is required.\n" +
+        "  Run: zhi ts-functions --folder src/functions\n" +
+        "  or:   zhi ts-functions --folder   (default: src)",
+    );
+    return ExitCode.USAGE;
   }
 
   // Per-function granularity (§1): one AuditFileReport per file that has

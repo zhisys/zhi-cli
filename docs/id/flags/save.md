@@ -2,7 +2,8 @@
 
 > Status: **TERIMPLEMENTASI** (v1, 2026-12-21) — `log` & `ts-scan` + helper `output-dir.ts`.
 > §4a (suffix nama file berdasarkan `--folder`): **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
-> Dibuat: 2026-12-21. Diupdate: 2026-12-22 (§4a implemented).
+> Dibuat: 2026-12-21. Diupdate: 2026-12-22 (§4a implemented; `--root` & `--paths` dihapus — Fix #23;
+> `ts-scan-paths*.json` tak ada lagi; `ts-functions` wajib `--folder`).
 
 ## 1. Konteks
 
@@ -26,7 +27,7 @@ perlu menangkap stdout.
 | # | Pertanyaan | Keputusan |
 |---|---|---|
 | 1 | Apakah `--save` flag **global** atau **per-subcommand**? | **Per-subcommand** (bukan global), sama persis dengan `--print`. Alasan di §3. |
-| 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi ts-scan --save` (default detail symbol) → `ScanFileJsonOutput`; `zhi ts-scan --paths --save` → `string[]`; `zhi doctor --save` → `DoctorCheck[]`. Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print` pada mode yang sama* (detail symbol vs `--paths`). |
+| 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi ts-scan --save` → `ScanFileJsonOutput` (satu-satunya output mode sejak Fix #23); `zhi doctor --save` → `DoctorCheck[]`. _Note: `zhi ts-scan --paths --save` → `string[]` dihapus 2026-12-22 (Fix #23); `--paths` tak ada lagi._ Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print` pada mode yang sama*. |
 | 3 | Nama file tujuan? | **Nama tetap per-subcommand**: `.output/log.json`, `.output/ts-scan.json` (nama subcommand, `:` diganti `-` agar legal di Windows/NTFS). Ditulis ulang (overwrite) setiap kali dijalankan. **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan folder: `--folder src` → `.output/ts-scan_src.json`; `--folder src/functions` → `.output/ts-scan_src_functions.json` (slash diganti underscore; lihat §4a). |
 | 4 | Apakah `--save` mengubah keluaran **stdout**? | **Tidak** — stdout tetap perilaku default (teks) atau `--print` (JSON) seperti biasa. `--save` adalah *efek samping tambahan*, bukan pengganti. |
 | 5 | Apakah `--save` mengubah exit code? | **Tidak** untuk keberhasilan normal — tetap `OK`. Kegagalan penulisan file (mis. izin filesystem) → `FAIL` (1), bukan `USAGE`. |
@@ -63,7 +64,7 @@ perilaku semua command tidak berubah.
 |---|---|---|
 | `zhi log` | `.output/log.json` | `LogEntry[]` (sesuai `src/types/commands/log.ts`) |
 | `zhi ts-scan` (detail, default) | `.output/ts-scan.json` | `ScanFileJsonOutput` (envelope; sesuai `src/types/commands/ts-scan.ts`) |
-| `zhi ts-scan --paths` | `.output/ts-scan-paths.json` | `string[]` (path relatif; sesuai `src/types/commands/ts-scan.ts`) |
+| `zhi ts-scan --paths` _(dihapus, Fix #23)_ | _file `ts-scan-paths.json` tak ada lagi_ | _removed 2026-12-22 (Fix #23): `--paths` tak ada; detail symbol satu-satunya output mode_ |
 | `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/commands/doctor.ts`) |
 | `zhi ts-functions` | `.output/ts-functions.json` | `AuditFileReport[]` (sesuai `src/types/commands/ts-functions.ts`) |
 | `zhi health` | `.output/health.json` | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
@@ -72,8 +73,9 @@ perilaku semua command tidak berubah.
 `--folder` yang efektif (default `src` bila flag tanpa nilai). Aturan
 penamaan:
 
-- Basis nama tetap: `ts-scan` (mode detail symbol, default) atau
-  `ts-scan-paths` (mode `--paths`, path list opt-out).
+- Basis nama tetap: `ts-scan` (mode detail symbol, satu-satunya output
+  mode sejak Fix #23). _Basis `ts-scan-paths` (mode `--paths`) dihapus
+  2026-12-22 (Fix #23)._
 - Suffix = nilai `--folder` dengan semua `/` dan `\` diganti `_`:
   - `--folder src` → `ts-scan_src.json`
   - `--folder src/functions` → `ts-scan_src_functions.json`
@@ -84,20 +86,17 @@ penamaan:
 
 | Subcommand + flag | File |
 |---|---|
-| `zhi ts-scan --save` (tanpa `--folder`/`--root`) | `.output/ts-scan.json` |
-| `zhi ts-scan --root src --save` | `.output/ts-scan.json` (tanpa suffix — jalur lama `ts-functions`) |
+| `zhi ts-scan --save` (tanpa `--folder`) | `.output/ts-scan.json` |
+| `zhi ts-scan --root src --save` _(dihapus, Fix #23)_ | _file tak ada lagi — `--root` tak tersedia_ |
 | `zhi ts-scan --folder --save` | `.output/ts-scan_src.json` |
 | `zhi ts-scan --folder src/functions --save` | `.output/ts-scan_src_functions.json` |
-| `zhi ts-scan --folder src/cli --paths --save` | `.output/ts-scan-paths_src_cli.json` |
+| `zhi ts-scan --folder src/cli --paths --save` _(dihapus, Fix #23)_ | _file tak ada lagi — `--paths` tak tersedia_ |
 
-> Update 2026-12-22: `--root` kini hanya menerima nama directory satu
-> tingkat (flat, tanpa `/` atau `\`) — bila nilai `--root` berisi
-> separator path → exit 2 (USAGE), konsisten dengan aturan
-> `scan.md` §2 #4 / §4 rule 2 ("jalur flat"). Suffix folder **tidak
-> diterapkan** saat `--root` diberikan (tanpa `--folder`), agar
-> `zhi ts-scan --root <dir> --save` selalu menulis ke file yang sama
-> dengan yang dibaca `zhi ts-functions` (jalur lama,
-> `.output/ts-scan.json`).
+> **Update 2026-12-22 (Fix #23):** `--root` dan `--paths` telah
+> **dihapus** dari `zhi ts-scan`. File `.output/ts-scan-paths*.json`
+> tak ada lagi. `zhi ts-functions` kini wajib `--folder` (exit 2 bila
+> tidak diberikan) dan melakukan scan in-memory via `scanFiles({ folder })`
+> — tidak lagi membaca file dari jalur lama `.output/`.
 
 Aturan umum:
 
@@ -122,8 +121,10 @@ Aturan umum:
 ### Masalah yang Diatasi
 
 Tanpa `--folder`, satu file `.output/ts-scan.json` dipakai untuk semua
-scan — hasil scan `--root src/functions` dan scan CWD tidak bisa
+scan — hasil scan `--folder src/functions` dan scan CWD tidak bisa
 dibedakan, dan pipeline `ts-functions` hanya bisa membaca salah satu.
+_(Note: klausa `--root` di sini sudah tak relevan sejak Fix #23 —
+`--root` dihapus; `--folder` satu-satunya cara membatasi cakupan scan.)_
 Dengan `--folder`, hasil scan subtree yang berbeda (mis. `src/functions`
 vs. `src/cli`) harus bisa disimpan **separuh** agar konsumen tidak
 menggunakan input yang salah.
@@ -132,8 +133,8 @@ menggunakan input yang salah.
 
 - Basis nama = nama subcommand (satu-satunya yang mendukung `--folder`
   di v1 = `ts-scan`):
-  - mode detail symbol (default): `ts-scan`
-  - mode `--paths` (path list, opt-out): `ts-scan-paths`
+  - mode detail symbol (satu-satunya output mode sejak Fix #23): `ts-scan`
+  - _Basis `ts-scan-paths` (mode `--paths`) dihapus 2026-12-22 (Fix #23)._
 - Suffix = nilai efektif `--folder` (default `src` bila flag tanpa
   nilai), semua separator path (`/` dan `\`) diganti `_`:
 
@@ -144,14 +145,10 @@ menggunakan input yang salah.
   | `--folder src/functions` | `src/functions` | `_src_functions` | `.output/ts-scan_src_functions.json` |
   | `--folder src/cli/commands` | `src/cli/commands` | `_src_cli_commands` | `.output/ts-scan_src_cli_commands.json` |
 
-- `--paths` dengan `--folder`: file hasil memakai basis
-  `ts-scan-paths` + suffix yang sama — mis.
-  `--folder src/functions --paths --save` →
-  `.output/ts-scan-paths_src_functions.json`.
-- File **tanpa** `--folder` tetap memakai nama lama:
-  `.output/ts-scan.json` (mode detail) /
-  `.output/ts-scan-paths.json` (mode `--paths`) —
-  tidak berubah, kompatibel dengan pipeline yang sudah ada.
+- _removed 2026-12-22 (Fix #23): klausa `--paths` dengan `--folder` dihapus — flag tak ada lagi._
+- File **tanpa** `--folder`: `.output/ts-scan.json` (mode detail,
+  satu-satunya output mode sejak Fix #23).
+  _File `.output/ts-scan-paths.json` tak ada lagi sejak Fix #23._
 - File dengan suffix **tidak saling menimpa** antar nilai `--folder`
   yang berbeda; tapi nilai sama (mis. `--folder` dan `--folder src`)
   menimpa file yang sama — overwrite, konsisten aturan §4.
@@ -188,8 +185,8 @@ diganti nama command). File tanpa `--folder` tetap
 
 | File | Aksi |
 |---|---|
-| `src/functions/commands/ts-scan.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = basis + suffix. Basis: mode detail (default) = `ts-scan`, mode `--paths` = `ts-scan-paths`. Helper `scanSaveName(mode, folder)`: basis + `_${folder.split(/[\\/]/).join("_")}` bila `--folder` aktif. Contoh: `--folder src/functions` (mode detail) → `ts-scan_src_functions.json`; `--folder src/functions --paths` → `ts-scan-paths_src_functions.json`. |
-| `src/functions/commands/ts-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `ts-functions${suffix}.json`. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) |
+| `src/functions/commands/ts-scan.ts` | Bila `flags.save && flags.folder !== undefined`: nama file = basis + suffix. Basis: `ts-scan` (mode detail — satu-satunya output mode sejak Fix #23; basis `ts-scan-paths` tak ada lagi). Helper `scanSaveName(folder)`: basis + `_${folder.split(/[\\/]/).join("_")}` bila `--folder` aktif. Contoh: `--folder src/functions` → `ts-scan_src_functions.json`. _(Sebelum Fix #23, helper-nya `scanSaveName(mode, folder, root)` dengan basis `ts-scan-paths` untuk mode `--paths`; kini hanya satu argumen `folder`.)_ |
+| `src/functions/commands/ts-functions.ts` | Tambah parser `--folder` (Fix #9); bila `flags.save && flags.folder !== undefined`: nama file = `ts-functions${suffix}.json`. Fix #23: `ts-functions` kini **wajib** `--folder` (exit 2 bila tidak diberikan); jalur lama `.output/ts-scan-paths.json` (dibaca oleh `resolveAuditTargets()`) tak ada lagi — scan in-memory via `scanFiles({ folder })`. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) |
 | `src/functions/flags/save.ts` | Tidak berubah — `saveJsonFile(name, data)` sudah menerima nama dinamis. |
 
 ## 5. Dampak terhadap Kode yang Sudah Ada
@@ -231,18 +228,19 @@ diganti nama command). File tanpa `--folder` tetap
   `[zhi log] saved .output/log.json (n entries)` di stderr, stdout tidak
   berubah (teks default / JSON bila `--print`).
 - `zhi ts-scan --save` menulis `.output/ts-scan.json` berisi
-  `string[]`; kasus tanpa kecocokan menulis `[]`, exit `OK`.
+  `ScanFileJsonOutput` (satu-satunya output mode sejak Fix #23);
+  kasus tanpa kecocokan menulis `{ "root": ..., "total": 0, "truncated": false, "files": [] }`, exit `OK`.
 
-**`--folder` + `--save` (§4a — PROPOSAL, Fix #9):**
+**`--folder` + `--save` (§4a — Fix #9, TERIMPLEMENTASI):**
 - `zhi ts-scan --folder --save` menulis
   `.output/ts-scan_src.json` (default folder = `src`).
 - `zhi ts-scan --folder src/functions --save` menulis
   `.output/ts-scan_src_functions.json`.
-- `zhi ts-scan --folder src/cli --paths --save` menulis
-  `.output/ts-scan-paths_src_cli.json`.
-- File tanpa suffix (`.output/ts-scan.json` /
-  `.output/ts-scan-paths.json`) tetap dibuat bila
-  `--folder` tidak diberikan — tidak ada perubahan perilaku lama.
+- _removed 2026-12-22 (Fix #23): klausul `--paths` dihapus — `--paths` tak ada lagi;
+  file `ts-scan-paths*.json` tak lagi dibuat._
+- File tanpa suffix (`.output/ts-scan.json`) dibuat bila
+  `--folder` tidak diberikan. _File `.output/ts-scan-paths.json` tak ada lagi
+  sejak Fix #23._
 - `zhi ts-functions --folder src/functions --save` menulis
   `.output/ts-functions_src_functions.json`.
 - `zhi log clear --save` → exit `USAGE` (2), flag tak dikenal.

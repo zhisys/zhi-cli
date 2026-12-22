@@ -22,6 +22,7 @@ import {
 import {
   COMING_FLAGS,
   IMPLEMENTED_FLAGS,
+  REMOVED_FLAGS,
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
@@ -37,8 +38,9 @@ import type { HealthCheck, HealthFlags, HealthStatus } from "../../types/command
  * though their base name has no 1:1 match in `cli/commands/`
  * (docs/id/src-structure.md §3 exception — see health.md §3.2).
  *
- * Empty list: `audit-rules` & `audit-targets` were moved to
- * `functions/shared/` (Fix #13) — they are no longer an exception.
+ * Empty list: `audit-rules` was moved to `functions/shared/`
+ * (Fix #13) — it is no longer an exception. `audit-targets` was
+ * deleted (Fix #22) when `ts-scan --root`/`--paths` flags were removed.
  * Changing this list is an architecture decision, not a config knob.
  */
 export const COMMAND_DOMAIN_ALLOWLIST: readonly string[] = [];
@@ -620,7 +622,13 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
     ...IMPLEMENTED_FLAGS,
     ...COMING_FLAGS.map((entry) => entry.flag),
   ]);
-  const knownFlags = new Set([...declaredFlags, ...ctx.flagProposals]);
+  // REMOVED_FLAGS are recognised base names but have no */flags/ module;
+  // they must NOT trigger flag-missing-* but DO suppress flag-excess.
+  const knownFlags = new Set([
+    ...declaredFlags,
+    ...REMOVED_FLAGS,
+    ...ctx.flagProposals,
+  ]);
   const allFlagFiles = CATEGORIES.flatMap(
     (category) => ctx.categoryFiles[`${category}/flags`] ?? [],
   );
@@ -1099,7 +1107,7 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
     ...IMPLEMENTED_FLAGS,
     ...COMING_FLAGS.map((entry) => entry.flag),
   ]);
-  const knownFlags = new Set([...declaredFlags, ...proposalNames]);
+  const knownFlags = new Set([...declaredFlags, ...REMOVED_FLAGS, ...proposalNames]);
 
   // Phase 1: quarantine rogue files in commands/ and flags/ across
   // all three categories.
@@ -1138,9 +1146,10 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
 
   // Phase 2 — Flag modules: 3 categories × (COMING_FLAGS + IMPLEMENTED_FLAGS
   // that have a proposal doc in docs/id/flags/). Flags without a proposal
-  // (e.g. ext, force, paths, root, since) must NOT get new modules —
+  // (e.g. ext, force, since) must NOT get new modules —
   // creating them would introduce flag-1to1-* violations instead of
-  // resolving them.
+  // resolving them. REMOVED_FLAGS (paths, root) are excluded entirely:
+  // no module is expected for them (Fix #23, 2026-12-22).
   const flagNames: readonly string[] = [
     ...COMING_FLAGS.map((entry) => entry.flag),
     ...IMPLEMENTED_FLAGS.filter((name) => proposalNames.has(name)),

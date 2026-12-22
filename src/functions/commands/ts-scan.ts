@@ -28,34 +28,26 @@ import type {
 } from "../../types/commands/ts-scan.js";
 
 /**
- * Scans `options.root` (default: CWD) and returns a sorted array of
- * relative file paths matching the requested extensions.
+ * Scans the scan base (`options.folder`, or CWD) and returns a sorted
+ * array of relative file paths matching the requested extensions.
  *
  * With `options.folder` (docs/id/flags/folder.md): the scan is limited
  * to the subtree rooted at that folder, but every returned path is
  * re-based onto the **project root** (e.g. `src/functions/scan.ts`
  * instead of `scan.ts`). The folder itself is resolved relative to
- * CWD. Mutually exclusive with `options.root`.
+ * CWD.
  *
- * @throws Error with a recognisable message if the root/folder does not
+ * @throws Error with a recognisable message if the folder does not
  *         exist or is not a directory — callers map this to
- *         ExitCode.ENV_GUARD. Throws `--folder and --root are mutually
- *         exclusive` if both are given — callers map this to USAGE.
+ *         ExitCode.ENV_GUARD.
  * @throws Error `no project root found; --folder requires a project
  *         root` when `options.folder` is set but the project root cannot
  *         be determined from CWD.
  */
 export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
-  // --- --folder / --root mutual exclusion (docs/id/flags/folder.md §5.2) ---
-  if (options.folder !== undefined && options.root !== undefined) {
-    throw new Error(
-      "ts-scan: --folder and --root are mutually exclusive",
-    );
-  }
-
   // --- Resolve the scan root ---
   const folder = options.folder;
-  const root = path.resolve(folder ?? options.root ?? process.cwd());
+  const root = path.resolve(folder ?? process.cwd());
 
   let rootStat: fs.Stats;
   try {
@@ -76,7 +68,9 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
         }`,
       );
     }
-    throw new Error(`ts-scan: root does not exist or is not accessible: ${root}`);
+    throw new Error(
+      `ts-scan: scan base does not exist or is not accessible: ${root}`,
+    );
   }
   if (!rootStat.isDirectory()) {
     if (folder !== undefined) {
@@ -84,7 +78,7 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
         `ts-scan: folder is not a directory: ${root}`,
       );
     }
-    throw new Error(`ts-scan: root is not a directory: ${root}`);
+    throw new Error(`ts-scan: scan base is not a directory: ${root}`);
   }
 
   // Compute the path prefix used to re-base results onto the project root
@@ -409,7 +403,9 @@ export function extractSymbols(
 /**
  * Handler for `zhi ts-scan` — see docs/id/commands/ts/scan.md.
  * `--folder` — see docs/id/flags/folder.md.
- * `--paths` — opt-out to path-list mode (default is detail symbol mode).
+ * `--root` & `--paths` were removed 2026-12-22 (Fix #23, non-standard
+ * flags): both now land in `unknown` → USAGE (2). Detail symbol mode is
+ * always the output mode.
  */
 
 
@@ -418,27 +414,25 @@ export function extractSymbols(
  * `--ext` was removed on 2026-12-22 (extension set `{ts,tsx,mts}` is
  * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/commands/ts/scan.md §2
  * decision #2–3); any `--ext` occurrence is an unknown flag → USAGE.
+ * `--root` & `--paths` were removed 2026-12-22 (Fix #23) — legacy
+ * flags, now both land in `unknown` → USAGE (2).
  * `--folder` is value-taking with a default (`src`) — see
  * docs/id/flags/folder.md §5.1.
  */
 export interface ScanFileFlags {
-  root: string | undefined;
   folder: string | undefined; // undefined = flag not given at all
   limit: number | undefined;
   print: boolean;
   save: boolean;
-  paths: boolean; // --paths: opt-out to path-list mode (default = detail symbol)
   unknown: string[];
 }
 
 export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
   const flags: ScanFileFlags = {
-    root: undefined,
     folder: undefined,
     limit: undefined,
     print: false,
     save: false,
-    paths: false,
     unknown: [],
   };
 
@@ -452,10 +446,6 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
         break;
       case "--save":
         flags.save = true;
-        i += 1;
-        break;
-      case "--paths":
-        flags.paths = true;
         i += 1;
         break;
       case "--symbols": {
@@ -497,25 +487,6 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
         flags.unknown.push("--ext");
         if (value !== undefined && !value.startsWith("-")) {
           flags.unknown.push(value);
-        }
-        break;
-      }
-      case "--root": {
-        i += 1;
-        const value = i < argv.length ? (argv[i] as string) : undefined;
-        i += 1;
-        if (value === undefined) {
-          flags.unknown.push("--root");
-        } else if (/[/\\]/.test(value)) {
-          // --root is a legacy **flat** path (docs/id/commands/ts/scan.md
-          // §2 #4 / §4 rule 7): it names a directory one level deep,
-          // never a nested subtree. Any `/` or `\` in the value marks a
-          // subtree — use --folder for that instead. (Trailing `/` is
-          // equally rejected; keep it simple & consistent.)
-          flags.unknown.push("--root");
-          flags.unknown.push(value);
-        } else {
-          flags.root = value;
         }
         break;
       }
@@ -575,12 +546,12 @@ function ctMarks(ct: ScannedConstant): string {
 /**
  * Maps an error thrown by `scanFiles()` to the right exit code
  * (docs/id/flags/folder.md §5.2, §4 rules 6–7):
- * - mutual-exclusion / no-project-root errors → USAGE (2)
- * - folder does-not-exist / not-a-directory   → ENV_GUARD (3)
- * - anything else                             → FAIL (1)
+ * - no-project-root errors        → USAGE (2)
+ * - folder does-not-exist / not-a-directory → ENV_GUARD (3)
+ * - anything else                → FAIL (1)
  */
 function mapScanError(message: string): ExitCode {
-  if (/mutually exclusive|no project root found/.test(message)) {
+  if (/no project root found/.test(message)) {
     return ExitCode.USAGE;
   }
   if (/not a directory|does not exist/.test(message)) {
@@ -592,36 +563,17 @@ function mapScanError(message: string): ExitCode {
 /**
  * Builds the `.output/` file name for `--save` on `zhi ts-scan`
  * (docs/id/flags/save.md §4a):
- *   detail mode (default), no `--folder`/`--root` → `ts-scan.json`
- *   detail mode, `--folder src/functions`          → `ts-scan_src_functions.json`
- *   paths mode (`--paths`), no `--folder`/`--root` → `ts-scan-paths.json`
- *   paths mode, `--root <dir>`                      → `ts-scan.json`
- *                                                     (tanpa suffix — input
- *                                                     jalur lama `ts-functions`)
- *   paths mode, `--folder src/functions`            → `ts-scan-paths_src_functions.json`
+ *   no `--folder`               → `ts-scan.json`
+ *   `--folder src/functions`   → `ts-scan_src_functions.json`
  * Slash separators (`/` and `\`) become underscores.
  * (Update 2026-12-22: base name `scan-file` → `ts-scan`, mengikuti
  * rename command Fix #18 — nama file kini memakai nama command-nya,
  * bukan nama modul lama `scan-file.ts`.)
  */
-function scanSaveName(
-  mode: "detail" | "paths",
-  folder: string | undefined,
-  root: string | undefined,
-): string {
-  // `--root` is the legacy flat-path input for `zhi ts-functions`
-  // (audit-targets.ts reads exactly `ts-scan.json`, no suffix) — the
-  // folder suffix is intentionally NOT applied when only `--root` is
-  // given, so `ts-scan --root <dir> --save` always lands in the one
-  // file `ts-functions` (legacy path) expects.
-  // `root` is unused in the computed name (legacy `--root` always
-  // writes the suffix-free base, see JSDoc above); accepted for
-  // call-site symmetry with `flags.root`/`flags.folder`.
-  void root;
-  const base = mode === "paths" ? "ts-scan-paths" : "ts-scan";
-  if (folder === undefined) return `${base}.json`;
+function scanSaveName(folder: string | undefined): string {
+  if (folder === undefined) return "ts-scan.json";
   const suffix = folder.split(/[\\/]/).join("_");
-  return `${base}_${suffix}.json`;
+  return `ts-scan_${suffix}.json`;
 }
 
 export async function handleScanFile(
@@ -632,17 +584,7 @@ export async function handleScanFile(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi ts-scan] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi ts-scan [--root <path>] [--folder <dir>] [--limit <n>] [--paths] [--print] [--save]` +
-        `\n  Note: --folder and --root are mutually exclusive (docs/id/flags/folder.md §4).`,
-    );
-    return ExitCode.USAGE;
-  }
-
-  // --folder / --root mutual exclusion (docs/id/flags/folder.md §5.2).
-  // The default "src" counts as an active --folder, even without a value.
-  if (flags.folder !== undefined && flags.root !== undefined) {
-    console.error(
-      "[zhi ts-scan] --folder and --root are mutually exclusive",
+        `\n  Usage: zhi ts-scan [--folder <dir>] [--limit <n>] [--print] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -650,7 +592,6 @@ export async function handleScanFile(
   const ext = [...DEFAULT_SCAN_EXTS];
 
   const options: ScanOptions = { ext };
-  if (flags.root !== undefined) options.root = flags.root;
   if (flags.folder !== undefined) options.folder = flags.folder;
   if (flags.limit !== undefined) options.limit = flags.limit;
 
@@ -663,18 +604,16 @@ export async function handleScanFile(
     return mapScanError(message);
   }
 
-  // The folder (or root, or CWD) the scan actually ran against — used
-  // to resolve file paths in symbol mode and to compute the envelope root.
-  const scanBase = flags.folder ?? flags.root ?? process.cwd();
+  // The folder (or CWD) the scan actually ran against — used to resolve
+  // file paths in symbol mode and to compute the envelope root.
+  const scanBase = flags.folder ?? process.cwd();
 
-  // --- Detail symbol mode (default, §4.2) ---
-  // `--paths` opts out to path-list mode; without it, detail symbol is default.
-  if (!flags.paths) {
+  // --- Detail symbol mode (default & only mode, §4.2) ---
+  {
     // Re-scan without limit to get the true pre-truncation total when
     // --limit was given:
     const allFiles = await scanFiles({
       ext,
-      ...(flags.root !== undefined ? { root: flags.root } : {}),
       ...(flags.folder !== undefined ? { folder: flags.folder } : {}),
     });
     const preLimitTotal = allFiles.length;
@@ -758,7 +697,7 @@ export async function handleScanFile(
     if (flags.save) {
       let saved: string | undefined;
       try {
-        saved = saveJsonFile(scanSaveName("detail", flags.folder, flags.root), output);
+        saved = saveJsonFile(scanSaveName(flags.folder), output);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi ts-scan] could not save to .output/: ${message}`);
@@ -775,39 +714,4 @@ export async function handleScanFile(
 
     return ExitCode.OK;
   }
-
-  // --- Path-list mode (opt-out via --paths, §4.1) ---
-  if (result.length === 0 && !flags.save) {
-    console.error("[zhi ts-scan] (no files matched)");
-    return ExitCode.OK;
-  }
-
-  if (flags.print) {
-    console.log(JSON.stringify([...result], null, 2));
-  } else {
-    for (const p of result) {
-      console.log(p);
-    }
-  }
-
-  if (flags.save) {
-    let saved: string | undefined;
-    try {
-      saved = saveJsonFile(scanSaveName("paths", flags.folder, flags.root), [...result]);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(`[zhi ts-scan] could not save to .output/: ${message}`);
-      return ExitCode.FAIL;
-    }
-    if (saved === undefined) {
-      console.error("[zhi ts-scan] no project root found; nothing saved to .output/");
-      return ExitCode.FAIL;
-    }
-    console.error(
-      `[zhi ts-scan] saved ${saved} (${result.length} files` +
-        `${result.length === 0 ? ", none matched" : ""})`,
-    );
-  }
-
-  return ExitCode.OK;
 }

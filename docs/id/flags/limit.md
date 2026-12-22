@@ -2,7 +2,8 @@
 
 > Status: **TERIMPLEMENTASI** (v1, 2026-12-21) — `zhi ts-scan --limit`.
 > Diupdate: 2026-12-22 (`--symbols` dihapus, detail symbol jadi default;
-> `--paths` opt-out ke bentuk path list).
+> `--paths` opt-out ke bentuk path list; `--root` & `--paths` dihapus
+> — Fix #23, detail symbol kini satu-satunya output mode).
 > Dibuat: 2026-12-22.
 
 ## 1. Konteks
@@ -45,7 +46,7 @@ hasil dikembalikan. Perilaku lama (tanpa `--limit`) tidak berubah.
 | 7 | Apakah `--limit` bisa digabung dengan `--save`? | **Ya** — file `.output/` hanya memuat ≤ N entri (sesuai hasil yang dipotong). |
 | 8 | Apakah `--limit` bisa digabung dengan mode detail symbol (default)? | **Ya** — `--limit` memotong `files[]` di `ScanFileJsonOutput`. Envelope `total` = jumlah file cocok **sebelum** `--limit`; `truncated` = `true` bila `--limit` diberikan **dan** `total > limit`. Lihat §4.3 untuk detail. |
 | 9 | Apakah `--limit` bisa digabung dengan `--folder`? | **Ya** — `--limit` dipotong setelah scan subtree `--folder` selesai. Order: filter folder → sort → limit (set extension `{ts,tsx,mts}` hardcode, tak ada filter ext). |
-| 10 | Apakah `--limit` bisa digabung dengan `--root` (jalur lama)? | **Ya** — `--limit` dipotong setelah scan subtree `--root` selesai. Sama seperti `--folder`: filter root → sort → limit. |
+| 10 | Apakah `--limit` bisa digabung dengan `--root` (jalur lama)? | _removed 2026-12-22 (Fix #23): `--root` tak ada lagi. `--limit` kini hanya berinteraksi dengan `--folder`: filter folder → sort → limit. |
 | 11 | Apakah `--limit` bisa digabung dengan `--ext`? | **Tidak relevan** — flag `--ext` dihapus (update 2026-12-22; set `{ts,tsx,mts}` hardcode). `--limit` tetap bekerja: sort → limit. |
 | 12 | `--limit` dengan `total === limit` (pasang persis)? | `truncated = false` — tidak ada file yang terpotong. `total` tetap dilaporkan. |
 | 13 | Apakah `--limit` mempengaruhi validasi `.output/ts-scan.json` di `ts-functions`? | **Tidak** — `--limit` adalah flag `ts-scan`, bukan input `ts-functions`. Bila user ingin audit subset, gunakan `--limit` di `ts-scan` lalu simpan; `ts-functions` membaca file hasil `--save` apa adanya (termasuk bila di-limit). |
@@ -60,13 +61,15 @@ Argumentasi sama dengan `--folder` (§3 `folder.md`) dan `--print`
    (`log`, `doctor`, `ts-functions`) tidak memindai file — `--limit`
    tidak bermakna untuk mereka. Flag global akan menyesatkan user.
 2. **Semantik spesifik `ts-scan`.** `--limit` berinteraksi dengan
-   `--folder` (filter cakupan), `--root`
-   (jalur lama), mode detail symbol (envelope `total`/`truncated`),
-   `--paths` (mode path list) — semua detail ini hanya relevan di
-   `ts-scan`.
-3. **Konsisten dengan pola yang sudah ada** — `--root`,
-   `--folder`, `--limit`, `--print`, `--save`, dan `--paths` semuanya
-   per-subcommand di `ts-scan`.
+   `--folder` (filter cakupan) dan mode detail symbol
+   (envelope `total`/`truncated`) — semua detail ini hanya relevan di
+   `ts-scan`. _(Sebelum Fix #23, `--limit` juga berinteraksi dengan
+   `--root` (jalur lama) dan `--paths` (mode path list); kedua flag
+   tersebut dihapus 2026-12-22.)_
+3. **Konsisten dengan pola yang sudah ada** — `--folder`,
+   `--limit`, `--print`, dan `--save` semuanya per-subcommand di
+   `ts-scan`. _Note: `--root` dan `--paths` dihapus 2026-12-22
+   (Fix #23). Mereka dulu juga per-subcommand di `ts-scan`._
 
 ## 4. Perilaku Rinci
 
@@ -77,14 +80,24 @@ Tambah `limit: number | undefined` ke `ScanFileFlags` di
 bukan `cli/`):
 
 ```ts
+// Sebelum Fix #23 (sejarahnya):
+// export interface ScanFileFlags {
+//   ext: string[];
+//   root: string | undefined;  // --root: DIHAPUS Fix #23
+//   folder: string | undefined;
+//   limit: number | undefined;
+//   print: boolean;
+//   save: boolean;
+//   paths: boolean;   // --paths: DIHAPUS Fix #23
+//   unknown: string[];
+// }
+
+// Sejak Fix #23 (2026-12-22):
 export interface ScanFileFlags {
-  ext: string[];
-  root: string | undefined;
   folder: string | undefined;
-  limit: number | undefined;  // baru; undefined = tidak ada limit
+  limit: number | undefined;  // undefined = tidak ada limit
   print: boolean;
   save: boolean;
-  paths: boolean;   // --paths: mode path list (opt-out, default = detail symbol)
   unknown: string[];
 }
 ```
@@ -126,8 +139,9 @@ case "--limit": {
 ### 4.2 Aturan
 
 - `--limit` dipotong **setelah** semua filter lain (folder, ext, sort).
-  Order: scan → filter ext → filter folder (atau root) → sort alfabetis
+  Order: scan → filter ext → filter folder → sort alfabetis
   → potong N entri pertama.
+  _(Sebelum Fix #23, order-nya "filter folder (atau root)"; `--root` kini dihapus.)_
 - 0 hasil = exit `OK`, pesan stderr: `[zhi ts-scan] (no files matched)`.
   `--limit` tidak mengubah exit code pada kasus ini.
 - Bila `--limit` diberikan dan jumlah hasil scan > `--limit`, hanya
@@ -159,7 +173,7 @@ Contoh:
   "truncated": true,
   "files": [
     { "path": "src/functions/shared/audit-rules.ts", "functions": [...] },
-    { "path": "src/functions/shared/audit-targets.ts", "functions": [...] }
+    { "path": "src/functions/shared/ensure-zhi-dir.ts", "functions": [...] }
   ]
 }
 ```
@@ -169,8 +183,9 @@ Contoh:
 
 ### 4.4 Mode `--paths` (path list) + `--limit`
 
-Dengan `--paths`, `--limit` hanya memotong array `string[]`. Tidak ada
-envelope; hanya baris-baris path di stdout atau entri JSON array.
+> _removed 2026-12-22 (Fix #23): `--paths` tak ada lagi. Detail symbol
+> kini satu-satunya output mode. Subbagian ini disimpan sebagai catatan
+> historis; `--limit` kini hanya relevan dengan mode detail symbol._
 
 ### 4.5 `--save` + `--limit`
 
@@ -178,8 +193,8 @@ envelope; hanya baris-baris path di stdout atau entri JSON array.
 `.output/ts-scan*.json`. Nama file mengikuti aturan `save.md` §4a:
 - Mode detail (default), tanpa `--folder`: `.output/ts-scan.json`
 - Mode detail + `--folder src/functions`: `.output/ts-scan_src_functions.json`
-- Mode `--paths`, tanpa `--folder`: `.output/ts-scan-paths.json`
-- Mode `--paths` + `--folder src/functions`: `.output/ts-scan-paths_src_functions.json`
+- _Note: file `ts-scan-paths*.json` tak ada lagi sejak Fix #23 (`--paths`
+  dihapus); hanya basis `ts-scan` yang masih berlaku._
 
 Pesan stderr: `[zhi ts-scan] saved <path> (N files)` — `N` = jumlah
 entri setelah limit (bukan total pre-limit).
@@ -189,7 +204,7 @@ entri setelah limit (bukan total pre-limit).
 | File | Aksi |
 |---|---|
 | `src/types/commands/ts-scan.ts` | Tambah `limit?: number` ke `ScanOptions` (sudah ada sejak awal, tapi perlu dikonfirmasi bahwa `scanFiles()` meneruskannya ke potongan hasil). Tambah `truncated?: boolean` ke `ScanFileJsonOutput` bila belum ada. |
-| `src/functions/commands/ts-scan.ts` | `scanFiles()`: setelah filter + sort, bila `options.limit !== undefined` → potong `result` ke `options.limit` entri pertama. Return `ScanResult` (mode `--paths`) atau `ScanFileJsonOutput` (mode detail, default). Di mode detail: set `total` = pre-limit count, `truncated` = `(limit !== undefined && total > limit)`. |
+| `src/functions/commands/ts-scan.ts` | `scanFiles()`: setelah filter + sort, bila `options.limit !== undefined` → potong `result` ke `options.limit` entri pertama. Return `ScanFileJsonOutput` (mode detail — satu-satunya output mode sejak Fix #23; mode `--paths` dihapus). Di mode detail: set `total` = pre-limit count, `truncated` = `(limit !== undefined && total > limit)`. |
 | `src/functions/commands/ts-scan.ts` | Tambah `limit: number | undefined` ke `ScanFileFlags` + parser (validasi integer ≥ 1). Teruskan ke `ScanOptions`. Update usage string: `[--limit <n>]`. (Sejak Fix #19: handler di `functions/`, bukan `cli/`.) |
 | `src/cli/index.ts` | **Tidak berubah** — `--limit` tidak global. |
 | `docs/id/commands/ts/scan.md` | Update §3 (tambah `--limit` di Options), §2 (keputusan #7 sudah ada), §4.2 (tambah `truncated` di `ScanFileJsonOutput` bila belum), §8 DoD. |
@@ -206,8 +221,8 @@ entri setelah limit (bukan total pre-limit).
   ke-M") — hanya potong N pertama.
 - Tidak ada pesan di stderr yang mengindikasikan hasil dipotong
   (stdout tetap 100% bersih). Konsumen harus cek `total` vs
-  `files.length` (mode detail, default) atau jumlah baris stdout
-  (mode `--paths`) untuk tahu apakah truncation terjadi.
+  `files.length` (mode detail, default — satu-satunya mode sejak Fix #23)
+  untuk tahu apakah truncation terjadi.
 
 ## 7. Arah v2
 
@@ -243,16 +258,8 @@ entri setelah limit (bukan total pre-limit).
 - `zhi ts-scan --limit 3` (mode teks, default) menampilkan 3 blok
   file pertama, exit `OK`.
 
-**Mode `--paths` (path list, opt-out):**
-- `zhi ts-scan --paths --limit 3` menampilkan tepat 3 baris path
-  pertama (secara alfabetis), exit `OK`, stdout bersih.
-- `zhi ts-scan --paths --limit 3 --print` menghasilkan JSON array
-  `string[]` dengan tepat 3 entri, valid `JSON.parse()`.
-- `zhi ts-scan --paths --folder src/functions --limit 3 --save`
-  menulis `.output/ts-scan-paths_src_functions.json` berisi ≤ 3
-  entri (path bersubsidi), exit `OK`.
-- `zhi ts-scan --paths --root src/functions --limit 2` → 2 file
-  flat (jalur lama, relatif terhadap `--root`), exit `OK`.
+**_removed 2026-12-22 (Fix #23): Klausul mode `--paths` dihapus —
+`--paths` tak ada lagi; detail symbol satu-satunya output mode._**
 
 **Validasi nilai `--limit`:**
 - `zhi ts-scan --limit 0` → exit `USAGE` (2), pesan
@@ -273,10 +280,9 @@ entri setelah limit (bukan total pre-limit).
 
 **Kasus umum:**
 - `zhi ts-scan` (tanpa `--limit`) → seluruh hasil dikembalikan,
-  `truncated` = `false` di mode detail; tidak ada `truncated` di
-  mode `--paths` (mode `--paths` tidak menghasilkan envelope).
+  `truncated` = `false` di mode detail (satu-satunya mode sejak Fix #23).
 - `zhi ts-scan --limit 5` di project dengan hanya 3 file `.ts`
   → 3 entri, exit `OK` (limit tidak menambah file yang tidak ada).
-- 0 hasil dengan `--limit`: `zhi ts-scan --paths --limit 5`
+- 0 hasil dengan `--limit`: `zhi ts-scan --limit 5`
   → exit `OK`, pesan stderr `[zhi ts-scan] (no files matched)`.
 - `tsc --noEmit` + `npm run build` (postbuild-check) tetap hijau.

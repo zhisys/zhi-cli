@@ -10,6 +10,9 @@
 > Update 2026-12-22 (migrasi): dokumen pindah ke
 > `docs/id/commands/ts/functions.md`; `ts-scan` kini memakai set
 > extension hardcode `{ts,tsx,mts}` — flag `--ext` dihapus.
+> Update 2026-12-22 (Fix #23): jalur lama `.output/ts-scan-paths.json`
+> dihapus; `--folder` kini wajib (tanpa `--folder` → exit 2 USAGE);
+> `ts-scan` kini hanya memakai `--folder` (flag lama dihapus).
 > Dibuat: 2026-12-21.
 
 ## 1. Ringkasan
@@ -30,16 +33,18 @@ mana yang melanggar?"**
 Audit di v1 bersifat **static-analysis-lite**: pola regex terhadap isi file,
 tanpa parsing AST penuh (AST adalah fitur v2, lihat §7).
 
-**Alur dua tahap (pipeline).** `ts-functions` tidak menscan file sendiri —
-ia menerima **input berupa JSON** yang dihasilkan oleh `zhi ts-scan`:
+**Jalur `--folder` (§4a, Fix #9; kini jalur tunggal sejak Fix #23).**
+`ts-functions --folder <dir>` memanggil `scanFiles()` secara in-memory
+— audit berjalan hanya bila scan sukses; tidak ada prasyarat file
+`.output/`.
+
+Jalur lama (tanpa `--folder`, membaca `.output/ts-scan-paths.json`)
+**dihapus** sejak Fix #23 (2026-12-22). Tanpa flag `--folder`,
+`zhi ts-functions` exit 2 (USAGE).
 
 ```
-zhi ts-scan --folder src/functions --save
-    → .output/ts-scan_src_functions.json
-      (array string: path bersubsidi, relatif terhadap project root)
-
 zhi ts-functions --folder src/functions
-    → auto-scan in-memory (bypass .output/ts-scan-paths.json)
+    → scanFiles({ ext: ["ts"], folder: "src/functions" }) in-memory
     → apply aturan §3 per function (scope-nya per function, bukan per file
       secara keseluruhan); aturan-file dikumpulkan ke `moduleDetails`
     → report: satu `AuditFileReport` per file (bukan per function —
@@ -64,23 +69,10 @@ zhi ts-functions --folder src/functions
 > Hingga saat itu, kedua jalur tetap berjalan paralel: `ts-scan`
 > (I/O) → `ts-functions` (analisa).
 
-Ini membuat `ts-scan` dan `ts-functions` saling terkait: `ts-scan`
-bertanggung jawab **mengumpulkan** daftar file (I/O), `ts-functions`
-bertanggung jawab **menganalisa** (pure analysis).
-
-**Jalur default (tanpa `--folder`):** `ts-functions` membaca
-`.output/ts-scan-paths.json` — bila file belum ada, perintah menampilkan
-instruksi untuk menjalankan `ts-scan --folder src/functions --save`
-dan exit 1. Detail validasi input di §4 "Prasyarat: input JSON".
-
-**Jalur `--folder` (§4a, Fix #9):** `ts-functions --folder <dir>`
-memanggil `scanFiles()` secara in-memory (bypass `.output/ts-scan-paths.json`)
-— audit berjalan hanya bila scan sukses; tidak ada prasyarat file.
-
-**Jalur alternatif `--folder` (§4a, Fix #9):** dengan `--folder`,
-`ts-functions` memanggil `scanFiles()` secara in-memory (bypass
-`.output/ts-scan-paths.json`) — audit hanya berjalan bila scan sukses.
-Jalur ini tidak membutuhkan file prasyarat apa pun.
+**Jalur `--folder` (§4a, Fix #9; jalur tunggal sejak Fix #23).**
+`ts-functions --folder <dir>` memanggil `scanFiles()` secara in-memory —
+audit berjalan hanya bila scan sukses; tidak ada prasyarat file apa pun.
+Flag `--folder` **wajib** sejak Fix #23 (tanpa flag → exit 2 USAGE).
 
 **Granularitas: per-function, bukan per-file.** Unit audit adalah
 function-nya, bukan file-nya. Setiap function yang terdeteksi (function
@@ -120,9 +112,8 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 |---|---|---|---|---|
 | `audit-rules.ts` | `extractFunctions` | `export function` | 175–192 | 1 — `audit-rules.ts` (internal: `auditFile`) |
 | `audit-rules.ts` | `auditFile` | `export function` | 590–663 | 1 — `cli/commands/ts-functions.ts` |
-| `audit-targets.ts` | `resolveAuditTargets` | `export function` | 40–81 | 1 — `cli/commands/ts-functions.ts` |
 | `doctor-checks.ts` | `runDoctorChecks` | `export function` | 471–511 | 1 — `cli/commands/doctor.ts` |
-| `ensure-zhi-dir.ts` | `findProjectRoot` | `export function` | 13–25 | 5 — `ensure-zhi-dir.ts` (internal), `doctor-checks.ts`, `output-dir.ts`, `audit-targets.ts`, `cli/commands/ts-scan.ts` |
+| `ensure-zhi-dir.ts` | `findProjectRoot` | `export function` | 13–25 | 4 — `ensure-zhi-dir.ts` (internal), `doctor-checks.ts`, `output-dir.ts`, `cli/commands/ts-scan.ts` (di-kurangi `audit-targets.ts`, dihapus Fix #23) |
 | `ensure-zhi-dir.ts` | `ensureZhiDir` | `export function` | 28–36 | 1 — `log.ts` (internal) |
 | `log.ts` | `logFilePath` | `export function` | 20–24 | 3 — `log.ts` (internal: `readLog`, `appendLog`, `clearLog`) |
 | `log.ts` | `readLog` | `export function` | 31–67 | 3 — `log.ts` (internal: `appendLog`, `readLast`, `readSince`) |
@@ -197,11 +188,11 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 | Paling jarang dipanggil | 12 function (masing-masing 1×) |
 
 > **Perubahan vs. tabel lama (pra-Fix #7):**
-> - `extractFunctions`, `auditFile`, `resolveAuditTargets`, `extractSymbols`
->   sebelumnya **tidak** tercantum (tabel lama hanya 13 function; sekarang
->   17 exported + 29 non-exported = 46 total).
-> - `findProjectRoot` naik dari 3× → **5×** (ditambah `audit-targets.ts`
->   dan `cli/commands/ts-scan.ts`).
+> - `extractFunctions`, `auditFile`, `resolveAuditTargets` (dihapus Fix #23),
+>   `extractSymbols` sebelumnya **tidak** tercantum (tabel lama hanya 13
+>   function; sekarang 17 exported + 29 non-exported = 46 total).
+> - `findProjectRoot` naik dari 3× → **4×** (ditambah `cli/commands/ts-scan.ts`;
+>   `audit-targets.ts` dihapus Fix #23 sehingga berkurang 1×).
 > - `saveJsonFile` naik dari 3× → **4×** (ditambah
 >   `cli/commands/ts-functions.ts`).
 > - `scanFiles` naik dari 1× → **2×** (dipanggil dua kali di
@@ -221,8 +212,8 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 | 6 | Exit code `zhi ts-functions`? | **0** bila *tidak ada* temuan `error`. **1 (FAIL)** bila ada minimal 1 temuan `error`. Temuan `warn`/`info`/`ok` saja → exit 0. `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 #4 & `--save` §2 #5). |
 | 7 | Apa yang diaudit? | Daftar aturan di §3 — dikelompokkan: konvensi modul, tipe, I/O, penamaan, konstanta. |
 | 8 | Apakah ada flag `--fix`? | **Tidak di v1** (lihat §7). `ts-functions` hanya mendiagnosis; perbaiki manual. |
-| 9 | Data dari mana? | Jalur default: `.output/ts-scan-paths.json` (hasil `zhi ts-scan --root <flat-dir> --paths --save`; update 2026-12-22: file input jalur lama ts-functions kini bernama `ts-scan-paths.json`, sesuai mode `--paths` `ts-scan`, berisi `string[]` flat) — bila file belum ada → exit 1 + instruksi. Jalur `--folder` (§4a, Fix #9): `scanFiles()` dipanggil in-memory, bypass file `.output/`. **Alternatif (Fix #7, update 2026-12-22):** `ts-scan --save` (mode detail, default) menghasilkan `.output/ts-scan.json` (tanpa suffix) atau `.output/ts-scan_<folder>.json` (dengan `--folder`) berisi `ScanFileJsonOutput` — target v2 (§7) adalah membuat `ts-functions` mengonsumsi file detail ini sebagai sumber data utama, sehingga tidak perlu grep ulang call-site. |
-| 9a | `--folder <dir>` | Jalankan `scanFiles({ folder: <dir> })` secara internal sebelum audit (lihat §4a). Default `dir` = `src` bila flag diberikan tanpa nilai. Path hasil scan (bersubsidi) langsung digunakan sebagai target audit — tidak perlu `--save` ke `.output/` dulu. Exit code mengikuti audit. |
+| 9 | Data dari mana? | Jalur tunggal (Fix #23): `--folder <dir>` — `scanFiles({ folder: <dir> })` dipanggil in-memory sebelum audit; tidak ada prasyarat file. Tanpa `--folder` → exit 2 (USAGE). **Target v2 (§7):** `ts-scan --folder src/functions --save` (mode detail) menghasilkan `.output/ts-scan_src_functions.json` berisi `ScanFileJsonOutput` — `ts-functions` kelak mengonsumsi file ini sebagai sumber data utama, sehingga tidak perlu grep ulang call-site. |
+| 9a | `--folder <dir>` | **Wajib** sejak Fix #23 (tanpa flag → exit 2 USAGE). Jalankan `scanFiles({ folder: <dir> })` secara internal sebelum audit (lihat §4a). Default `dir` = `src` bila flag diberikan tanpa nilai. Path hasil scan (bersubsidi) langsung digunakan sebagai target audit — tidak perlu `--save` ke `.output/` dulu. Exit code mengikuti audit. |
 | 10 | File mana yang **tidak** diaudit? | `src/functions/flags/save.ts` & `src/functions/commands/log.ts` (yang memang mengandung I/O fs write) — aturan "no I/O" di `src/functions/` mengasumsikan fungsi *pure*; I/O fs write di `log.ts` & `output-dir.ts` adalah pengecualian yang sudah didokumentasikan di `doctor.md` §5 catatan. |
 
 ## 3. Daftar Aturan (Rules)
@@ -264,75 +255,21 @@ diringkas. Aturan yang tak bisa dievaluasi (mis. file kosong) ditandai
 
 ## 4. Bentuk Output
 
-### Prasyarat: input JSON
+### Prasyarat: flag `--folder` wajib (Fix #23)
 
-**Jalur default (tanpa `--folder`)** — `ts-functions` membaca daftar file
-dari `.output/ts-scan-paths.json` (digenerate oleh `zhi ts-scan`). Jika file
-tidak ada:
-
-```
-[zhi ts-functions] .output/ts-scan-paths.json not found.
-  Run: zhi ts-scan --folder src/functions --save
-  atau: zhi ts-functions --folder src/functions
-zhi ts-functions: cannot start — missing input data.
-```
-Exit code: **1** (FAIL).
-
-> **Jalur `--folder` (§4a, Fix #9):** `ts-functions --folder <dir>`
-> memanggil `scanFiles()` secara in-memory — **tidak** membaca
-> `.output/ts-scan-paths.json`. Prasyarat di atas tidak berlaku untuk jalur
-> ini; lihat §4a untuk detail lengkap.
-
-**Membaca path dari JSON (jalur default).** Setiap string di
-`.output/ts-scan-paths.json` adalah nama file flat, relatif terhadap
-`--root src/functions` (bukan relatif terhadap root project). Ini
-terverifikasi langsung:
-
-```jsonc
-// .output/ts-scan-paths.json
-// (dibuat oleh: zhi ts-scan --folder src/functions --save
-//  — namun jalur --folder menghasilkan .output/ts-scan_src_functions.json
-//  dengan path bersubsidi; file .output/ts-scan-paths.json (tanpa suffix)
-//  hanya dibuat oleh jalur lama --root)
-["doctor-checks.ts", "ensure-zhi-dir.ts", "log.ts", "output-dir.ts", "parse-flags.ts", "scan.ts"]
-```
-
-Perhatikan: **tanpa** prefix `src/functions/` — path relatif terhadap
-`--root`, bukan root project (karakteristik jalur lama `--root`).
-
-**Konsekuensi desain (jalur lama).** `ts-functions` tanpa `--folder`
-tidak bisa membaca path dari JSON secara langsung sebagai path absolut.
-Ia harus:
-
-1. Tahu secara internal bahwa input ini dihasilkan dengan `--root src/functions`.
-2. Membangun path target = `src/functions/` + tiap string di JSON.
-3. Validasi: hanya terima string yang **tidak mengandung `/`** (nama file
-   flat, tanpa subfolder). String dengan `/` (mis. dari `--root .` yang
-   menghasilkan `src/functions/commands/ts-scan.ts`) ditolak dengan pesan stderr.
+Jalur lama (membaca `.output/ts-scan-paths.json`) **dihapus** sejak
+Fix #23. `ts-functions` kini **hanya** menerima input via `--folder`
+(auto-scan in-memory). Tanpa flag `--folder`:
 
 ```
-[zhi ts-functions] .output/ts-scan-paths.json tidak sesuai harapan.
-  Ditemukan path bersubsisi: "src/functions/commands/ts-scan.ts"
-  (expected flat file names from --root src/functions;
-   run: zhi ts-scan --root src/functions --save
-   atau: zhi ts-functions --folder src/functions)
+[zhi ts-functions] --folder is required.
+  Run: zhi ts-functions --folder src/functions
+  or:   zhi ts-functions --folder   (default: src)
 ```
-Exit code: **1** (FAIL).
+Exit code: **2** (USAGE).
 
-Jika validasi lolos → tiap nama file di-prefiks `src/functions/` dan
-diproses sebagai target audit:
-
-```
-src/functions/commands/doctor.ts
-src/functions/shared/ensure-zhi-dir.ts
-src/functions/commands/log.ts
-src/functions/flags/save.ts
-src/functions/shared/parse-flags.ts
-src/functions/commands/ts-scan.ts
-```
-
-Jika JSON berisi 0 entri → 0 file diaudit, exit 0, pesan stderr:
-`[zhi ts-functions] 0 files from .output/ts-scan-paths.json (nothing to audit)`.
+Jalur `--folder` (§4a) kini menjadi **satu-satunya** jalur data.
+Detail lengkap di §4a.
 
 ### Default (teks)
 
@@ -368,7 +305,7 @@ zhi ts-functions: 1 violation found in 8 functions across 5 files.
 |---|---|---|
 | `--print` | Ya | stdout diganti array JSON `AuditFileReport[]` (report per-file, lihat §4 `--print`) |
 | `--save` | Ya | hasil JSON (identik `--print`) ditulis ke `.output/ts-functions.json` (tanpa `--folder`) atau `.output/ts-functions_<suffix>.json` (dengan `--folder`, aturan `save.md` §4a), overwrite |
-| `--folder <dir>` | Ya | auto-scan subtree `dir` sebelum audit (§4a, Fix #9); default `src` bila tanpa nilai; bypass `.output/ts-scan-paths.json` |
+| `--folder <dir>` | **Ya, wajib** | auto-scan subtree `dir` sebelum audit (§4a, Fix #9); default `src` bila tanpa nilai; tanpa `--folder` → exit 2 USAGE (Fix #23) |
 
 **Parser lokal.** Sesuai keputusan per-subcommand di `print.md` §3 dan
 `save.md` §3, ketiga flag di-parse oleh parser lokal `zhi ts-functions`
@@ -381,7 +318,7 @@ global — perilaku yang sama seperti `--print` sejak Fix #1.
 
 | Kombinasi | stdout | File `.output/` | stderr | exit |
 |---|---|---|---|---|
-| (tanpa flag) | daftar temuan teks | — | — | 0 / 1* |
+| (tanpa `--folder`) | — | — | `--folder is required` (pesan ke stderr) | 2 (USAGE) |
 | `--print` | JSON | — | — | 0 / 1* |
 | `--save` | daftar temuan teks | `.output/ts-functions.json` | `[zhi ts-functions] saved .output/ts-functions.json (N findings)` | 0 / 1* |
 | `--folder src/functions --save` | daftar temuan teks | `.output/ts-functions_src_functions.json` | `[zhi ts-functions] saved .output/ts-functions_src_functions.json (N findings)` | 0 / 1* |
@@ -536,25 +473,21 @@ berdasarkan nilai `--folder` — `--folder src/functions --save` →
 
 ### Masalah yang Diatasi
 
-Jalur lama `ts-functions` **membutuhkan** `.output/ts-scan-paths.json`
-yang sudah ada — user harus menjalankan dua perintah terpisah:
-
-```
-zhi ts-scan --root src/functions --save   # jalur lama (--root)
-zhi ts-functions                                    # baca .output/ts-scan-paths.json
-```
-
-Dengan `--folder`, keduanya digabung jadi satu perintah:
+Sebelum Fix #23, `ts-functions` punya dua jalur: jalur lama
+(membaca `.output/ts-scan-paths.json`, membutuhkan dua perintah
+terpisah) dan jalur `--folder` (auto-scan in-memory, satu perintah).
+Sejak Fix #23, jalur lama dihapus; `--folder` menjadi jalur tunggal
+dan wajib.
 
 ```
 zhi ts-functions --folder src/functions
 ```
 
 `ts-functions` memanggil `scanFiles({ ext: ["ts"], folder: "src/functions" })`
-secara internal, menerima hasil langsung (in-memory), **tanpa** menulis
-`.output/ts-scan-paths.json` dulu. Audit berjalan hanya setelah scan berhasil
-menghasilkan daftar file; bila scan gagal (folder tidak ada, bukan
-directory), audit tidak dijalankan sama sekali.
+secara internal, menerima hasil langsung (in-memory), **tanpa** membaca
+atau menulis file `.output/` apa pun. Audit berjalan hanya setelah scan
+berhasil menghasilkan daftar file; bila scan gagal (folder tidak ada,
+bukan directory), audit tidak dijalankan sama sekali.
 
 ### Alur
 
@@ -569,54 +502,37 @@ zhi ts-functions --folder src/functions
     │   bila scan melempar error (folder tidak ada, bukan directory,
     │   project root tak ditemukan) → exit 3 (ENV_GUARD), audit tidak jalan
     │
-    ├─ 2. validasi: semua path sudah bersubsidi (mengandung "/") —
-    │      ini valid untuk jalur --folder (berbeda dari jalur
-    │      .output/ts-scan-paths.json yang harus flat).
-    │      Bila ada path tanpa "/" → input tak sesuai jalur --folder
-    │      → exit 1 (FAIL)
-    │
-    └─ 3. apply aturan §3 per function, report sesuai §4
+    └─ 2. apply aturan §3 per function, report sesuai §4
 ```
-
-### Perbedaan dengan Jalur `.output/ts-scan-paths.json`
-
-| Aspek | Jalur lama (tanpa `--folder`) | `--folder` |
-|---|---|---|
-| Input | `.output/ts-scan-paths.json` (file) | Hasil `scanFiles()` langsung (in-memory) |
-| Path di input | flat (tanpa `/`), relatif terhadap `--root` | bersubsidi, relatif terhadap project root |
-| Prasyarat | user harus `--save` dulu | tidak ada prasyarat — auto-scan |
-| Bila scan gagal | file tidak ada → exit 1 | `scanFiles()` throw → exit 3 (ENV_GUARD) |
-| File `.output/scan*` ditulis? | Ya — `.output/ts-scan-paths.json` (jalur lama `--root`) atau `.output/ts-scan_<suffix>.json` (dengan `--folder`, Fix #9) | Tidak (in-memory) |
-| `.output/ts-functions.json` ditulis? | Hanya bila `--save` | Hanya bila `--save`; dengan `--folder` nama file di-suffix: `.output/ts-functions_<suffix>.json` (aturan `save.md` §4a) |
 
 ### Aturan `--folder` di `ts-functions`
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Apakah `--folder` bisa digabung dengan prasyarat `.output/ts-scan-paths.json`? | **Tidak perlu** — bila `--folder` diberikan, jalur `.output/ts-scan-paths.json` dilewati sepenuhnya. Tidak ada konflik. |
-| 2 | `--folder` tanpa nilai | Default `src` — scan subtree `src/` secara utuh (bukan hanya `src/functions/`). File di luar `src/functions/` ikut diaudit bila cocok dengan aturan §3 (perhatikan: aturan I/O write di `log.ts`/`output-dir.ts` tetap pengecualian sesuai §10). |
-| 3 | `--folder src/functions` | Scan dibatasi ke subtree `src/functions/` — scope identik dengan jalur lama. |
-| 4 | `--folder` + `--root` di `ts-scan` | Tidak relevan di `ts-functions` — flag `--root` tidak ada di `ts-functions`. |
-| 5 | Exit code bila scan gagal (folder tidak ada) | `ENV_GUARD` (3) — audit tidak dijalankan, pesan ke stderr. |
-| 6 | Exit code bila scan sukses | Mengikuti aturan §2 #6: `0` bila 0 `error`, `1` bila ada `error`. |
-| 7 | `--folder` + `--print` / `--save` | Boleh digabung. `--print`/`--save` tetap mengontrol output audit (bukan output scan). Scan internal tidak menghasilkan file `.output/ts-scan-paths.json`. **Dengan `--save`:** nama file di-suffix berdasarkan `--folder` — `--folder src/functions --save` → `.output/ts-functions_src_functions.json` (aturan `save.md` §4a). |
+| 1 | `--folder` tanpa nilai | Default `src` — scan subtree `src/` secara utuh (bukan hanya `src/functions/`). File di luar `src/functions/` ikut diaudit bila cocok dengan aturan §3 (perhatikan: aturan I/O write di `log.ts`/`output-dir.ts` tetap pengecualian sesuai §10). |
+| 2 | `--folder src/functions` | Scan dibatasi ke subtree `src/functions/` — scope audit hanya folder itu. |
+| 3 | `--folder` di `ts-scan` | Tidak relevan di `ts-functions` — `ts-functions` tidak memiliki flag tambahan selain `--folder` (flag lama `ts-scan` telah dihapus Fix #23; `ts-scan` kini hanya memakai `--folder`). |
+| 4 | Exit code bila scan gagal (folder tidak ada) | `ENV_GUARD` (3) — audit tidak dijalankan, pesan ke stderr. |
+| 5 | Exit code bila scan sukses | Mengikuti aturan §2 #6: `0` bila 0 `error`, `1` bila ada `error`. |
+| 6 | `--folder` + `--print` / `--save` | Boleh digabung. `--print`/`--save` tetap mengontrol output audit (bukan output scan). Scan internal tidak menghasilkan file `.output/ts-scan*.json`. **Dengan `--save`:** nama file di-suffix berdasarkan `--folder` — `--folder src/functions --save` → `.output/ts-functions_src_functions.json` (aturan `save.md` §4a). |
 
 ### Dampak Implementasi
 
 | File | Aksi |
 |---|---|
-| `src/functions/commands/ts-functions.ts` | Tambah `folder: string \| undefined` ke `AuditFunctionsFlags` + parser (sejak Fix #19 handler di `functions/`, bukan `cli/`). Bila `flags.folder !== undefined`: panggil `scanFiles({ ext: ["ts"], folder: flags.folder })` secara langsung; tangkap error → `ENV_GUARD` (3). Target = path hasil scan (bersubsidi), bukan hasil `resolveAuditTargets()`. |
+| `src/functions/commands/ts-functions.ts` | Tambah `folder: string \| undefined` ke `AuditFunctionsFlags` + parser (sejak Fix #19 handler di `functions/`, bukan `cli/`). `--folder` **wajib** (Fix #23): tanpa flag → exit 2 USAGE. Bila `flags.folder !== undefined`: panggil `scanFiles({ ext: ["ts"], folder: flags.folder })` secara langsung; tangkap error → `ENV_GUARD` (3). |
 | `src/types/commands/ts-functions.ts` | Tambah `folder: string \| undefined` ke `AuditFunctionsFlags`. |
-| `src/functions/shared/audit-targets.ts` | Tidak berubah — tetap melayani jalur lama. Jalur `--folder` bypass `resolveAuditTargets()` sepenuhnya. (Sejak Fix #19 modul di `shared/`, bukan `commands/`.) |
+| `src/functions/shared/audit-targets.ts` | **Dihapus** sejak Fix #23 — modul tidak dipakai lagi. Jalur `--folder` menggantikan jalur lama sepenuhnya. |
 
 ## 5. Dampak terhadap Kode
 
 | File | Aksi |
 |---|---|
-| `src/functions/commands/ts-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`, `--folder` [§4a, Fix #9]) + `handleAuditFunctions(argv): Promise<ExitCode>`. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) Pola sama dengan `doctor.ts`. Handler memuat loop per-file: untuk tiap target, panggil `auditFile(rel, content)` → menghasilkan satu `AuditFileReport` (`file`, `status`, `moduleDetails` dari aturan-file, `functions[]` dari aturan-per-function). File tanpa function declaration tidak menghasilkan report (dikeluarkan, §1). Bila `flags.folder` diberikan: panggil `scanFiles()` langsung, bypass `resolveAuditTargets()`. Helper `auditSaveName(folder)`: nama file `--save` di-suffix dengan `--folder` (Fix #9, aturan `save.md` §4a) — `--folder src/functions` → `ts-functions_src_functions.json`; tanpa `--folder` → `ts-functions.json`. |
+| `src/functions/commands/ts-functions.ts` (baru) | Handler: `parseAuditFunctionsArgs` (mengenal `--print`, `--save`, `--folder` [§4a, Fix #9]) + `handleAuditFunctions(argv): Promise<ExitCode>`. (Sejak Fix #19 handler di `functions/`, bukan `cli/`.) Pola sama dengan `doctor.ts`. Handler memuat loop per-file: untuk tiap target, panggil `auditFile(rel, content)` → menghasilkan satu `AuditFileReport` (`file`, `status`, `moduleDetails` dari aturan-file, `functions[]` dari aturan-per-function). File tanpa function declaration tidak menghasilkan report (dikeluarkan, §1). `--folder` wajib (Fix #23): tanpa flag → exit 2 USAGE; bila diberikan → panggil `scanFiles()` langsung. Helper `auditSaveName(folder)`: nama file `--save` di-suffix dengan `--folder` (Fix #9, aturan `save.md` §4a) — `--folder src/functions` → `ts-functions_src_functions.json`; tanpa `--folder` → `ts-functions.json`. |
 | `src/types/commands/ts-functions.ts` | Tipe lengkap sesuai §4 `--print` (JSON): `AuditStatus`; `AuditDetail { rule, line, message }`; `AuditFunctionFinding { func, startLine, endLine, status, details }`; `AuditFileReport { file, status, moduleDetails, functions }`; `AuditFunctionsFlags { print, save, folder, unknown }`. `details` & `moduleDetails` default `[]` (bukan optional). `startLine` = baris deklarasi function, `endLine` = baris akhir blok (keduanya 1-based). Field `func` = nama function (unit audit, lihat §1); `moduleDetails` = wadah aturan berbasis file (bukan ditempel ke function pertama). `folder: string | undefined` (§4a, Fix #9). |
 | `src/functions/shared/audit-rules.ts` (baru) | Kumpulan aturan sebagai fungsi pure-per-aturan. Dua scope: (a) **per-function** — menerima nama function + slice baris function-nya (baris deklarasi → akhir blok), dipakai aturan tipe/I/O/penamaan/dokumentasi/state; (b) **per-file** — menerima isi file utuh, dipakai aturan konvensi modul & konstanta. Masing-masing aturan terisolasi agar mudah diuji & ditambah. Aturan regex-based (v1), siap di-gantikan AST (v2). Fungsi helper `extractFunctions(content): Array<{ name, startLine, endLine, exported }>` memotong slice per-function untuk scope (a). |
-| `src/functions/shared/audit-targets.ts` (baru) | Membaca `.output/ts-scan-paths.json`, memvalidasi tiap entri adalah nama file flat (tanpa `/`), lalu membangun path target `src/functions/<nama>`. Pengecualian: `log.ts` & `save.ts` (I/O write, di-*skip* dari aturan I/O tapi tetap dilaporkan). Bila file tidak ada → return `{ status: "missing" }`; bila ada entri bersubsisi → return `{ status: "invalid", offending: string[] }`. Handler (`ts-functions.ts`) memetakan `missing`/`invalid` → exit 1 + pesan instruksi. (Sejak Fix #19 modul di `shared/`, bukan `commands/`; `output-dir.ts` kini `flags/save.ts`.) |
+| `src/functions/shared/audit-targets.ts` | **Dihapus sejak Fix #23** (2026-12-22) — modul jalur lama `.output/ts-scan-paths.json`; jalur `--folder` auto-scan menggantikan sepenuhnya. (Sejak Fix #19 modul di `shared/`, bukan `commands/`.) |
+| _`audit-targets.ts` (riwayat)_ | Membaca `.output/ts-scan-paths.json`, memvalidasi tiap entri adalah nama file flat (tanpa `/`), lalu membangun path target `src/functions/<nama>`. Pengecualian: `log.ts` & `save.ts` (I/O write, di-*skip* dari aturan I/O tapi tetap dilaporkan). Bila file tidak ada → return `{ status: "missing" }`; bila ada entri bersubsisi → return `{ status: "invalid", offending: string[] }`. Handler (`ts-functions.ts`) memetakan `missing`/`invalid` → exit 1 + pesan instruksi. (Sejak Fix #19 modul di `shared/`, bukan `commands/`; `output-dir.ts` kini `flags/save.ts`.) |
 | `src/cli/index.ts` | Tambah `case "ts-functions"` → `handleAuditFunctions(subcommandArgs)`. |
 | `src/functions/flags/save.ts` | Dipakai untuk `--save` (sudah ada sejak Fix #2). |
 | `docs` | Proposal ini + entri `docs/id/flags/print.md`/`save.md` (§4) yang menambahkan `zhi ts-functions` ke tabel subcommand. |
@@ -629,27 +545,10 @@ zhi ts-functions --folder src/functions
 
 ## 6. Keterbatasan v1
 
-- **Dependensi pada `ts-scan` (jalur lama, tanpa `--folder`)** —
-  `ts-functions` tanpa `--folder` tidak bisa berjalan tanpa
-  `.output/ts-scan-paths.json`. Jika file tidak ada → exit 1. Jika JSON
-  berisi path bersubsidi (bukan flat) → exit 1 (input tidak sesuai
-  jalur lama `--root`). CI harus menjalankan
-  `zhi ts-scan --folder src/functions --save` (menghasilkan
-  `.output/ts-scan_src_functions.json`, bukan `.output/ts-scan-paths.json`)
-  atau `zhi ts-scan --root src/functions --save` (menghasilkan
-  `.output/ts-scan-paths.json`, jalur lama) sebelum `ts-functions`
-  tanpa `--folder`. **Dengan `--folder` (§4a, Fix #9):** jalur
-  `.output/ts-scan-paths.json` dilewati sepenuhnya; `scanFiles()` dipanggil
-  in-memory, audit berjalan langsung bila scan sukses. Keterbatasan ini
-  tidak berlaku untuk jalur `--folder`.
-- **Flat only (jalur lama)** — daftar file di `.output/ts-scan-paths.json`
-  bergantung pada `--root` yang diberikan saat `ts-scan` dijalankan;
-  gunakan `--root src/functions` agar scope tepat. File di subfolder
-  (mis. `src/functions/sub/helper.ts`) ikut tercantum jika ada —
-  bila ingin flat-only, filter manual atau upgrade `ts-scan` ke
-  mendukung `--depth` (v2). **Jalur `--folder` (§4a):** tidak
-  terpengaruh keterbatasan ini — `scanFiles({ folder })` menghasilkan
-  path bersubsidi yang langsung dapat diaudit tanpa validasi flat.
+- **`--folder` wajib (Fix #23)** — tanpa flag → exit 2 (USAGE).
+  Jalur lama `.output/ts-scan-paths.json` dihapus. CI dan user harus
+  selalu memanggil `zhi ts-functions --folder src/functions`.
+- **Regex, bukan AST** — deteksi `any`, `@ts-ignore` (`@ts-expect-error`
 - **Regex, bukan AST** — deteksi `any`, `@ts-ignore` (`@ts-expect-error`
   di-skip), `require`, `module.exports`, `var` di top-level menggunakan
   regex; bisa false-positive di string literal atau komentar. AST parsing
@@ -685,27 +584,25 @@ zhi ts-functions --folder src/functions
 
 ## 7. Arah v2
 
-- **Auto-generate input** — bila `.output/ts-scan-paths.json` tidak ada,
-  `ts-functions` menjalankan `scanFiles({ ext: ["ts"], folder: "src/functions" })`
-  secara internal sebagai fallback (tanpa `--save`), sehingga
-  `zhi ts-functions` bisa dijalankan satu-perintah. Flag `--require-scan`
-  untuk memaksa prasyarat eksplisit (CI: pastikan `ts-scan` sudah
-  dijalankan terpisah; tidak auto-generate).
-  **Catatan (Fix #9, §4a):** `--folder` sudah memberikan jalur auto-scan
-  yang lebih terkontrol (scope folder eksplisit, default `src` bila tanpa
-  nilai). Auto-generate tanpa `--folder` tetap item v2 — v1 belum ada.
+- **Konsumsi `ScanFileJsonOutput`** (sebelumnya "auto-generate input",
+  kini tidak relevan sejak Fix #23 — jalur `.output/ts-scan-paths.json`
+  dihapus, `--folder` auto-scan sudah ada sejak Fix #9):
+  `ts-functions` (v2) membaca `.output/ts-scan_<folder>.json`
+  (envelope `ScanFileJsonOutput`) langsung untuk inventaris symbol
+  dan menghitung call-site per function — menggantikan grep-based
+  `extractFunctions()`. Flag `--require-scan` untuk memaksa prasyarat
+  eksplisit di CI.
 - **Konsumsi `ScanFileJsonOutput` (Fix #7, update 2026-12-22)** —
-  `ts-scan` (mode detail, default) menghasilkan
-  `.output/ts-scan-paths.json` atau `.output/ts-scan_<folder>.json`
+  `ts-scan --folder <dir> --save` (mode detail, default) menghasilkan
+  `.output/ts-scan_<folder>.json`
   (envelope `ScanFileJsonOutput`: `root`, `ext`, `total`, `truncated`,
-  `files: ScannedFileSymbols[]`). Target: `ts-functions` (v2)
-  membaca file ini langsung untuk inventaris symbol (nama,
-  `startLine`/`endLine`, `isAsync`/`isArrow`, `inferredType`)
-  dan menghitung call-site per function di seluruh `src/`
-  (angka kolom "Dipakai di" §1a) — menggantikan grep-based
-  `extractFunctions()` yang sengaja hanya `function` declaration.
-  Dampak: satu sumber kebenaran, tanpa duplikasi regex di dua
-  command; arrow constant ikut diaudit (bukan hanya declaration).
+  `files: ScannedFileSymbols[]`). Target v2: `ts-functions` membaca file
+  ini langsung untuk inventaris symbol (`startLine`/`endLine`,
+  `isAsync`/`isArrow`, `inferredType`) dan menghitung call-site per
+  function di seluruh `src/` (angka kolom "Dipakai di" §1a) —
+  menggantikan grep-based `extractFunctions()`. Dampak: satu sumber
+  kebenaran, tanpa duplikasi regex di dua command; arrow constant ikut
+  diaudit (bukan hanya declaration).
 - **AST parsing** (pakai `typescript` API yang sudah ada di `devDependencies`):
   `--ast` flag untuk parsing penuh; regex tetap jadi fallback cepat.
 - **Rekursif** — include `src/functions/**/*.ts` (subfolder).
@@ -724,38 +621,26 @@ zhi ts-functions --folder src/functions
 
 ## 8. Definition of Done
 
-- `.output/ts-scan-paths.json` tidak ada (tanpa `--folder`) → exit 1, pesan
-  instruksi:
+- `zhi ts-functions` (tanpa `--folder`) → exit **2 (USAGE)**, pesan ke stderr:
   ```
-  Run: zhi ts-scan --folder src/functions --save
-  atau: zhi ts-functions --folder src/functions
+  [zhi ts-functions] --folder is required.
+    Run: zhi ts-functions --folder src/functions
+    or:   zhi ts-functions --folder   (default: src)
   ```
-  dicetak ke stderr, tidak ada output lain.
+  Tidak ada output lain. (Sejak Fix #23 — jalur lama `.output/ts-scan-paths.json`
+  dihapus; `--folder` kini jalur tunggal dan wajib.)
 
-**Jalur lama (tanpa `--folder`, via `.output/ts-scan-paths.json`):**
-- `.output/ts-scan-paths.json` berisi path bersubsisi (mis. dari
-  `ts-scan --root .`) → exit 1, daftar entri bermasalah dicetak ke
-  stderr.
-- `zhi ts-functions` (setelah `ts-scan --root src/functions --save`)
-  menjalankan seluruh aturan §3 per function di setiap
-  `src/functions/<nama>` yang valid di JSON (unit audit = function;
-  lihat §1), cetak daftar teks **satu baris per function** dengan
-  prefix status rata, baris ringkasan `N ok · N warn · N error · N
-  info`, dan konklusi.
-
-**`--folder` (Fix #9, §4a — TERIMPLEMENTASI 2026-12-22):**
+**`--folder` (Fix #9 §4a, jalur tunggal sejak Fix #23 — TERIMPLEMENTASI 2026-12-22):**
 - `zhi ts-functions --folder src/functions` menjalankan
   `scanFiles({ ext: ["ts"], folder: "src/functions" })` secara internal,
-  lanjut audit hanya bila scan sukses; path bersubsidi langsung jadi target
-  (bypass `resolveAuditTargets()` / `.output/ts-scan-paths.json`).
+  lanjut audit hanya bila scan sukses; path bersubsidi langsung jadi target.
 - `zhi ts-functions --folder` (default `src`) → scan subtree `src/`
   secara utuh, file di luar `src/functions/` ikut diaudit bila cocok
   aturan §3.
 - `zhi ts-functions --folder src/nonexistent` → exit 3 (`ENV_GUARD`),
   audit tidak dijalankan, pesan ke stderr.
 - `zhi ts-functions --folder src/functions --print` → stdout 100%
-  JSON (`AuditFileReport[]`), scan internal tidak menghasilkan file
-  `.output/ts-scan-paths.json`.
+  JSON (`AuditFileReport[]`), scan internal tidak menghasilkan file `.output/`.
 - `zhi ts-functions --folder src/functions --save` → menulis
   `.output/ts-functions_src_functions.json` (suffix `--folder`,
   aturan `save.md` §4a).

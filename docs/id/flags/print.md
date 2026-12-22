@@ -2,6 +2,8 @@
 
 > Status: **PROPOSAL** — belum diimplementasikan.
 > Dibuat: 2026-12-21. Diupdate: 2026-12-21 (default teks, JSON eksplisit via `--print`).
+> Diupdate: 2026-12-22 (Fix #23: `--paths` dihapus dari `ts-scan`;
+> `zhi ts-scan --print` kini hanya menghasilkan `ScanFileJsonOutput`).
 
 ## 1. Konteks
 
@@ -66,7 +68,7 @@ ke `head`/`wc -l`.
 | Subcommand | Default (teks) | `--print` (JSON) |
 |---|---|---|
 | `zhi log` | ` 2026-12-21 08:15:00  exit=0   zhi log --limit 50` (satu entri per baris) | `LogEntry[]` (sesuai `src/types/commands/log.ts`) |
-| `zhi ts-scan` | blok teks per file (header path + `[fn]`/`[ty]`/`[ct]` + nama + range, default detail symbol) — atau `string[]` bila `--paths` | `ScanFileJsonOutput` (envelope, default) — atau `string[]` bila `--paths` (sesuai `src/types/commands/ts-scan.ts`) |
+| `zhi ts-scan` | blok teks per file (header path + `[fn]`/`[ty]`/`[ct]` + nama + range, detail symbol — satu-satunya output mode sejak Fix #23) | `ScanFileJsonOutput` (envelope; sesuai `src/types/commands/ts-scan.ts`). _Note: klausa `string[]` bila `--paths` dihapus 2026-12-22 (Fix #23) — `--paths` tak ada lagi._ |
 | `zhi doctor` | ` [ok]  Node version  24.14.0 (need >= 22)` (satu cek per baris) | `DoctorCheck[]` (sesuai `src/types/commands/doctor.ts`) |
 | `zhi ts-functions` | `  [warn]  src/functions/commands/ts-scan.ts  fs-read-only, jsdoc-tags` (satu temuan per baris) | `AuditFileReport[]` (sesuai `src/types/commands/ts-functions.ts`) |
 | `zhi init` | `  [created] .zhi.json  (manifest v1, kind=cli)` (satu langkah per baris) | `InitStep[]` (sesuai `src/types/commands/init.ts`) |

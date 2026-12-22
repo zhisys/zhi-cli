@@ -7,15 +7,11 @@
 export interface ScanOptions {
   /** Extensions to match (no leading dot). Case-insensitive on match. */
   readonly ext: readonly string[];
-  /** Root directory to scan. Defaults to `process.cwd()`. */
-  root?: string;
   /**
    * Subdirectory filter (docs/id/flags/folder.md). When set, the scan is
    * limited to the subtree rooted at this folder, but all returned paths
    * stay relative to the **project root** (not to the folder itself).
-   * Mutually exclusive with `root` — passing both throws
-   * `--folder and --root are mutually exclusive` (USAGE at the handler).
-   * `undefined` = filter not active (legacy behaviour).
+   * `undefined` = filter not active (scan starts from CWD).
    */
   folder?: string;
   /** Max number of results to return. `undefined` = unlimited. */
@@ -26,8 +22,9 @@ export interface ScanOptions {
 export type ScanResult = readonly string[];
 
 // ---------------------------------------------------------------------------
-// Detail symbol mode (default output) — see docs/id/commands/ts/scan.md §4.2
-// `--paths` opts out to path-list mode; without it, detail symbol is default.
+// Detail symbol mode (the only output mode, §4.2) — see
+// docs/id/commands/ts/scan.md §4.2
+// `--paths` was removed 2026-12-22 (Fix #23).
 // ---------------------------------------------------------------------------
 
 export type SymbolKind = "type" | "interface";
@@ -81,7 +78,7 @@ export interface ScannedConstant extends ScannedSymbolBase {
 }
 
 export interface ScannedFileSymbols {
-  /** Path relative to `--root` (same convention as path-list mode). */
+  /** Path relative to the scan base (`--folder` value, or CWD). */
   readonly path: string;
   /** Present only when at least one function declaration was found. */
   readonly functions?: readonly ScannedFunction[];
@@ -98,7 +95,7 @@ export interface ScannedFileSymbols {
  * matched the parameters they requested.
  */
 export interface ScanFileJsonOutput {
-  /** The `--root` value actually used (default: CWD, resolved to a
+  /** The scan base actually used (`--folder` value, or CWD; resolved to a
    *  project-root-relative path, same convention as `path` in
    *  `ScannedFileSymbols`). */
   readonly root: string;
