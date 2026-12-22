@@ -421,6 +421,8 @@ export function extractSymbols(
  */
 export interface ScanFileFlags {
   folder: string | undefined; // undefined = flag not given at all
+  /** Single-file scan target (docs/id/proposals/flags/file.md). Mutually exclusive with `folder`. */
+  file: string | undefined;
   limit: number | undefined;
   print: boolean;
   save: boolean;
@@ -430,6 +432,7 @@ export interface ScanFileFlags {
 export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
   const flags: ScanFileFlags = {
     folder: undefined,
+    file: undefined,
     limit: undefined,
     print: false,
     save: false,
@@ -471,6 +474,25 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
           i += 2;
         } else {
           flags.folder = next;
+          i += 2;
+        }
+        break;
+      }
+      case "--file": {
+        // --file <path>: single-file scan target (docs/id/proposals/flags/file.md).
+        //   --file <path>  → <path> (must exist as a file; validated in handler)
+        //   --file ""      → USAGE: explicit empty value is not valid
+        //   --file (no value) → USAGE: missing value
+        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
+        if (next === undefined || next.startsWith("-")) {
+          flags.unknown.push("--file");
+          i += 1;
+        } else if (next === "") {
+          flags.unknown.push("--file");
+          flags.unknown.push(next);
+          i += 2;
+        } else {
+          flags.file = next;
           i += 2;
         }
         break;
@@ -576,6 +598,17 @@ function scanSaveName(folder: string | undefined): string {
   return `ts-scan_${suffix}.json`;
 }
 
+/**
+ * `--save` file name when `--file <path>` is active
+ * (docs/id/proposals/flags/file.md §9): suffix from the file's basename.
+ *   `--file src/functions/commands/ts-scan.ts` → `ts-scan_ts-scan.json`
+ */
+function scanFileSaveName(file: string): string {
+  const base = file.split(/[\\/]/).pop() ?? file;
+  const stem = base.replace(/\.[^.]+$/, "");
+  return `ts-scan_${stem}.json`;
+}
+
 export async function handleScanFile(
   argv: readonly string[],
 ): Promise<ExitCode> {
@@ -584,18 +617,119 @@ export async function handleScanFile(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi ts-scan] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi ts-scan [--folder <dir>] [--limit <n>] [--print] [--save]`,
+        `\n  Usage: zhi ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--save]`,
+    );
+    return ExitCode.USAGE;
+  }
+
+  // Mutual exclusion (docs/id/proposals/flags/file.md §2 #2):
+  // --file and --folder cannot be given together.
+  if (flags.file !== undefined && flags.folder !== undefined) {
+    console.error(
+      "[zhi ts-scan] --file and --folder are mutually exclusive.\n" +
+        "  Use one or the other.",
     );
     return ExitCode.USAGE;
   }
 
   const ext = [...DEFAULT_SCAN_EXTS];
 
+  let result: readonly string[];
+  let preLimitTotal: number;
+  let envelopeRoot: string;
+
+  if (flags.file !== undefined) {
+    // --file path (docs/id/proposals/flags/file.md §5.3): single-file scan.
+    const projectRootFound = findProjectRoot(process.cwd());
+    if (projectRootFound === undefined) {
+      console.error("[zhi ts-scan] no project root found; --file requires a project root.");
+      return ExitCode.ENV_GUARD;
+    }
+    const absFile = path.resolve(projectRootFound, flags.file);
+    let fileStat: import("node:fs").Stats;
+    try {
+      fileStat = fs.statSync(absFile);
+    } catch {
+      console.error(`[zhi ts-scan] file does not exist: ${flags.file}`);
+      return ExitCode.ENV_GUARD;
+    }
+    if (!fileStat.isFile()) {
+      console.error(`[zhi ts-scan] ${flags.file} is not a file`);
+      return ExitCode.ENV_GUARD;
+    }
+    const relFile = path.relative(projectRootFound, absFile).split(path.sep).join("/");
+    if (relFile.startsWith("..")) {
+      console.error(`[zhi ts-scan] file is outside project root: ${flags.file}`);
+      return ExitCode.ENV_GUARD;
+    }
+
+    let content: string;
+    try {
+      content = fs.readFileSync(absFile, "utf8");
+    } catch {
+      console.error(`[zhi ts-scan] could not read file: ${flags.file}`);
+      return ExitCode.ENV_GUARD;
+    }
+    const symbols = extractSymbols(content, relFile);
+    result = [relFile];
+    preLimitTotal = 1;
+    envelopeRoot = relFile;
+
+    // Direct single-file path — bypass the generic scan loop below.
+    const truncated = flags.limit !== undefined && preLimitTotal > flags.limit;
+    const files: ScannedFileSymbols[] = symbols !== null ? [symbols] : [];
+    const output: ScanFileJsonOutput = {
+      root: envelopeRoot,
+      ext: ext as readonly string[],
+      total: preLimitTotal,
+      truncated,
+      files,
+    };
+
+    if (flags.print) {
+      console.log(JSON.stringify(output, null, 2));
+    } else {
+      if (files.length > 0) {
+        const entry = files[0] as ScannedFileSymbols;
+        console.log(entry.path);
+        for (const fn of entry.functions ?? []) {
+          console.log(`  [fn]  ${fnMarks(fn)}${padName(fn.name)}[${fn.startLine}-${fn.endLine}]`);
+        }
+        for (const ty of entry.types ?? []) {
+          console.log(`  [ty]  ${tyMarks(ty)}${padName(ty.name)}[${ty.startLine}-${ty.endLine}]`);
+        }
+        for (const ct of entry.constants ?? []) {
+          console.log(`  [ct]  ${ctMarks(ct)}${padName(ct.name)}[${ct.startLine}-${ct.endLine}]`);
+        }
+      } else {
+        console.error(`[zhi ts-scan] (no symbols in ${flags.file})`);
+      }
+    }
+
+    if (flags.save) {
+      let saved: string | undefined;
+      try {
+        saved = saveJsonFile(scanFileSaveName(flags.file), output);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`[zhi ts-scan] could not save to .output/: ${message}`);
+        return ExitCode.FAIL;
+      }
+      if (saved === undefined) {
+        console.error("[zhi ts-scan] no project root found; nothing saved to .output/");
+        return ExitCode.FAIL;
+      }
+      console.error(`[zhi ts-scan] saved ${saved} (${files.length} file with symbols)`);
+    }
+
+    return ExitCode.OK;
+  }
+
+  // --- --folder / default (no --file) path ---
   const options: ScanOptions = { ext };
   if (flags.folder !== undefined) options.folder = flags.folder;
   if (flags.limit !== undefined) options.limit = flags.limit;
 
-  let result: readonly string[];
   try {
     result = await scanFiles(options);
   } catch (err) {
@@ -604,6 +738,7 @@ export async function handleScanFile(
     return mapScanError(message);
   }
 
+  preLimitTotal = result.length;
   // The folder (or CWD) the scan actually ran against — used to resolve
   // file paths in symbol mode and to compute the envelope root.
   const scanBase = flags.folder ?? process.cwd();
@@ -616,7 +751,7 @@ export async function handleScanFile(
       ext,
       ...(flags.folder !== undefined ? { folder: flags.folder } : {}),
     });
-    const preLimitTotal = allFiles.length;
+    preLimitTotal = allFiles.length;
     const truncated =
       flags.limit !== undefined && preLimitTotal > flags.limit;
 
@@ -670,26 +805,20 @@ export async function handleScanFile(
       // Text mode: one block per file
       for (const entry of files) {
         console.log(entry.path);
-        if (entry.functions !== undefined) {
-          for (const fn of entry.functions) {
-            const marks = fnMarks(fn);
-            const range = `[${fn.startLine}-${fn.endLine}]`;
-            console.log(`  [fn]  ${marks}${padName(fn.name)}${range}`);
-          }
+        for (const fn of entry.functions ?? []) {
+          const marks = fnMarks(fn);
+          const range = `[${fn.startLine}-${fn.endLine}]`;
+          console.log(`  [fn]  ${marks}${padName(fn.name)}${range}`);
         }
-        if (entry.types !== undefined) {
-          for (const ty of entry.types) {
-            const marks = tyMarks(ty);
-            const range = `[${ty.startLine}-${ty.endLine}]`;
-            console.log(`  [ty]  ${marks}${padName(ty.name)}${range}`);
-          }
+        for (const ty of entry.types ?? []) {
+          const marks = tyMarks(ty);
+          const range = `[${ty.startLine}-${ty.endLine}]`;
+          console.log(`  [ty]  ${marks}${padName(ty.name)}${range}`);
         }
-        if (entry.constants !== undefined) {
-          for (const ct of entry.constants) {
-            const marks = ctMarks(ct);
-            const range = `[${ct.startLine}-${ct.endLine}]`;
-            console.log(`  [ct]  ${marks}${padName(ct.name)}${range}`);
-          }
+        for (const ct of entry.constants ?? []) {
+          const marks = ctMarks(ct);
+          const range = `[${ct.startLine}-${ct.endLine}]`;
+          console.log(`  [ct]  ${marks}${padName(ct.name)}${range}`);
         }
       }
     }
@@ -697,7 +826,11 @@ export async function handleScanFile(
     if (flags.save) {
       let saved: string | undefined;
       try {
-        saved = saveJsonFile(scanSaveName(flags.folder), output);
+        const saveName =
+          flags.file !== undefined
+            ? scanFileSaveName(flags.file)
+            : scanSaveName(flags.folder);
+        saved = saveJsonFile(saveName, output);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi ts-scan] could not save to .output/: ${message}`);

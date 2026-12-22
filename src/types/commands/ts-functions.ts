@@ -87,5 +87,11 @@ export interface AuditFunctionsFlags {
    * `--folder` tanpa nilai default `"src"` (DEFAULT_SCAN_FOLDER).
    */
   readonly folder: string | undefined;
+  /**
+   * Single-file audit target (docs/id/proposals/flags/file.md).
+   * Mutually exclusive with `folder`.
+   * `undefined` = flag tidak diberikan.
+   */
+  readonly file: string | undefined;
   readonly unknown: readonly string[];
 }

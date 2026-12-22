@@ -1,17 +1,17 @@
-# Proposal: `--file` — Target Audit ke Satu File Spesifik
+# Proposal: `--file` — Target Satu File Spesifik untuk `ts-scan` & `ts-functions`
 
-> Status: **PROPOSAL** — belum diimplementasikan.
-> Dibuat: 2026-12-22.
-> Fokus: flag `--file <path>` membatasi `zhi ts-functions` ke **satu file
-> TypeScript** (bukan subtree), melengkapi `--folder` yang membatasi ke
-> pohon subdirectory.
+> Status: **TERIMPLEMENTASI** (v1, 2026-12-23) — `zhi ts-scan --file <path>`
+> dan `zhi ts-functions --file <path>` live.
+> Dibuat: 2026-12-22. Diupdate: 2026-12-23 (implementasi di kedua command).
+> Fokus: flag `--file <path>` membatasi **`ts-scan` dan `ts-functions`** ke
+> **satu file TypeScript** (bukan subtree), melengkapi `--folder` yang
+> membatasi ke pohon subdirectory.
 
 ## 1. Konteks
 
-`zhi ts-functions` saat ini wajib `--folder <dir>` (Fix #23). Scan
-in-memory (`scanFiles({ folder })`) lalu audit setiap file yang
-ditemukan. Untuk use-case berikut, memindai seluruh subtree `--folder`
-tidak efisien dan tidak relevan:
+`zhi ts-functions` saat ini wajib `--folder <dir>` (Fix #23), dan
+`zhi ts-scan` memindai subtree lewat `--folder`. Untuk use-case berikut,
+memindai seluruh subtree `--folder` tidak efisien dan tidak relevan:
 
 1. **Audit satu file saja** — user baru saja menulis
    `src/functions/commands/foo.ts` dan ingin tahu rule apa yang
@@ -27,23 +27,31 @@ spesifik** (path relatif terhadap project root), tanpa scan in-memory.
 Berbeda dengan `--folder` yang *memfilter subtree*, `--file` **menunjuk
 satu file eksplisit** — tidak ada traversal.
 
-> **Catatan:** `--file` adalah **substitusi** `--folder` di
-> `ts-functions` (bukan pengganti `ts-scan`). `ts-scan` tetap memakai
-> `--folder`; `--file` hanya relevan untuk `ts-functions` (dan command
-> audit lain di masa depan).
+> **Catatan:** `--file` tersedia di **kedua** command `ts-scan` dan
+> `ts-functions` — keduanya saling eksklusif dengan `--folder`.
+> `ts-scan --file` menghasilkan 1 entry di `files[]` dengan symbol detail;
+> `ts-functions --file` menghasilkan 1 report (atau 0 bila file tak punya
+> function declaration).
 
 **Default: tidak ada default** — bila `--file` tidak diberikan, perilaku
-tidak berubah: `ts-functions` tetap wajib `--folder` (atau exit 2
-USAGE bila keduanya tidak diberikan).
+tidak berubah: `ts-functions` wajib `--folder` (exit 2 USAGE bila
+keduanya tidak diberikan); `ts-scan` tanpa `--file` dan tanpa `--folder`
+memindai dari CWD (jalur lama).
 
 **Contoh:**
 
 ```
-# Audit satu file spesifik (relatif terhadap project root):
+# ts-scan --file: scan satu file dengan symbol detail:
+$ zhi ts-scan --file src/constants/commands/ts-scan.ts
+src/constants/commands/ts-scan.ts
+  [ct]  *  DEFAULT_SCAN_EXTS     [4-8]
+  [ct]  *  DEFAULT_SCAN_FOLDER   [10-12]
+  [ct]  *  SCAN_IGNORED_DIR_NAMES [48-54]
+
+# ts-functions --file: audit satu file spesifik:
 $ zhi ts-functions --file src/functions/commands/foo.ts
 [warn] src/functions/commands/foo.ts · stripPattern — function di folder
        commands/ — pindahkan ke src/functions/commands/...
-...
 # (hanya file tersebut di-audit; exit code sesuai temuan)
 
 # --file dengan --print:
@@ -53,37 +61,41 @@ $ zhi ts-functions --file src/functions/commands/foo.ts --print
   "summary": { "files": 1, "functions": 3, ... },
   "reports": [ { "file": "src/functions/commands/foo.ts", ... } ]
 }
+
+# ts-scan --file + --save:
+$ zhi ts-scan --file src/constants/commands/ts-scan.ts --save
+[zhi ts-scan] saved .output\ts-scan_ts-scan.json (1 file with symbols)
 ```
 
 ## 2. Keputusan Desain
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Apakah `--file` flag **global** atau **per-subcommand**? | **Per-subcommand**, spesifik `zhi ts-functions` (v1). Alasannya di §3. |
+| 1 | Apakah `--file` flag **global** atau **per-subcommand**? | **Per-subcommand**, di `zhi ts-scan` dan `zhi ts-functions` (v1). Alasannya di §3. |
 | 2 | Apakah `--file` **eksklusif** dengan `--folder`? | **Ya** — `--file` dan `--folder` tidak bisa diberikan sekaligus. Semantik berbeda (satu file vs subtree) — menggabungkan keduanya membingungkan (mana yang menang?). Memberikan keduanya → `USAGE` (2). |
 | 3 | Basis relatif path `--file`? | **Selalu relatif terhadap project root** (konvensi zhi, §4 `ts/scan.md` rule 2). Path absolut di luar project root → tetap diproses (di-convert ke relatif bila di dalam project root; bila di luar → `ENV_GUARD` (3)). |
-| 4 | Apakah `--file` perlu scan in-memory? | **Tidak** — `--file` langsung menunjuk satu file; tidak ada `scanFiles()`. File dibaca via `fs.readFileSync` langsung. `--file` + `--print` menghasilkan `TsFunctionsJsonOutput` dengan `reports.length === 1` (atau 0 bila file tak punya function declaration). |
+| 4 | Apakah `--file` perlu scan in-memory? | **Tidak** — `--file` langsung menunjuk satu file; tidak ada `scanFiles()`. File dibaca via `fs.readFileSync` langsung. `ts-scan --file` menghasilkan `ScanFileJsonOutput` dengan `total: 1`; `ts-functions --file` menghasilkan `TsFunctionsJsonOutput` dengan `reports.length === 1` (atau 0 bila file tak punya function declaration). |
 | 5 | Apakah `--file` mengubah exit code? | **Tidak** untuk keberhasilan normal. File tidak ada / bukan file / di luar project root → `ENV_GUARD` (3), sesuai aturan §4 `ts/scan.md` rule 7. |
 | 6 | Nilai apa yang valid untuk `--file`? | **Path relatif terhadap project root** (mis. `src/functions/commands/foo.ts`) **atau path absolut** yang berada di dalam project root. Path tanpa extension `.ts`/`.tsx`/`.mts` → tetap diproses (bukan error; audit tak menemukan function → 0 reports). Nilai eksplisit kosong (`--file ""`) → `USAGE` (2). |
-| 7 | Apakah `--file` mempengaruhi `--limit`? | **Tidak relevan** — `--limit` tidak ada di `ts-functions` (hanya di `ts-scan`). `--file` menghasilkan maksimal 1 report. |
-| 8 | Apakah `--file` berlaku untuk subcommand lain di v1? | **Tidak** — hanya `zhi ts-functions`. `ts-scan` tidak perlu `--file` (scan-nya memang untuk multiple files; `--folder` sudah cukup). |
-| 9 | `--file` + `--save`? | **Ya** — `.output/ts-functions_<basename>.json` (mis. `ts-functions_foo.json`), sama dengan `--save` saat `--folder` (suffix dari nama file, bukan folder). |
-| 10 | Apa perilaku saat `--file` **tidak diberikan sama sekali**? | Perilaku lama tidak berubah: `ts-functions` wajib `--folder` (exit 2 USAGE bila tidak diberikan). `--file` bersifat *opt-in*: flag-nya sendiri tidak aktif jika user tidak mengetiknya. |
+| 7 | Apakah `--file` mempengaruhi `--limit`? | **Ya untuk `ts-scan`** — `--file` + `--limit` : `total: 1`, `truncated: false` (karena 1 ≤ limit). `--limit 0` tetap divalidasi sebagai USAGE (nilai `--limit` di-parse seperti biasa). Untuk `ts-functions`, `--limit` tidak ada. |
+| 8 | Apakah `--file` berlaku untuk subcommand lain di v1? | **Tidak** — hanya `zhi ts-scan` dan `zhi ts-functions`. Command lain (`log`, `doctor`, `health`, `init`, `ai`) tidak memindai file. |
+| 9 | `--file` + `--save`? | **Ya** — `.output/ts-scan_<basename>.json` (ts-scan) / `.output/ts-functions_<basename>.json` (ts-functions), mis. `ts-scan_ts-scan.json` / `ts-functions_ts-scan.json` (suffix dari basename file tanpa extension, bukan folder). |
+| 10 | Apa perilaku saat `--file` **tidak diberikan sama sekali**? | Perilaku lama tidak berubah: `ts-functions` wajib `--folder` (exit 2 USAGE bila tidak diberikan); `ts-scan` memindai dari CWD. `--file` bersifat *opt-in*: flag-nya sendiri tidak aktif jika user tidak mengetiknya. |
 
 ## 3. Kenapa Per-Subcommand, Bukan Global
 
 Argumentasi sama dengan `--folder` (§3 `folder.md`) dan `--limit`
 (§3 `limit.md`):
 
-1. **Hanya `ts-functions` yang mengaudit file satu-per-satu.**
-   `zhi ts-scan` mengembalikan *daftar* file (scan multiple); `--file`
-   tidak bermakna untuk `ts-scan` (sudah ada `--folder` untuk batasi
-   cakupan).
-2. **Semantik spesifik `ts-functions`.** `--file` menggantikan scan
-   in-memory dengan direct file read — detail ini hanya relevan di
-   `ts-functions`.
+1. **Hanya `ts-scan` dan `ts-functions` yang memindai/audit file.**
+   Command lain (`log`, `doctor`, `health`, `init`, `ai`) tidak
+   memindai file — `--file` tidak bermakna untuk mereka.
+2. **Semantik spesifik keduanya.** `--file` menggantikan scan in-memory
+   dengan direct file read — detail ini hanya relevan di `ts-scan`
+   dan `ts-functions`.
 3. **Konsisten dengan pola yang sudah ada** — `--folder`,
-   `--print`, dan `--save` semuanya per-subcommand di `ts-functions`.
+   `--print`, dan `--save` semuanya per-subcommand di `ts-scan`
+   dan `ts-functions`.
 
 ## 4. Kenapa `--file` Bukan Ganti `--folder`
 
@@ -244,15 +256,15 @@ $ zhi ts-functions --file src/functions/commands/ts-scan.ts --save
 | File | Aksi |
 |---|---|
 | `src/types/commands/ts-functions.ts` | Tambah `file: string \| undefined` ke `AuditFunctionsFlags`. |
-| `src/functions/commands/ts-functions.ts` | `parseAuditFunctionsArgs()`: tambah `--file` ke parser; validasi eksklusivitas `--file`/`--folder`. `handleAuditFunctions()`: bila `--file` → jalur direct single-file audit (tanpa `scanFiles`); bila `--folder` → jalur lama. |
+| `src/functions/commands/ts-functions.ts` | `parseAuditFunctionsArgs()`: tambah `--file` ke parser; validasi eksklusivitas `--file`/`--folder`. `handleAuditFunctions()`: bila `--file` → jalur direct single-file audit (tanpa `scanFiles`); bila `--folder` → jalur lama. `auditFileSaveName()`: nama file `--save` dari basename. |
+| `src/functions/commands/ts-scan.ts` | `ScanFileFlags`: tambah `file: string \| undefined`. `parseScanFileArgs()`: tambah `--file` ke parser. `handleScanFile()`: bila `--file` → jalur direct single-file scan (tanpa `scanFiles`); `scanFileSaveName()`: nama file `--save` dari basename. Validasi eksklusivitas `--file`/`--folder`. |
 | `src/constants/commands/ts-functions.ts` | (Tidak berubah — tidak ada konstanta baru.) |
 | `src/cli/index.ts` | **Tidak berubah** — `--file` tidak global. |
 | `docs/id/proposals/commands/ts/functions.md` | Update §3 Interface CLI (tambah `--file`), §4 Aturan (tambah rule untuk `--file`), §5 (update `AuditFunctionsFlags`). |
+| `docs/id/proposals/commands/ts/scan.md` | Update §3 Interface CLI (tambah `--file`), §4 Aturan (tambah rule untuk `--file`), §5 (update `ScanFileFlags`). |
 
 ## 7. Keterbatasan v1
 
-- Hanya `zhi ts-functions` mendukung `--file` di v1. `ts-scan` tidak
-  perlu (sudah ada `--folder` untuk batasi cakupan).
 - `--file` hanya menerima **satu** path (bukan multiple). Use-case
   multi-file → `--folder` (subtree) atau ulangi perintah.
 - Tidak ada validasi bahwa file memang extension `.ts`/`.tsx`/`.mts` —
@@ -269,41 +281,59 @@ $ zhi ts-functions --file src/functions/commands/ts-scan.ts --save
 
 ## 9. Definition of Done
 
-**`--file` dengan nilai valid:**
+**`ts-functions --file` dengan nilai valid:**
 - `zhi ts-functions --file src/functions/commands/ts-scan.ts`
-  menghasilkan 1 report (bukan multiple), exit 0 (atau sesuai temuan),
+  menghasilkan 1 report, exit 0/1 (sesuai temuan),
   `reports.length === 1`, `summary.files === 1`.
 - `zhi ts-functions --file src/constants/commands/ts-scan.ts`
-  (file tanpa function) → `(no functions in ...)`, `reports.length === 0`,
+  (file tanpa function) → `reports.length === 0`,
   `summary.functions === 0`, exit 0.
 - `zhi ts-functions --file src/functions/commands/ts-scan.ts --print`
   menghasilkan `TsFunctionsJsonOutput` dengan `root` =
   `"src/functions/commands/ts-scan.ts"`, `reports.length <= 1`.
 
-**Validasi:**
-- `zhi ts-functions --file ""` → exit 2 (`USAGE`).
-- `zhi ts-functions --file src/nonexistent.ts` → exit 3 (`ENV_GUARD`),
-  pesan: `[zhi ts-functions] file does not exist: src/nonexistent.ts`.
-- `zhi ts-functions --file src` (directory, bukan file) → exit 3
-  (`ENV_GUARD`), pesan: `[zhi ts-functions] src is not a file`.
-- `zhi ts-functions --file /C:/outside/project.ts` (di luar project
-  root) → exit 3 (`ENV_GUARD`), pesan:
-  `[zhi ts-functions] file is outside project root: /C:/outside/project.ts`.
+**`ts-scan --file` dengan nilai valid:**
+- `zhi ts-scan --file src/functions/commands/ts-scan.ts`
+  menghasilkan 1 entry di output text, exit 0,
+  `total: 1`, `truncated: false`.
+- `zhi ts-scan --file src/functions/commands/ts-scan.ts --print`
+  menghasilkan `ScanFileJsonOutput` dengan `root` =
+  `"src/functions/commands/ts-scan.ts"`, `files.length <= 1`.
 
-**Eksklusivitas:**
+**Validasi (kedua command):**
+- `zhi ts-scan --file ""` / `zhi ts-functions --file ""` → exit 2 (`USAGE`).
+- `zhi ts-scan --file src/nonexistent.ts` /
+  `zhi ts-functions --file src/nonexistent.ts` → exit 3 (`ENV_GUARD`),
+  pesan: `[zhi ts-scan/ts-functions] file does not exist: src/nonexistent.ts`.
+- `zhi ts-scan --file src` / `zhi ts-functions --file src`
+  (directory, bukan file) → exit 3 (`ENV_GUARD`),
+  pesan: `[zhi ts-scan/ts-functions] src is not a file`.
+- `zhi ts-scan --file /C:/outside/project.ts` /
+  `zhi ts-functions --file /C:/outside/project.ts`
+  (di luar project root) → exit 3 (`ENV_GUARD`),
+  pesan: `[zhi ts-scan/ts-functions] file is outside project root: ...`.
+
+**Eksklusivitas (kedua command):**
+- `zhi ts-scan --file src/foo.ts --folder src` → exit 2 (`USAGE`),
+  pesan: `[zhi ts-scan] --file and --folder are mutually exclusive`.
 - `zhi ts-functions --file src/foo.ts --folder src` → exit 2 (`USAGE`),
   pesan: `[zhi ts-functions] --file and --folder are mutually exclusive`.
 
 **Tanpa flag cakupan:**
 - `zhi ts-functions` (tanpa `--file` dan tanpa `--folder`) → exit 2
   (`USAGE`), pesan mengarahkan ke `--file` atau `--folder`.
+- `zhi ts-scan` (tanpa `--file` dan tanpa `--folder`) → scan dari CWD
+  (jalur lama), exit 0.
 
 **`--save`:**
 - `zhi ts-functions --file src/functions/commands/ts-scan.ts --save`
-  menulis `.output/ts-functions_ts-scan.json`, exit 0, stderr:
-  `[zhi ts-functions] saved .output/ts-functions_ts-scan.json`.
+  menulis `.output/ts-functions_ts-scan.json`, exit 0.
+- `zhi ts-scan --file src/constants/commands/ts-scan.ts --save`
+  menulis `.output/ts-scan_ts-scan.json`, exit 0.
 
 **Perilaku lama tidak berubah:**
 - `zhi ts-functions --folder src/functions` (tanpa `--file`) → jalur
   lama (scan in-memory), hasil tidak berubah.
+- `zhi ts-scan --folder src/functions` (tanpa `--file`) → jalur lama,
+  hasil tidak berubah.
 - `tsc --noEmit` + `npm run build` (postbuild-check) tetap hijau.

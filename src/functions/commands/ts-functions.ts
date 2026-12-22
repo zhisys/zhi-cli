@@ -34,6 +34,7 @@ export function parseAuditFunctionsArgs(
   let print = false;
   let save = false;
   let folder: string | undefined = undefined;
+  let file: string | undefined = undefined;
   const unknown: string[] = [];
 
   let i = 0;
@@ -67,13 +68,33 @@ export function parseAuditFunctionsArgs(
         }
         break;
       }
+      case "--file": {
+        // --file <path>: single-file audit target (docs/id/proposals/flags/file.md).
+        // Value is required (no default):
+        //   --file <path>  → <path>
+        //   --file ""      → USAGE: explicit empty value is not valid
+        //   --file (no value) → USAGE: missing value
+        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
+        if (next === undefined || next.startsWith("-")) {
+          unknown.push("--file");
+          i += 1;
+        } else if (next === "") {
+          unknown.push("--file");
+          unknown.push(next);
+          i += 2;
+        } else {
+          file = next;
+          i += 2;
+        }
+        break;
+      }
       default:
         unknown.push(arg);
         i += 1;
     }
   }
 
-  return { print, save, folder, unknown };
+  return { print, save, folder, file, unknown };
 }
 
 /**
@@ -92,6 +113,17 @@ function auditSaveName(folder: string | undefined): string {
   if (folder === undefined) return "ts-functions.json";
   const suffix = folder.split(/[\\/]/).join("_");
   return `ts-functions_${suffix}.json`;
+}
+
+/**
+ * `--save` file name when `--file <path>` is active
+ * (docs/id/proposals/flags/file.md §9): suffix from the file's basename.
+ *   `--file src/functions/commands/ts-scan.ts` → `ts-functions_ts-scan.json`
+ */
+function auditFileSaveName(file: string): string {
+  const base = file.split(/[\\/]/).pop() ?? file;
+  const stem = base.replace(/\.[^.]+$/, "");
+  return `ts-functions_${stem}.json`;
 }
 
 // ---------------------------------------------------------------------------
@@ -177,16 +209,54 @@ export async function handleAuditFunctions(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi ts-functions] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi ts-functions [--print] [--save] [--folder <dir>]`,
+        `\n  Usage: zhi ts-functions [--print] [--save] [--folder <dir>] [--file <path>]`,
     );
     return ExitCode.USAGE;
   }
 
-  // --- Resolve audit targets via --folder auto-scan (§4a) ---
+  // Mutual exclusion (docs/id/proposals/flags/file.md §2 #2, §4):
+  // --file and --folder are not allowed together.
+  if (flags.file !== undefined && flags.folder !== undefined) {
+    console.error(
+      "[zhi ts-functions] --file and --folder are mutually exclusive.\n" +
+        "  Use one or the other.",
+    );
+    return ExitCode.USAGE;
+  }
+
+  // --- Resolve audit targets via --file (single-file) or --folder (subtree) ---
   let targets: string[];   // absolute paths to audit
   let projectRoot: string; // project root (for relative-path computation)
 
-  if (flags.folder !== undefined) {
+  if (flags.file !== undefined) {
+    // --file path (docs/id/proposals/flags/file.md §5.3): direct single-file audit.
+    const projectRootFound = findProjectRoot(process.cwd());
+    if (projectRootFound === undefined) {
+      console.error(
+        "[zhi ts-functions] no project root found; --file requires a project root.",
+      );
+      return ExitCode.ENV_GUARD;
+    }
+    projectRoot = projectRootFound;
+    const absFile = path.resolve(projectRoot, flags.file);
+    let fileStat: import("node:fs").Stats;
+    try {
+      fileStat = fs.statSync(absFile);
+    } catch {
+      console.error(`[zhi ts-functions] file does not exist: ${flags.file}`);
+      return ExitCode.ENV_GUARD;
+    }
+    if (!fileStat.isFile()) {
+      console.error(`[zhi ts-functions] ${flags.file} is not a file`);
+      return ExitCode.ENV_GUARD;
+    }
+    const relFile = path.relative(projectRoot, absFile);
+    if (relFile.startsWith("..")) {
+      console.error(`[zhi ts-functions] file is outside project root: ${flags.file}`);
+      return ExitCode.ENV_GUARD;
+    }
+    targets = [absFile];
+  } else if (flags.folder !== undefined) {
     // --folder path (§4a, Fix #9): auto-scan in-memory, audit only if scan succeeds.
     const projectRootFound = findProjectRoot(process.cwd());
     if (projectRootFound === undefined) {
@@ -217,12 +287,12 @@ export async function handleAuditFunctions(
       return ExitCode.FAIL;
     }
   } else {
-    // No --folder given: the legacy flat-input path is no longer
-    // supported (ts-scan --root/--paths flags removed, Fix #22).
+    // No --file and no --folder given: both are required (file.md §2 #10).
     console.error(
-      "[zhi ts-functions] --folder is required.\n" +
-        "  Run: zhi ts-functions --folder src/functions\n" +
-        "  or:   zhi ts-functions --folder   (default: src)",
+      "[zhi ts-functions] --file or --folder is required.\n" +
+        "  Run: zhi ts-functions --file src/functions/commands/foo.ts\n" +
+        "  or:  zhi ts-functions --folder src/functions\n" +
+        "  or:  zhi ts-functions --folder   (default: src)",
     );
     return ExitCode.USAGE;
   }
@@ -245,8 +315,12 @@ export async function handleAuditFunctions(
   }
 
   const summary = buildSummary(reports);
+  // Envelope `root`: the `--file` value when active, else `--folder` value
+  // (docs/id/proposals/flags/file.md §5.4: root = flags.file, not flags.folder).
+  // Both are defined here: earlier branches returned USAGE when neither was set.
+  const envelopeRoot = (flags.file ?? flags.folder) as string;
   const output: TsFunctionsJsonOutput = {
-    root: flags.folder,
+    root: envelopeRoot,
     summary,
     reports,
   };
@@ -282,7 +356,11 @@ export async function handleAuditFunctions(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile(auditSaveName(flags.folder), output);
+      const saveName =
+        flags.file !== undefined
+          ? auditFileSaveName(flags.file)
+          : auditSaveName(flags.folder);
+      saved = saveJsonFile(saveName, output);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi ts-functions] could not save to .output/: ${message}`);
