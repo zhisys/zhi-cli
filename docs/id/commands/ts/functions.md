@@ -237,6 +237,7 @@ Setiap aturan mengembalikan salah satu status:
 | **Penamaan** | Nama file kebab-case | Nama file mengandung `_` atau huruf besar (mis. `myFunction.ts` alih-alih `my-function.ts`) | — |
 | | Nama fungsi `camelCase`, diawali huruf kecil | Nama function declaration tidak mengikuti `camelCase` | — |
 | | Export eksplisit | Default export terdeteksi | — |
+| | **Awalan nama function per folder** (lihat §3a) | Function di `src/cli/` tanpa awalan `cli` (mis. `main` alih-alih `cliMain`); function di `src/functions/commands/<base>.ts` tanpa awalan `<base>` (mis. `parseCreateCommandArgs` alih-alih `createCommandParseArgs` di `create-command.ts`) | — |
 | **Dokumentasi** | JSDoc di setiap function exported | Function exported tanpa komentar JSDoc (`/** */`) di atasnya | — |
 | | Keterangan `@param`/`@returns` | Function dengan `@param`/`@returns` yang tidak lengkap (ada param tapi tidak ada `@param`, dll.) | — |
 | **State** | No mutable module-level state | `let` di top-level module (di luar function) yang di-assign ulang (bukan `const` + frozen) | `var` di mana pun |
@@ -245,6 +246,39 @@ Aturan bersifat **aditif & tahan-gagal**: satu aturan yang gagal di satu
 file **tidak** menghentikan aturan lain — semua dijalankan, lalu
 diringkas. Aturan yang tak bisa dievaluasi (mis. file kosong) ditandai
 `info`/`skip`, bukan `error`.
+
+### 3a. Aturan Awalan Nama Function per Folder
+
+Nama function tidak cukup `camelCase` — ia wajib diawali *prefix* yang
+mengikuti letak foldernya, agar pembaca cepat tahu di scope mana sebuah
+function hidup. Diterapkan oleh rule `function-prefix` (per-function,
+§3, slug `function-prefix`):
+
+| Folder | Awalan wajib | Contoh (salah → benar) |
+|---|---|---|
+| `src/cli/**` | `cli` | `main` → `cliMain`; `printHelp` → `cliPrintHelp` |
+| `src/functions/commands/<base>.ts` | camelCase dari base file (tanpa `-`, tanpa ekstensi), mis. `create-command.ts` → `createCommand` | `parseCreateCommandArgs` → `createCommandParseArgs` |
+| `src/functions/shared/**` | bebas | — |
+| `src/functions/flags/**` | nama flag (base file tanpa `.ts`), mis. `save.ts` → `save` | `saveJsonFile` (sudah benar) |
+
+Kriteria function yang diperiksa (semua, bukan hanya exported — agar
+helper private juga konsisten):
+
+- diawali prefix di atas (case-sensitive, camelCase), atau
+- bernama `handle<Command>` yang terdaftar di
+  `COMMAND_HANDLER_EXPORTS` (`constants/shared/commands.ts`) —
+  pola handler dispatch `cli/index.ts`, eks. `handleCreateCommand` di
+  `create-command.ts`.
+
+Status pelanggaran: **`warn`** (konvensi penamaan, bukan aturan
+`AGENTS.md` hard-rule — sesuai tabel §3 rule ini menempati kolom
+`warn`, tidak memengaruhi exit code). Implementasi di
+`src/functions/shared/audit-rules.ts` (rule `function-prefix`):
+- prefix dihitung dari path relatif: folder `commands/` → camelCase
+  base file; folder `flags/` → base file; folder `src/cli/**` → `cli`.
+- file di luar ketiga folder itu (mis. `src/functions/doctor-checks.ts`
+  atau `src/functions/shared/**`) → tidak dievaluasi (rule tak
+  berkeputusan, bukan skip-file).
 
 ### Aturan yang **tidak** diterapkan di v1
 

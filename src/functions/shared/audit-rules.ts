@@ -422,6 +422,71 @@ const functionCamelCase: Rule = {
   },
 };
 
+/**
+ * Penamaan (per-function): folder-based function name prefix (§3a).
+ *
+ * Functions in `src/cli/**` must start with `cli`; functions in
+ * `src/functions/commands/<base>.ts` with the camelCase base name;
+ * functions in `src/functions/flags/<flag>.ts` with the flag name.
+ * Exception: the dispatch handler `handle<Command>` registered in
+ * `COMMAND_HANDLER_EXPORTS` (constants/shared/commands.ts).
+ *
+ * Violation is a **warn** (naming convention, not a hard AGENTS.md
+ * rule) — it does not affect the exit code. Files outside the three
+ * governed folders are not evaluated (the rule simply does not apply).
+ */
+const knownCommandNames = [
+  "create-command",
+  "create-flag",
+  "doctor",
+  "health",
+  "init",
+  "log",
+  "ts-functions",
+  "ts-scan",
+];
+const KNOWN_HANDLERS = new Set(knownCommandNames.map((n) => {
+  const camel = n.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+  return `handle${camel}`;
+}));
+
+/**
+ * Required prefix for a file, derived from its project-relative path.
+ * `undefined` = the §3a prefix rule does not apply to this file.
+ */
+function requiredPrefix(rel: string): string | undefined {
+  if (rel.startsWith("src/cli/") || rel === "src/cli.ts") return "cli";
+  const m = rel.match(/^src\/functions\/(commands|flags)\/([a-z0-9-]+)\.ts$/);
+  if (m === null) return undefined;
+  const kind = m[1];
+  const base = m[2];
+  if (kind === undefined || base === undefined) return undefined;
+  if (kind === "flags") return base;
+  return base.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+}
+
+const functionPrefix: Rule = {
+  slug: "function-prefix",
+  scope: "function",
+  check(rel, _name, scope) {
+    if (scope === undefined) return [];
+    const prefix = requiredPrefix(rel);
+    if (prefix === undefined) return []; // §3a: folder not governed
+    if (scope.name.startsWith(prefix)) return [];
+    if (KNOWN_HANDLERS.has(scope.name)) return []; // dispatch handler
+    return [
+      {
+        rule: "function-prefix",
+        line: scope.startLine,
+        message:
+          `function "${scope.name}" in ${rel} should start with ` +
+          `"${prefix}" (§3a folder-prefix naming, e.g. "${prefix}" + "ParseArgs")`,
+        status: "warn",
+      },
+    ];
+  },
+};
+
 /** Penamaan (per-file): no default export. */
 const explicitExport: Rule = {
   slug: "explicit-export",
@@ -537,6 +602,7 @@ export const AUDIT_RULES: readonly Rule[] = [
   hardcodedConstants,
   fileKebabCase,
   functionCamelCase,
+  functionPrefix,
   explicitExport,
   jsdoc,
   jsdocTags,
