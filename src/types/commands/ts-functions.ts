@@ -4,74 +4,88 @@
  * See docs/id/commands/ts/functions.md §4 "--print (JSON)".
  */
 
-/**
- * Result status of a single audited unit.
- * - `ok`    — all rules passed
- * - `warn`  — not ideal, but not a hard-rule violation
- * - `error` — violates AGENTS.md explicitly (causes exit 1)
- * - `info`  — observation only (not applicable, …)
- */
+/** Status kepatuhan aturan audit. */
 export type AuditStatus = "ok" | "warn" | "error" | "info";
 
-/** One concrete observation inside an audited unit. */
+/**
+ * Detail satu temuan aturan.
+ * Properti opsional menggunakan literal `undefined`-free agar kompatibel
+ * dengan `exactOptionalPropertyTypes: true`.
+ */
 export interface AuditDetail {
-  /** Rule slug that produced this detail (e.g. `no-any`). */
-  rule: string;
-  /** 1-based line number, or `0` when not line-specific. */
-  line: number;
-  /** Human-readable message (not a raw code snippet). */
-  message: string;
+  /** Slug aturan (mis. "jsdoc", "function-prefix", "no-any"). */
+  readonly rule: string;
+  /** Severity spesifik dari temuan ini (bukan hanya status gabungan). */
+  readonly status: AuditStatus;
+  /** Baris absolut 1-based; 0 jika tidak spesifik ke satu baris. */
+  readonly line: number;
+  /** Pesan singkat & actionable. */
+  readonly message: string;
 }
 
-/**
- * Audit result for a single **function** — the per-function unit.
- * `details` holds findings from the **function-scoped** rules only
- * (tipe, I/O, penamaan, dokumentasi, state); file-scoped rules live
- * in the parent report's `moduleDetails`.
- */
+/** Temuan audit untuk satu function declaration / arrow function. */
 export interface AuditFunctionFinding {
-  /** Name of the function. */
-  func: string;
-  /** 1-based line of the function declaration. */
-  startLine: number;
-  /** 1-based line of the function's closing delimiter (end of block). */
-  endLine: number;
-  /** Highest-severity status across this function's rules. */
-  status: AuditStatus;
-  /** Function-scoped rule findings. Empty array when status is `ok`. */
-  details: AuditDetail[];
+  /** Nama function. */
+  readonly name: string;
+  /** Baris deklarasi (1-based, langsung dari ts-scan). */
+  readonly startLine: number;
+  /** Baris akhir blok (1-based, langsung dari ts-scan). */
+  readonly endLine: number;
+  /** Penanda opsional hanya ditulis jika true (hemat JSON). */
+  readonly exported?: true;
+  readonly isAsync?: true;
+  readonly isArrow?: true;
+  /** Status terburuk dari `details`. */
+  readonly status: AuditStatus;
+  /** Hanya ada bila terdapat temuan (di-omit bila `status === "ok"`). */
+  readonly details?: readonly AuditDetail[];
+}
+
+/** Laporan audit per file TypeScript. */
+export interface AuditFileReport {
+  /** Path relatif POSIX terhadap project root. */
+  readonly file: string;
+  /** Status terburuk dari `moduleDetails` dan `functions`. */
+  readonly status: AuditStatus;
+  /** Temuan aturan level-file (di-omit bila kosong). */
+  readonly moduleDetails?: readonly AuditDetail[];
+  /** Daftar temuan per function. */
+  readonly functions: readonly AuditFunctionFinding[];
+}
+
+/** Ringkasan hitungan status untuk kebutuhan CI / AI agent. */
+export interface AuditSummary {
+  readonly files: number;
+  readonly functions: number;
+  readonly ok: number;
+  readonly warn: number;
+  readonly error: number;
+  readonly info: number;
 }
 
 /**
- * Audit result for a **file**: the unit of the `--print`/`--save`
- * JSON output (`AuditFileReport[]`). One report per file that has
- * at least one function declaration — files without any function
- * declaration are dropped from the report list (§1 Granularitas).
- *
- * `status` = worst of `moduleDetails` ∪ every `functions[].status`.
+ * Envelope JSON utama untuk `--print` dan `--save`
+ * (`.output/ts-functions_<folder>.json`).
  */
-export interface AuditFileReport {
-  /** Path relative to the project root, e.g. `src/functions/scan.ts`. */
-  file: string;
-  /** File-level worst status. */
-  status: AuditStatus;
-  /** File-scoped rule findings (konvensi modul & konstanta). Empty when none. */
-  moduleDetails: AuditDetail[];
-  /** Per-function findings, in source order. */
-  functions: AuditFunctionFinding[];
+export interface TsFunctionsJsonOutput {
+  /** Folder target scan (mis. "src" atau "src/functions"). */
+  readonly root: string;
+  /** Ringkasan cepat tanpa perlu iterasi seluruh `reports`. */
+  readonly summary: AuditSummary;
+  /** Daftar laporan per file (file tanpa function tidak dimasukkan). */
+  readonly reports: readonly AuditFileReport[];
 }
 
-/** Parsed arguments for the `zhi ts-functions` subcommand. */
+/** Flag lokal command `zhi ts-functions`. */
 export interface AuditFunctionsFlags {
-  print: boolean;
-  save: boolean;
+  readonly print: boolean;
+  readonly save: boolean;
   /**
    * Subdirectory to auto-scan before auditing
    * (docs/id/commands/ts/functions.md §4a).
-   * `undefined` = flag not given → legacy `.output/scan-file.json` path.
-   * `--folder` without a value defaults to `"src"` (DEFAULT_SCAN_FOLDER,
-   * same as ts-scan §5.1 folder.md).
+   * `undefined` = flag tidak diberikan → USAGE (Fix #23).
+   * `--folder` tanpa nilai default `"src"` (DEFAULT_SCAN_FOLDER).
    */
-  folder: string | undefined;
-  unknown: string[];
+  readonly folder: string | undefined;
+  readonly unknown: readonly string[];
 }

@@ -16,8 +16,10 @@ import { scanFiles } from "./ts-scan.js";
 import type {
   AuditFileReport,
   AuditFunctionFinding,
+  AuditSummary,
   AuditStatus,
   AuditFunctionsFlags,
+  TsFunctionsJsonOutput,
 } from "../../types/commands/ts-functions.js";
 
 /**
@@ -29,23 +31,21 @@ import type {
 export function parseAuditFunctionsArgs(
   argv: readonly string[],
 ): AuditFunctionsFlags {
-  const flags: AuditFunctionsFlags = {
-    print: false,
-    save: false,
-    folder: undefined,
-    unknown: [],
-  };
+  let print = false;
+  let save = false;
+  let folder: string | undefined = undefined;
+  const unknown: string[] = [];
 
   let i = 0;
   while (i < argv.length) {
     const arg = argv[i] as string;
     switch (arg) {
       case "--print":
-        flags.print = true;
+        print = true;
         i += 1;
         break;
       case "--save":
-        flags.save = true;
+        save = true;
         i += 1;
         break;
       case "--folder": {
@@ -55,25 +55,25 @@ export function parseAuditFunctionsArgs(
         //   --folder ""       → USAGE: explicit empty value is not valid
         const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
         if (next === undefined || next.startsWith("-")) {
-          flags.folder = DEFAULT_SCAN_FOLDER;
+          folder = DEFAULT_SCAN_FOLDER;
           i += 1;
         } else if (next === "") {
-          flags.unknown.push("--folder");
-          flags.unknown.push(next);
+          unknown.push("--folder");
+          unknown.push(next);
           i += 2;
         } else {
-          flags.folder = next;
+          folder = next;
           i += 2;
         }
         break;
       }
       default:
-        flags.unknown.push(arg);
+        unknown.push(arg);
         i += 1;
     }
   }
 
-  return flags;
+  return { print, save, folder, unknown };
 }
 
 /**
@@ -114,12 +114,12 @@ function formatFindingLine(
   isFirstFunctionOfReport: boolean,
 ): string {
   const label = `[${finding.status}]`.padEnd(LABEL_WIDTH);
-  const target = `${report.file} · ${finding.func}`.padEnd(TARGET_WIDTH);
+  const target = `${report.file} · ${finding.name}`.padEnd(TARGET_WIDTH);
   const slugs = new Set(
-    finding.details.map((d) => d.rule),
+    (finding.details ?? []).map((d) => d.rule),
   );
   if (isFirstFunctionOfReport) {
-    for (const d of report.moduleDetails) slugs.add(d.rule);
+    for (const d of report.moduleDetails ?? []) slugs.add(d.rule);
   }
   const rules =
     slugs.size > 0
@@ -128,22 +128,36 @@ function formatFindingLine(
   return `  ${label} ${target} ${rules}`;
 }
 
-function summarizeStatuses(
+/**
+ * Builds the `AuditSummary` block of the `TsFunctionsJsonOutput`
+ * envelope (docs §4 `--print`): per-function status counts plus the
+ * total function/file counts. The status counts follow the text
+ * summary line semantics (§1): one count per function finding.
+ */
+function buildSummary(
   reports: readonly AuditFileReport[],
-): { ok: number; warn: number; error: number; info: number } {
+): AuditSummary {
   const counts: Record<AuditStatus, number> = {
     ok: 0,
     warn: 0,
     error: 0,
     info: 0,
   };
-  // Per-function units are what's counted in the summary line (§1).
+  let totalFunctions = 0;
   for (const r of reports) {
+    totalFunctions += r.functions.length;
     for (const f of r.functions) {
       counts[f.status] += 1;
     }
   }
-  return counts;
+  return {
+    files: reports.length,
+    functions: totalFunctions,
+    ok: counts.ok,
+    warn: counts.warn,
+    error: counts.error,
+    info: counts.info,
+  };
 }
 
 /** Total function count across reports. */
@@ -230,10 +244,15 @@ export async function handleAuditFunctions(
     if (report !== null) reports.push(report);
   }
 
-  const summary = summarizeStatuses(reports);
+  const summary = buildSummary(reports);
+  const output: TsFunctionsJsonOutput = {
+    root: flags.folder,
+    summary,
+    reports,
+  };
 
   if (flags.print) {
-    console.log(JSON.stringify(reports, null, 2));
+    console.log(JSON.stringify(output, null, 2));
   } else {
     // Text: one line per function (§1 Granularitas), grouped by file.
     for (const r of reports) {
@@ -263,7 +282,7 @@ export async function handleAuditFunctions(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile(auditSaveName(flags.folder), reports);
+      saved = saveJsonFile(auditSaveName(flags.folder), output);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi ts-functions] could not save to .output/: ${message}`);

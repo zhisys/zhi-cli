@@ -48,6 +48,8 @@ export interface FunctionScope {
   startLine: number;
   endLine: number;
   exported: boolean;
+  isAsync: boolean;
+  isArrow: boolean;
 }
 
 export type RuleScope = "function" | "file";
@@ -181,15 +183,36 @@ export function extractFunctions(content: string): FunctionScope[] {
   // (optionally prefixed by `export`/`async`). This rejects both nested
   // function expressions and the word "function" appearing inside string
   // literals (which are always indented, e.g. inside a regex or doc).
-  const re = /^(?:export\s+(?:async\s+)?)?function\s+([A-Za-z_$][\w$]*)\s*\(/gm;
+  //
+  // Two shapes are captured (docs/id/commands/ts/functions.md §4 `--print`):
+  //   - function declaration: `[export] [async] function name(`
+  //   - arrow constant:       `[export] [async] const name = (…) =>` /
+  //                           `[export] const name = async (…) =>`
+  //   - single-param arrow:   `[export] [async] const name = x =>`
+  //
+  // Multi-line: `.` never crosses a newline, so `[^)\n]` and `[^=\n]`
+  // keep matches on a single line. A newline inside the matched text
+  // makes `startLine` off by one — but those lines cannot be the
+  // top-level declaration lines the rule targets, so it is safe.
+  const re = /^(?:export\s+)?(?:(async)\s+)?(?:function\s+([A-Za-z_$][\w$]*)\s*\(|const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:(async)\s+)?\([^)\n]*\)\s*=>|const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:(async)\s+)?[A-Za-z_$][\w$]*\s*=>)/gm;
   const out: FunctionScope[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(content)) !== null) {
     const decl = m[0];
-    const name = m[1] as string;
+    const name = (m[2] ?? m[3] ?? m[5]) as string;
+    if (name === undefined) continue;
     const exported = decl.startsWith("export");
+    const isAsync = (m[1] ?? m[4] ?? m[6]) !== undefined;
+    const isArrow = m[3] !== undefined || m[5] !== undefined;
     const startLine = content.slice(0, m.index).split("\n").length; // 1-based
-    out.push({ name, startLine, endLine: findFunctionEnd(lines, startLine), exported });
+    out.push({
+      name,
+      startLine,
+      endLine: findFunctionEnd(lines, startLine),
+      exported,
+      isAsync,
+      isArrow,
+    });
   }
   return out;
 }
@@ -414,7 +437,7 @@ const functionCamelCase: Rule = {
     return [
       {
         rule: "function-camelcase",
-        line: scope.startLine,
+        line: 1, // slice-relative: declaration is always line 1 of the slice
         message: `function "${scope.name}" is not camelCase`,
         status: "error",
       },
@@ -477,7 +500,7 @@ const functionPrefix: Rule = {
     return [
       {
         rule: "function-prefix",
-        line: scope.startLine,
+        line: 1, // slice-relative: declaration is always line 1 of the slice
         message:
           `function "${scope.name}" in ${rel} should start with ` +
           `"${prefix}" (§3a folder-prefix naming, e.g. "${prefix}" + "ParseArgs")`,
@@ -557,7 +580,7 @@ const jsdocTags: Rule = {
       return [
         {
           rule: "jsdoc-tags",
-          line: scope.startLine,
+          line: 1, // slice-relative: declaration is always line 1 of the slice
           message: `${scope.name}: ${issues.join(", ")}`,
           status: "warn",
         },
@@ -629,7 +652,7 @@ function jsdocHitsFor(
     return [
       {
         rule: "jsdoc",
-        line: scope.startLine,
+        line: 1, // slice-relative: declaration is always line 1 of the slice
         message: `exported function "${name}" has no JSDoc`,
         status: "error",
       },
@@ -687,7 +710,13 @@ export function auditFile(
     for (const rule of AUDIT_RULES) {
       if (rule.scope !== "function") continue;
       if (rule.slug === "jsdoc") {
-        if (fn.exported) hits.push(...jsdocHitsFor(fn.name, fn, fileLines));
+        // `jsdocHitsFor` returns slice-relative lines (1 = declaration
+        // line) like every other function-scoped rule.
+        if (fn.exported) {
+          for (const h of jsdocHitsFor(fn.name, fn, fileLines)) {
+            hits.push({ ...h, line: h.line === 0 ? 0 : sliceStart + h.line });
+          }
+        }
         continue;
       }
       for (const h of rule.check(rel, name, fn, slice)) {
@@ -702,13 +731,34 @@ export function auditFile(
       if (STATUS_RANK[h.status] > STATUS_RANK[status]) status = h.status;
     }
 
-    return {
-      func: fn.name,
+    // Optional markers only written when true (hemat JSON, §4).
+    const finding: {
+      name: string;
+      startLine: number;
+      endLine: number;
+      exported?: true;
+      isAsync?: true;
+      isArrow?: true;
+      status: AuditStatus;
+      details?: AuditDetail[];
+    } = {
+      name: fn.name,
       startLine: fn.startLine,
       endLine: fn.endLine,
       status,
-      details: hits.map((h) => ({ rule: h.rule, line: h.line, message: h.message })),
     };
+    if (fn.exported) finding.exported = true;
+    if (fn.isAsync) finding.isAsync = true;
+    if (fn.isArrow) finding.isArrow = true;
+    if (hits.length > 0) {
+      finding.details = hits.map((h) => ({
+        rule: h.rule,
+        status: h.status,
+        line: h.line,
+        message: h.message,
+      }));
+    }
+    return finding;
   });
 
   // --- File status = worst of moduleDetails ∪ all functionFindings.
@@ -720,14 +770,23 @@ export function auditFile(
     if (STATUS_RANK[ff.status] > STATUS_RANK[fileStatus]) fileStatus = ff.status;
   }
 
-  return {
+  const report: {
+    file: string;
+    status: AuditStatus;
+    moduleDetails?: AuditDetail[];
+    functions: typeof functionFindings;
+  } = {
     file: rel,
     status: fileStatus,
-    moduleDetails: moduleHits.map((h) => ({
-      rule: h.rule,
-      line: h.line,
-      message: h.message,
-    })),
     functions: functionFindings,
   };
+  if (moduleHits.length > 0) {
+    report.moduleDetails = moduleHits.map((h) => ({
+      rule: h.rule,
+      status: h.status,
+      line: h.line,
+      message: h.message,
+    }));
+  }
+  return report;
 }
