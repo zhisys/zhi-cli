@@ -1,0 +1,25 @@
+/**
+ * Types for `zhi create-flag` — scaffold a new flag.
+ * Type-only module: no runtime values.
+ * See docs/id/commands/create/flag.md §2.
+ */
+
+/** Parsed arguments for the `zhi create-flag` subcommand. */
+export interface CreateFlagFlags {
+  /** The kebab-case flag base name to scaffold (without `--`). */
+  name: string | undefined;
+  /** Optional target command base name (`--command <cmd>`). */
+  command: string | undefined;
+  print: boolean;
+  save: boolean;
+  force: boolean;
+  unknown: string[];
+}
+
+/** JSON shape for `--print` / `--save` output (flag.md §2 decision #7). */
+export interface CreateFlagJsonOutput {
+  flag: string;
+  created: string[];
+  updated: string[];
+  skipped: boolean;
+}

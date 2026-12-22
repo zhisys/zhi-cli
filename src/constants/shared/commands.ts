@@ -14,6 +14,7 @@ import type { FlagBaseName } from "./flags.js";
  */
 export const COMMAND_BASE_NAMES = [
   "create-command",
+  "create-flag",
   "doctor",
   "health",
   "init",
@@ -77,6 +78,7 @@ export interface CommandFlagCombination {
  */
 export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
   "create-command": "handleCreateCommand",
+  "create-flag": "handleCreateFlag",
   doctor: "handleDoctor",
   health: "handleHealth",
   init: "handleInit",
@@ -102,6 +104,16 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
     command: "create-command",
     description:
       "Scaffold a new subcommand (3 placeholder modules + COMMAND_BASE_NAMES/COMMAND_FLAG_MATRIX update)",
+    flags: [
+      { flag: "force" },
+      { flag: "print" },
+      { flag: "save" },
+    ],
+  },
+  {
+    command: "create-flag",
+    description:
+      "Scaffold a new flag (3 placeholder modules + proposal doc + IMPLEMENTED_FLAGS update)",
     flags: [
       { flag: "force" },
       { flag: "print" },

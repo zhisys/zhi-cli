@@ -1,6 +1,7 @@
 # Proposal: `zhi create-flag` — Scaffold Flag Baru
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** (v1, 2026-12-22) — scaffold 3 placeholder
+> + proposal doc `docs/id/flags/<name>.md` + update `IMPLEMENTED_FLAGS`.
 > Dibuat: 2026-12-22.
 
 ## 1. Ringkasan

@@ -31,6 +31,7 @@ import { parseFlags } from "../functions/shared/parse-flags.js";
 // wiring lives here, resolved by name via COMMAND_HANDLER_EXPORTS.
 // Each command module exports exactly one handler (see run field docs).
 import * as createCommandModule from "../functions/commands/create-command.js";
+import * as createFlagModule from "../functions/commands/create-flag.js";
 import * as doctorModule from "../functions/commands/doctor.js";
 import * as healthModule from "../functions/commands/health.js";
 import * as initModule from "../functions/commands/init.js";
@@ -48,6 +49,7 @@ type Handler = (a: readonly string[]) => Promise<ExitCode>;
 // returns undefined for missing modules → "Unknown command" until then.
 const MODULES: Partial<Record<CommandBaseName, unknown>> = {
   "create-command": createCommandModule,
+  "create-flag": createFlagModule,
   doctor: doctorModule,
   health: healthModule,
   init: initModule,
