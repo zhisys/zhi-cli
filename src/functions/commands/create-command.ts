@@ -20,7 +20,7 @@ import {
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
+import { saveTextFile } from "../flags/print.js";
 import type {
   CreateCommandFlags,
   CreateCommandJsonOutput,
@@ -201,7 +201,7 @@ function updateCommandsTs(root: string, name: string, flags: readonly string[]):
     const flagsEntries =
       flags.length > 0
         ? flags.map((f) => `      { flag: "${f}" },`).join("\n")
-        : `      { flag: "print" },\n      { flag: "save" },`;
+        : `      { flag: "print" },\n      { flag: "json" },\n      { flag: "save" },`;
     const row =
       `  {\n` +
       `    command: "${name}",\n` +
@@ -268,6 +268,7 @@ export function parseCreateCommandArgs(argv: readonly string[]): CreateCommandFl
   const flags: CreateCommandFlags = {
     name: undefined,
     print: false,
+    json: false,
     save: false,
     force: false,
     extraFlags: [],
@@ -277,9 +278,10 @@ export function parseCreateCommandArgs(argv: readonly string[]): CreateCommandFl
   let positionalSet = false;
   for (const arg of argv) {
     if (arg === "--print") { flags.print = true; continue; }
+    if (arg === "--json")  { flags.json = true; continue; }
     if (arg === "--save")  { flags.save = true; continue; }
     if (arg === "--force") { flags.force = true; continue; }
-    if (arg.startsWith("--") && !arg.startsWith("--print") && !arg.startsWith("--save") && !arg.startsWith("--force")) {
+    if (arg.startsWith("--") && !arg.startsWith("--print") && !arg.startsWith("--save") && !arg.startsWith("--force") && !arg.startsWith("--json")) {
       // --<flag> passed as an optional flag to attach to the command matrix
       const flagName = arg.slice(2);
       flags.extraFlags.push(flagName);
@@ -307,7 +309,7 @@ export async function handleCreateCommand(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-command] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi create-command <name> [--force] [--print] [--save] [--<flag>…]`,
+        `\n  Usage: zhi create-command <name> [--force] [--print] [--json] [--save] [--<flag>…]`,
     );
     return ExitCode.USAGE;
   }
@@ -316,7 +318,7 @@ export async function handleCreateCommand(
   if (name === undefined) {
     console.error(
       `[zhi create-command] Missing required argument: <name>\n` +
-        `  Usage: zhi create-command <name> [--force] [--print] [--save]`,
+        `  Usage: zhi create-command <name> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -451,8 +453,9 @@ export async function handleCreateCommand(
     flags: flags.extraFlags,
   };
 
-  if (flags.print) {
-    console.log(JSON.stringify(output, null, 2));
+  if (flags.print || flags.json) {
+    // v2 (Fix #34): compact single-line JSON.
+    console.log(JSON.stringify(output));
   } else {
     for (const f of created)  console.log(`  [created] ${f}`);
     for (const f of skipped)  console.log(`  [skip]    ${f}`);
@@ -469,7 +472,7 @@ export async function handleCreateCommand(
   }
 
   if (flags.save) {
-    const saved = saveJsonFile("create-command.json", output);
+    const saved = saveTextFile("create-command.txt", output);
     if (saved === undefined) {
       console.error("[zhi create-command] no project root; nothing saved to .output/");
       return ExitCode.FAIL;

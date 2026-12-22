@@ -4,6 +4,7 @@
 > §4a (suffix nama file berdasarkan `--folder`): **TERIMPLEMENTASI** (Fix #9, 2026-12-22).
 > Dibuat: 2026-12-21. Diupdate: 2026-12-22 (§4a implemented; `--root` & `--paths` dihapus — Fix #23;
 > `ts-scan-paths*.json` tak ada lagi; `ts-functions` wajib `--folder`).
+> Diupdate: 2026-12-23 (Fix #34: `--save` v2 → `.txt` compact, bukan `.json` indent).
 
 ## 1. Konteks
 
@@ -28,7 +29,7 @@ perlu menangkap stdout.
 |---|---|---|
 | 1 | Apakah `--save` flag **global** atau **per-subcommand**? | **Per-subcommand** (bukan global), sama persis dengan `--print`. Alasan di §3. |
 | 2 | `--save` menyimpan format apa? | **JSON, persis seperti bentuk `--print`** — `zhi log --save` → `LogEntry[]`, `zhi ts-scan --save` → `ScanFileJsonOutput` (satu-satunya output mode sejak Fix #23); `zhi doctor --save` → `DoctorCheck[]`. _Note: `zhi ts-scan --paths --save` → `string[]` dihapus 2026-12-22 (Fix #23); `--paths` tak ada lagi._ Aturan v1: *JSON yang disimpan harus identik dengan JSON yang dicetak `--print` pada mode yang sama*. |
-| 3 | Nama file tujuan? | **Nama tetap per-subcommand**: `.output/log.json`, `.output/ts-scan.json` (nama subcommand, `:` diganti `-` agar legal di Windows/NTFS). Ditulis ulang (overwrite) setiap kali dijalankan. **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan folder: `--folder src` → `.output/ts-scan_src.json`; `--folder src/functions` → `.output/ts-scan_src_functions.json` (slash diganti underscore; lihat §4a). |
+| 3 | Nama file tujuan? | **v1:** `.output/log.json`, `.output/ts-scan.json` (nama subcommand, `:` diganti `-`). **v2 (Fix #34, 2026-12-23):** `.output/log.txt`, `.output/ts-scan.txt`, `.output/doctor.txt`, dst. — semua `.json` → `.txt` (compact, single-line JSON inside). Ditulis ulang (overwrite) setiap kali dijalankan. **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan folder: `--folder src` → `.output/ts-scan_src.txt`; `--folder src/functions` → `.output/ts-scan_src_functions.txt` (slash diganti underscore; lihat §4a). |
 | 4 | Apakah `--save` mengubah keluaran **stdout**? | **Tidak** — stdout tetap perilaku default (teks) atau `--print` (JSON) seperti biasa. `--save` adalah *efek samping tambahan*, bukan pengganti. |
 | 5 | Apakah `--save` mengubah exit code? | **Tidak** untuk keberhasilan normal — tetap `OK`. Kegagalan penulisan file (mis. izin filesystem) → `FAIL` (1), bukan `USAGE`. |
 | 6 | Bagaimana jika tidak ada data (mis. `ts-scan` tanpa kecocokan)? | **File tetap ditulis** berisi `[]` (array kosong), exit tetap `OK` — konsumen boleh mengandalkan file-nya pasti ada setelah command sukses. |

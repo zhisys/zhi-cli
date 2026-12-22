@@ -25,6 +25,8 @@ export interface HealthCheck {
 /** Parsed arguments for the `zhi health` subcommand. */
 export interface HealthFlags {
   print: boolean;
+  /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
+  json: boolean;
   save: boolean;
   /**
    * Auto-repair mode (docs/id/proposals/flags/fix.md): create placeholder

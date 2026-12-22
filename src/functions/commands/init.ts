@@ -22,7 +22,6 @@ import {
   GITIGNORE_RECOMMENDED,
 } from "../../constants/shared/gitignore-entries.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
 import type { InitFlags, InitStep } from "../../types/commands/init.js";
 import type { ZhiManifest, ZhiProjectKind } from "../../types/shared/manifest.js";
 
@@ -348,6 +347,7 @@ export function runInit(cwd: string = process.cwd()): InitStep[] {
 export function parseInitArgs(argv: readonly string[]): InitFlags {
   const flags: InitFlags = {
     print: false,
+    json: false,
     unknown: [],
   };
 
@@ -355,6 +355,9 @@ export function parseInitArgs(argv: readonly string[]): InitFlags {
     switch (arg) {
       case "--print":
         flags.print = true;
+        break;
+      case "--json":
+        flags.json = true;
         break;
       default:
         flags.unknown.push(arg);
@@ -405,7 +408,7 @@ export async function handleInit(argv: readonly string[]): Promise<ExitCode> {
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi init] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi init [--print]`,
+        `\n  Usage: zhi init [--print] [--json]`,
     );
     return ExitCode.USAGE;
   }
@@ -413,8 +416,9 @@ export async function handleInit(argv: readonly string[]): Promise<ExitCode> {
   const steps = runInit();
   const summary = summarize(steps);
 
-  if (flags.print) {
-    console.log(JSON.stringify(steps, null, 2));
+  if (flags.print || flags.json) {
+    // v2 (Fix #34): compact single-line JSON.
+    console.log(JSON.stringify(steps));
   } else {
     for (const step of steps) {
       console.log(formatStepLine(step));

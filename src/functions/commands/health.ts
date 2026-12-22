@@ -26,7 +26,7 @@ import {
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
+import { saveTextFile } from "../flags/print.js";
 import type { HealthCheck, HealthFlags, HealthStatus } from "../../types/commands/health.js";
 
 // ---------------------------------------------------------------------------
@@ -1225,6 +1225,7 @@ export function parseHealthArgs(argv: readonly string[]): HealthFlags {
   const flags: HealthFlags = {
     fix: false,
     print: false,
+    json: false,
     save: false,
     unknown: [],
   };
@@ -1234,6 +1235,7 @@ export function parseHealthArgs(argv: readonly string[]): HealthFlags {
     switch (arg) {
       case "--fix": flags.fix = true; i += 1; break;
       case "--print": flags.print = true; i += 1; break;
+      case "--json": flags.json = true; i += 1; break;
       case "--save": flags.save = true; i += 1; break;
       default: flags.unknown.push(arg); i += 1;
     }
@@ -1249,7 +1251,7 @@ export async function handleHealth(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi health] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi health [--fix] [--print] [--save]`,
+        `\n  Usage: zhi health [--fix] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -1265,8 +1267,9 @@ export async function handleHealth(
     error: checks.filter((c) => c.status === "error").length,
   };
 
-  if (flags.print) {
-    console.log(JSON.stringify(checks, null, 2));
+  if (flags.print || flags.json) {
+    // v2 (Fix #34): compact single-line JSON.
+    console.log(JSON.stringify(checks));
   } else {
     for (const c of checks) {
       console.log(`[${c.status.padEnd(5)}]  ${c.id.padEnd(16)} ${c.detail ?? ""}`);
@@ -1275,7 +1278,7 @@ export async function handleHealth(
 
   if (flags.save) {
     try {
-      const saved = saveJsonFile("health.json", checks);
+      const saved = saveTextFile("health.txt", checks);
       if (saved === undefined) {
         console.error("[zhi health] no project root found; nothing saved to .output/");
       } else {

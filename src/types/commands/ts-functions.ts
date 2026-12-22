@@ -79,6 +79,8 @@ export interface TsFunctionsJsonOutput {
 /** Flag lokal command `zhi ts-functions`. */
 export interface AuditFunctionsFlags {
   readonly print: boolean;
+  /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
+  readonly json: boolean;
   readonly save: boolean;
   /**
    * Subdirectory to auto-scan before auditing

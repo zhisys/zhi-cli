@@ -16,7 +16,7 @@ import path from "node:path";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER, SCAN_IGNORED_DIR_NAMES } from "../../constants/commands/ts-scan.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
+import { saveTextFile } from "../flags/print.js";
 import type {
   ScanOptions,
   ScanResult,
@@ -425,6 +425,8 @@ export interface ScanFileFlags {
   file: string | undefined;
   limit: number | undefined;
   print: boolean;
+  /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
+  json: boolean;
   save: boolean;
   unknown: string[];
 }
@@ -435,6 +437,7 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
     file: undefined,
     limit: undefined,
     print: false,
+    json: false,
     save: false,
     unknown: [],
   };
@@ -445,6 +448,10 @@ export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
     switch (arg) {
       case "--print":
         flags.print = true;
+        i += 1;
+        break;
+      case "--json":
+        flags.json = true;
         i += 1;
         break;
       case "--save":
@@ -585,28 +592,28 @@ function mapScanError(message: string): ExitCode {
 /**
  * Builds the `.output/` file name for `--save` on `zhi ts-scan`
  * (docs/id/proposals/flags/save.md §4a):
- *   no `--folder`               → `ts-scan.json`
- *   `--folder src/functions`   → `ts-scan_src_functions.json`
+ *   no `--folder`               → `ts-scan.txt`
+ *   `--folder src/functions`   → `ts-scan_src_functions.txt`
  * Slash separators (`/` and `\`) become underscores.
  * (Update 2026-12-22: base name `scan-file` → `ts-scan`, mengikuti
  * rename command Fix #18 — nama file kini memakai nama command-nya,
  * bukan nama modul lama `scan-file.ts`.)
  */
 function scanSaveName(folder: string | undefined): string {
-  if (folder === undefined) return "ts-scan.json";
+  if (folder === undefined) return "ts-scan.txt";
   const suffix = folder.split(/[\\/]/).join("_");
-  return `ts-scan_${suffix}.json`;
+  return `ts-scan_${suffix}.txt`;
 }
 
 /**
  * `--save` file name when `--file <path>` is active
  * (docs/id/proposals/flags/file.md §9): suffix from the file's basename.
- *   `--file src/functions/commands/ts-scan.ts` → `ts-scan_ts-scan.json`
+ *   `--file src/functions/commands/ts-scan.ts` → `ts-scan_ts-scan.txt`
  */
 function scanFileSaveName(file: string): string {
   const base = file.split(/[\\/]/).pop() ?? file;
   const stem = base.replace(/\.[^.]+$/, "");
-  return `ts-scan_${stem}.json`;
+  return `ts-scan_${stem}.txt`;
 }
 
 export async function handleScanFile(
@@ -617,7 +624,7 @@ export async function handleScanFile(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi ts-scan] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--save]`,
+        `\n  Usage: zhi ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -686,8 +693,9 @@ export async function handleScanFile(
       files,
     };
 
-    if (flags.print) {
-      console.log(JSON.stringify(output, null, 2));
+    if (flags.print || flags.json) {
+      // v2 (Fix #34): compact single-line JSON.
+      console.log(JSON.stringify(output));
     } else {
       if (files.length > 0) {
         const entry = files[0] as ScannedFileSymbols;
@@ -709,7 +717,7 @@ export async function handleScanFile(
     if (flags.save) {
       let saved: string | undefined;
       try {
-        saved = saveJsonFile(scanFileSaveName(flags.file), output);
+        saved = saveTextFile(scanFileSaveName(flags.file), output);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi ts-scan] could not save to .output/: ${message}`);
@@ -799,8 +807,9 @@ export async function handleScanFile(
       return ExitCode.OK;
     }
 
-    if (flags.print) {
-      console.log(JSON.stringify(output, null, 2));
+    if (flags.print || flags.json) {
+      // v2 (Fix #34): compact single-line JSON.
+      console.log(JSON.stringify(output));
     } else {
       // Text mode: one block per file
       for (const entry of files) {
@@ -830,7 +839,7 @@ export async function handleScanFile(
           flags.file !== undefined
             ? scanFileSaveName(flags.file)
             : scanSaveName(flags.folder);
-        saved = saveJsonFile(saveName, output);
+        saved = saveTextFile(saveName, output);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[zhi ts-scan] could not save to .output/: ${message}`);

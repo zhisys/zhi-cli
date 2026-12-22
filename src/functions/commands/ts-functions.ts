@@ -10,7 +10,7 @@ import path from "node:path";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { DEFAULT_SCAN_FOLDER } from "../../constants/commands/ts-scan.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
+import { saveTextFile } from "../flags/print.js";
 import { auditFile } from "../shared/audit-rules.js";
 import { scanFiles } from "./ts-scan.js";
 import type {
@@ -32,6 +32,7 @@ export function parseAuditFunctionsArgs(
   argv: readonly string[],
 ): AuditFunctionsFlags {
   let print = false;
+  let json = false;
   let save = false;
   let folder: string | undefined = undefined;
   let file: string | undefined = undefined;
@@ -43,6 +44,10 @@ export function parseAuditFunctionsArgs(
     switch (arg) {
       case "--print":
         print = true;
+        i += 1;
+        break;
+      case "--json":
+        json = true;
         i += 1;
         break;
       case "--save":
@@ -94,15 +99,15 @@ export function parseAuditFunctionsArgs(
     }
   }
 
-  return { print, save, folder, file, unknown };
+  return { print, json, save, folder, file, unknown };
 }
 
 /**
  * Builds the `.output/` file name for `--save`, appending a `--folder`
  * suffix when active (docs/id/proposals/flags/save.md §4a):
- *   `--folder src/functions` → `audit-functions_src_functions.json`
- *   `--folder` (default)     → `audit-functions_src.json`
- * No `--folder`             → `audit-functions.json` (legacy, unchanged).
+ *   `--folder src/functions` → `audit-functions_src_functions.txt`
+ *   `--folder` (default)     → `audit-functions_src.txt`
+ * No `--folder`             → `audit-functions.txt` (legacy, unchanged).
  * Slash separators (both `/` and `\` for Windows) become underscores.
  */
 function auditSaveName(folder: string | undefined): string {
@@ -110,20 +115,20 @@ function auditSaveName(folder: string | undefined): string {
   // lama (`audit-functions`) — konsisten dengan rename command Fix #18
   // & aturan `docs/id/proposals/flags/save.md` §4 (nama file = nama command,
   // `:`/`-` disesuaikan agar legal di Windows/NTFS).
-  if (folder === undefined) return "ts-functions.json";
+  if (folder === undefined) return "ts-functions.txt";
   const suffix = folder.split(/[\\/]/).join("_");
-  return `ts-functions_${suffix}.json`;
+  return `ts-functions_${suffix}.txt`;
 }
 
 /**
  * `--save` file name when `--file <path>` is active
  * (docs/id/proposals/flags/file.md §9): suffix from the file's basename.
- *   `--file src/functions/commands/ts-scan.ts` → `ts-functions_ts-scan.json`
+ *   `--file src/functions/commands/ts-scan.ts` → `ts-functions_ts-scan.txt`
  */
 function auditFileSaveName(file: string): string {
   const base = file.split(/[\\/]/).pop() ?? file;
   const stem = base.replace(/\.[^.]+$/, "");
-  return `ts-functions_${stem}.json`;
+  return `ts-functions_${stem}.txt`;
 }
 
 // ---------------------------------------------------------------------------
@@ -209,7 +214,7 @@ export async function handleAuditFunctions(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi ts-functions] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi ts-functions [--print] [--save] [--folder <dir>] [--file <path>]`,
+        `\n  Usage: zhi ts-functions [--print] [--json] [--save] [--folder <dir>] [--file <path>]`,
     );
     return ExitCode.USAGE;
   }
@@ -325,8 +330,9 @@ export async function handleAuditFunctions(
     reports,
   };
 
-  if (flags.print) {
-    console.log(JSON.stringify(output, null, 2));
+  if (flags.print || flags.json) {
+    // v2 (Fix #34): compact single-line JSON.
+    console.log(JSON.stringify(output));
   } else {
     // Text: one line per function (§1 Granularitas), grouped by file.
     for (const r of reports) {
@@ -360,7 +366,7 @@ export async function handleAuditFunctions(
         flags.file !== undefined
           ? auditFileSaveName(flags.file)
           : auditSaveName(flags.folder);
-      saved = saveJsonFile(saveName, output);
+      saved = saveTextFile(saveName.replace(/\.json$/, ".txt"), output);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi ts-functions] could not save to .output/: ${message}`);

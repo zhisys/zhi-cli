@@ -3,14 +3,14 @@
  * See docs/id/proposals/commands/ai.md.
  *
  * v1 subcommands:
- *   `zhi ai setup [--folder <dir>] [--print] [--save]`
+ *   `zhi ai setup [--folder <dir>] [--print] [--json] [--save]`
  *     Prepares the repo for AI consumption:
  *       1. verifies `ts-functions`/`ts-scan` envelopes are parseable
  *       2. verifies `.zhi.json` has an `ai` block and `.env` has `AI_API_KEY`
  *       3. writes `.zhi/ai.json` (state)
- *       4. writes `.output/ai-context.json` (entrypoint snapshot)
+ *       4. writes `.output/ai-context.txt` (entrypoint snapshot)
  *
- *   `zhi ai test [--print] [--save]`
+ *   `zhi ai test [--print] [--json] [--save]`
  *     Runs 5 deterministic checks + 1 real LLM call (`llm-echo` via
  *     the `openai` package). The echo check is skipped (not failed) when
  *     `AI_API_KEY` is absent, so key-less CI still passes.
@@ -30,7 +30,7 @@ import {
   AI_DEFAULT_CONFIG,
 } from "../../constants/commands/ai.js";
 import { findProjectRoot, ensureZhiDir } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
+import { saveTextFile } from "../flags/print.js";
 import { runHealthChecks } from "./health.js";
 import { auditFile } from "../shared/audit-rules.js";
 import { scanFiles, extractSymbols } from "./ts-scan.js";
@@ -58,6 +58,7 @@ export function parseAiArgs(argv: readonly string[]): AiFlags {
   let subcommand: "setup" | "test" = "setup";
   let folder: string | undefined = undefined;
   let print = false;
+  let json = false;
   let save = false;
   const unknown: string[] = [];
 
@@ -75,6 +76,10 @@ export function parseAiArgs(argv: readonly string[]): AiFlags {
         break;
       case "--print":
         print = true;
+        i += 1;
+        break;
+      case "--json":
+        json = true;
         i += 1;
         break;
       case "--save":
@@ -101,7 +106,7 @@ export function parseAiArgs(argv: readonly string[]): AiFlags {
     }
   }
 
-  return { subcommand, folder, print, save, unknown };
+  return { subcommand, folder, print, json, save, unknown };
 }
 
 // ---------------------------------------------------------------------------
@@ -361,6 +366,7 @@ async function runSetupStep(
 export async function handleAiSetup(
   folder: string | undefined,
   print: boolean,
+  json: boolean,
   save: boolean,
 ): Promise<ExitCode> {
   const root = findProjectRoot(process.cwd());
@@ -402,7 +408,7 @@ export async function handleAiSetup(
       const state: AiState = {
         root: targetFolder,
         generatedAt,
-        entrypoint: `.output/ai-context.json`,
+        entrypoint: `.output/ai-context.txt`,
         envelopeVersion: AI_ENVELOPE_VERSION,
       };
       fs.writeFileSync(
@@ -414,12 +420,12 @@ export async function handleAiSetup(
     }),
   );
 
-  // Step 4: write .output/ai-context.json (entrypoint snapshot).
+  // Step 4: write .output/ai-context.txt (entrypoint snapshot).
   let context: AiContextPayload | undefined;
   steps.push(
     await runSetupStep("write-context", async () => {
       context = await buildContextPayload(root, targetFolder);
-      const saved = saveJsonFile("ai-context.json", context);
+      const saved = saveTextFile("ai-context.txt", context);
       if (saved === undefined) {
         return { status: "error", message: "no project root found; could not write .output/" };
       }
@@ -437,12 +443,13 @@ export async function handleAiSetup(
     generatedAt,
     steps,
     statePath,
-    entrypointPath: ".output/ai-context.json",
+    entrypointPath: ".output/ai-context.txt",
     context: finalContext,
   };
 
-  if (print) {
-    console.log(JSON.stringify(result, null, 2));
+  if (print || json) {
+    // v2 (Fix #34): compact single-line JSON.
+    console.log(JSON.stringify(result));
   } else {
     for (const s of steps) {
       const label = `[${s.status}]`.padEnd(7);
@@ -451,7 +458,7 @@ export async function handleAiSetup(
   }
 
   if (save) {
-    const saved = saveJsonFile("ai-setup.json", result);
+    const saved = saveTextFile("ai-setup.txt", result);
     if (saved !== undefined) {
       console.error(`[zhi ai] saved ${saved}`);
     }
@@ -794,6 +801,7 @@ async function checkLlmEcho(projectRoot: string): Promise<TestCheckOutcome> {
 
 export async function handleAiTest(
   print: boolean,
+  json: boolean,
   save: boolean,
 ): Promise<ExitCode> {
   const projectRoot = findProjectRoot(process.cwd());
@@ -827,8 +835,9 @@ export async function handleAiTest(
     total: { pass: passCount, fail: failCount, skip: skipCount },
   };
 
-  if (print) {
-    console.log(JSON.stringify(result, null, 2));
+  if (print || json) {
+    // v2 (Fix #34): compact single-line JSON.
+    console.log(JSON.stringify(result));
   } else {
     for (const c of checks) {
       const label = c.skip ? "[skip]" : c.ok ? "[ok]" : "[fail]";
@@ -840,7 +849,7 @@ export async function handleAiTest(
   }
 
   if (save) {
-    saveJsonFile("ai-test.json", result);
+    saveTextFile("ai-test.txt", result);
   }
 
   return passed ? ExitCode.OK : ExitCode.FAIL;
@@ -857,8 +866,8 @@ export async function aiHandle(argv: readonly string[]): Promise<ExitCode> {
   if (subArg === undefined) {
     console.error(
       `[zhi ai] missing subcommand: run \`zhi ai setup\` or \`zhi ai test\`.` +
-        `\n  Usage: zhi ai setup [--folder <dir>] [--print] [--save]` +
-        `\n         zhi ai test [--print] [--save]`,
+        `\n  Usage: zhi ai setup [--folder <dir>] [--print] [--json] [--save]` +
+        `\n         zhi ai test [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -868,16 +877,16 @@ export async function aiHandle(argv: readonly string[]): Promise<ExitCode> {
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi ai] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi ai setup [--folder <dir>] [--print] [--save]` +
-        `\n         zhi ai test [--print] [--save]`,
+        `\n  Usage: zhi ai setup [--folder <dir>] [--print] [--json] [--save]` +
+        `\n         zhi ai test [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
 
   if (flags.subcommand === "test") {
-    return handleAiTest(flags.print, flags.save);
+    return handleAiTest(flags.print, flags.json, flags.save);
   }
 
   // `setup` is the default subcommand (§2). `--folder` defaults to `src`.
-  return handleAiSetup(flags.folder, flags.print, flags.save);
+  return handleAiSetup(flags.folder, flags.print, flags.json, flags.save);
 }

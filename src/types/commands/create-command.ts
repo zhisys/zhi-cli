@@ -24,6 +24,8 @@ export interface CreateCommandFlags {
   /** The kebab-case command name to scaffold. */
   name: string | undefined;
   print: boolean;
+  /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
+  json: boolean;
   save: boolean;
   force: boolean;
   /** Optional flags to attach to the new command's COMMAND_FLAG_MATRIX row. */

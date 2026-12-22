@@ -147,6 +147,8 @@ export interface AiFlags {
   /** Folder snapshot (default `src`). */
   readonly folder: string | undefined;
   readonly print: boolean;
+  /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
+  readonly json: boolean;
   readonly save: boolean;
   readonly unknown: readonly string[];
 }

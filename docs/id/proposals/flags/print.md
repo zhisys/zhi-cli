@@ -4,6 +4,8 @@
 > Dibuat: 2026-12-21. Diupdate: 2026-12-21 (default teks, JSON eksplisit via `--print`).
 > Diupdate: 2026-12-22 (Fix #23: `--paths` dihapus dari `ts-scan`;
 > `zhi ts-scan --print` kini hanya menghasilkan `ScanFileJsonOutput`).
+> Diupdate: 2026-12-23 (Fix #34: `--print` v2 compact single-line,
+> `--json` = alias `--print`; `--save` → `.txt` bukan `.json`).
 
 ## 1. Konteks
 
@@ -75,7 +77,7 @@ ke `head`/`wc -l`.
 | `zhi health` | `  [ok]  cmd-1to1-fn  7 file(s) valid (1:1 or allow-listed)` (satu cek per baris) | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
 
 Aturan umum:
-- JSON selalu dicetak dengan `JSON.stringify(data, null, 2)` (indented,
+- JSON selalu dicetak dengan `JSON.stringify(data)` (compact, single-line,
   konsisten antar subcommand) — **hanya** saat `--print` diberikan.
 - Output (teks maupun JSON) hanya ke **stdout**; pesan error tetap ke
   **stderr** (memisahkan channel, agar agen bisa `2>/dev/null` bila hanya

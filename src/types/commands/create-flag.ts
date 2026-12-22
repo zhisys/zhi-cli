@@ -11,6 +11,8 @@ export interface CreateFlagFlags {
   /** Optional target command base name (`--command <cmd>`). */
   command: string | undefined;
   print: boolean;
+  /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
+  json: boolean;
   save: boolean;
   force: boolean;
   unknown: string[];

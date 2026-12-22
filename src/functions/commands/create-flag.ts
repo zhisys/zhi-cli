@@ -23,7 +23,7 @@ import {
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
+import { saveTextFile } from "../flags/print.js";
 import type {
   CreateFlagFlags,
   CreateFlagJsonOutput,
@@ -259,6 +259,7 @@ export function parseCreateFlagArgs(argv: readonly string[]): CreateFlagFlags {
     name: undefined,
     command: undefined,
     print: false,
+    json: false,
     save: false,
     force: false,
     unknown: [],
@@ -269,6 +270,7 @@ export function parseCreateFlagArgs(argv: readonly string[]): CreateFlagFlags {
     const arg = argv[i];
     if (arg === undefined) continue;
     if (arg === "--print") { flags.print = true; continue; }
+    if (arg === "--json")  { flags.json = true; continue; }
     if (arg === "--save")  { flags.save = true; continue; }
     if (arg === "--force") { flags.force = true; continue; }
     if (arg === "--command") {
@@ -303,7 +305,7 @@ export async function handleCreateFlag(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-flag] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi create-flag <name> [--command <cmd>] [--force] [--print] [--save]`,
+        `\n  Usage: zhi create-flag <name> [--command <cmd>] [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -312,7 +314,7 @@ export async function handleCreateFlag(
   if (name === undefined) {
     console.error(
       `[zhi create-flag] Missing required argument: <name>\n` +
-        `  Usage: zhi create-flag <name> [--command <cmd>] [--force] [--print] [--save]`,
+        `  Usage: zhi create-flag <name> [--command <cmd>] [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -419,8 +421,9 @@ export async function handleCreateFlag(
     skipped: created.length === 0 && updated.length === 0,
   };
 
-  if (flags.print) {
-    console.log(JSON.stringify(output, null, 2));
+  if (flags.print || flags.json) {
+    // v2 (Fix #34): compact single-line JSON.
+    console.log(JSON.stringify(output));
   } else {
     for (const f of created)  console.log(`  [created] ${f}`);
     for (const f of skipped) console.log(`  [skip]    ${f}`);
@@ -433,7 +436,7 @@ export async function handleCreateFlag(
   }
 
   if (flags.save) {
-    const saved = saveJsonFile("create-flag.json", output);
+    const saved = saveTextFile("create-flag.txt", output);
     if (saved === undefined) {
       console.error("[zhi create-flag] no project root; nothing saved to .output/");
       return ExitCode.FAIL;

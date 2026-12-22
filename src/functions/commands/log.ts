@@ -13,7 +13,7 @@ import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { LOG_DEFAULT_LIMIT, LOG_MAX_ENTRIES } from "../../constants/commands/log.js";
 import type { LogEntry, LogSubFlags } from "../../types/commands/log.js";
 import { ensureZhiDir } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
+import { saveTextFile } from "../flags/print.js";
 
 const LOG_FILE_NAME = "log.json";
 const TMP_FILE_NAME = "log.json.tmp";
@@ -130,6 +130,7 @@ export function parseLogArgs(argv: readonly string[]): LogSubFlags {
     limit: LOG_DEFAULT_LIMIT,
     since: undefined,
     print: false,
+    json: false,
     save: false,
     force: false,
     unknown: [],
@@ -145,6 +146,10 @@ export function parseLogArgs(argv: readonly string[]): LogSubFlags {
         break;
       case "--print":
         flags.print = true;
+        i += 1;
+        break;
+      case "--json":
+        flags.json = true;
         i += 1;
         break;
       case "--save":
@@ -212,7 +217,7 @@ export async function handleLog(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi log] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi log [<n>|clear] [--limit <n>] [--since <iso>] [--print] [--save] [--force]`,
+        `\n  Usage: zhi log [<n>|clear] [--limit <n>] [--since <iso>] [--print] [--json] [--save] [--force]`,
     );
     return ExitCode.USAGE;
   }
@@ -257,8 +262,10 @@ export async function handleLog(
     return ExitCode.OK;
   }
 
-  if (flags.print) {
-    console.log(JSON.stringify(entries, null, 2));
+  if (flags.print || flags.json) {
+    // v2 (Fix #34): compact single-line JSON (`--print` and `--json` are
+    // aliases; both → compact stdout, no indent).
+    console.log(JSON.stringify(entries));
   } else {
     for (const entry of entries) {
       console.log(formatEntryLine(entry));
@@ -268,7 +275,7 @@ export async function handleLog(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile("log.json", entries);
+      saved = saveTextFile("log.txt", entries);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi log] could not save to .output/: ${message}`);

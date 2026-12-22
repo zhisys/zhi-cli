@@ -24,6 +24,8 @@ export interface DoctorCheck {
 /** Parsed arguments for the `zhi doctor` subcommand. */
 export interface DoctorFlags {
   print: boolean;
+  /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
+  json: boolean;
   save: boolean;
   unknown: string[];
 }

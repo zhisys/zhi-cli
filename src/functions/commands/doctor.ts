@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
-import { saveJsonFile } from "../flags/save.js";
+import { saveTextFile } from "../flags/print.js";
 import type { DoctorCheck, DoctorFlags } from "../../types/commands/doctor.js";
 
 // ---------------------------------------------------------------------------
@@ -530,6 +530,7 @@ export function runDoctorChecks(cwd: string = process.cwd()): DoctorCheck[] {
 export function parseDoctorArgs(argv: readonly string[]): DoctorFlags {
   const flags: DoctorFlags = {
     print: false,
+    json: false,
     save: false,
     unknown: [],
   };
@@ -538,6 +539,9 @@ export function parseDoctorArgs(argv: readonly string[]): DoctorFlags {
     switch (arg) {
       case "--print":
         flags.print = true;
+        break;
+      case "--json":
+        flags.json = true;
         break;
       case "--save":
         flags.save = true;
@@ -595,7 +599,7 @@ export async function handleDoctor(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi doctor] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi doctor [--print] [--save]`,
+        `\n  Usage: zhi doctor [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -603,8 +607,9 @@ export async function handleDoctor(
   const checks = runDoctorChecks();
   const summary = summarize(checks);
 
-  if (flags.print) {
-    console.log(JSON.stringify(checks, null, 2));
+  if (flags.print || flags.json) {
+    // v2 (Fix #34): compact single-line JSON.
+    console.log(JSON.stringify(checks));
   } else {
     for (const check of checks) {
       console.log(formatCheckLine(check));
@@ -625,7 +630,7 @@ export async function handleDoctor(
   if (flags.save) {
     let saved: string | undefined;
     try {
-      saved = saveJsonFile("doctor.json", checks);
+      saved = saveTextFile("doctor.txt", checks);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error(`[zhi doctor] could not save to .output/: ${message}`);

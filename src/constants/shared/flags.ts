@@ -34,6 +34,8 @@ export const IMPLEMENTED_FLAGS = [
   "print",
   "save",
   "since",
+  "json",
+  "myflag",
 ] as const;
 
 /**
