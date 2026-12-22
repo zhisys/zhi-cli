@@ -120,9 +120,13 @@ export interface AiTestCheck {
    * - `no-llm-dep`            — hanya openai+dotenv yang diizinkan
    * - `destructive-guard`     — aturan AGENTS.md §6 ter-maintain
    * - `ai-config-secret-free` — .zhi.json ai block tak ada field API-key
+   * - `llm-echo`              — 1 call LLM nyata via openai (skip bila tak ada AI_API_KEY)
    */
   readonly name: string;
+  /** false bila check di-skip (mis. llm-echo tanpa AI_API_KEY). */
   readonly ok: boolean;
+  /** true = check tidak dijalankan (mis. llm-echo tanpa AI_API_KEY). */
+  readonly skip: boolean;
   readonly message: string;
 }
 
@@ -130,7 +134,11 @@ export interface AiTestCheck {
 export interface AiTestResult {
   readonly passed: boolean;
   readonly checks: readonly AiTestCheck[];
-  readonly total: { readonly pass: number; readonly fail: number };
+  readonly total: {
+    readonly pass: number;
+    readonly fail: number;
+    readonly skip: number;
+  };
 }
 
 /** Flag lokal command `zhi ai <setup|test>`. */

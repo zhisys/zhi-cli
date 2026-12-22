@@ -46,24 +46,33 @@ output zhi benar-benar dapat dikonsumsi AI (`test`).
 | Subcommand | Fungsi | Output |
 |---|---|---|
 | `zhi ai setup` | Siapkan/verifikasi lingkungan AI-ready untuk repo: pastikan output JSON `ts-scan`/`ts-functions` (envelope `TsFunctionsJsonOutput`) tersedia & valid, catat ke `.zhi/ai.json` (state AI), dan (bila perlu) generate `.output/ai-context.json` sebagai entrypoint | `AiSetupResult` |
-| `zhi ai test` | Jalankan suite uji non-LLM: validasi bahwa envelope `--print` 100% `JSON.parse()`-able, `summary` konsisten dengan `reports`, tidak ada dependensi LLM/API-key, dan aturan `AGENTS.md` §6 (perusak) tidak dilewati | `AiTestResult` |
+| `zhi ai test` | Jalankan suite validasi: 5 check deterministik (envelope `--print` 100% `JSON.parse()`-able, `summary` konsisten `reports`, hanya deps `openai`+`dotenv`, aturan `AGENTS.md` §6 ter-maintain, `ai` block bebas secret) **+ 1 call LLM nyata** (`llm-echo` via `openai`; skip bila tak ada `AI_API_KEY`) | `AiTestResult` |
 
-Prinsip: **`zhi ai` tidak memanggil LLM apa pun di v1 (`setup`/`test`).**
-Ia menyiapkan *lingkungan* dan *validasi* yang konsisten & deterministik,
-lalu agen (Claude Code, script, CI) yang memakai output-nya. Panggilan
-LLM (lewat package `openai`, §11) ditunda ke v2 (`ask`/`summarize`).
+Prinsip: **`zhi ai setup` tidak memanggil LLM apa pun.** Ia menyiapkan
+*lingkungan* yang deterministik (bisa di-pin, di-diff, di-run offline
+dalam CI tanpa key). **`zhi ai test` melakukan satu LLM call nyata**
+(lewat package `openai`, §11) untuk memverifikasi konfigurasi benar-benar
+bisa mem-serve — check `llm-echo` di §4.2. Test lain tetap deterministik
+& tanpa network.
 
-**Konfigurasi AI (siap dipakai v1):**
+**Konfigurasi AI (disediakan `setup`, dipakai `test`):**
 
 | Nilai | Disimpan di | Keterangan |
 |---|---|---|
-| `AI_BASE_URL` | `.zhi.json` (committed) | endpoint OpenAI-compatible, mis. `https://api.openai.com/v1` atau `https://api.adacode.ai/v1` |
-| `AI_MODEL` | `.zhi.json` (committed) | nama model, mis. `gpt-4o-mini` |
+| `AI_BASE_URL` | `.zhi.json` → `ai.baseUrl` (committed) | endpoint OpenAI-compatible, mis. `https://api.openai.com/v1` atau `https://api.adacode.ai/v1` |
+| `AI_MODEL` | `.zhi.json` → `ai.model` (committed) | nama model, mis. `gpt-4o-mini` |
 | `AI_API_KEY` | `.env` (gitignored) | rahasia — **hanya** di `.env`, dibaca via `dotenv` |
 
-`zhi ai setup` membaca ketiganya dan memvalidasi: `.zhi.json` punya
-`AI_BASE_URL` + `AI_MODEL`, `.env` punya `AI_API_KEY` (tanpa pernah
-menuliskan nilai key ke output/log). Lihat §11.
+`zhi ai setup` menyediakan ketiganya secara otomatis:
+- `.zhi.json` tanpa blok `ai` / `ai.{baseUrl,model}` kosong → **langsung
+  tulis default** `{ "ai": { "baseUrl": "https://api.openai.com/v1",
+  "model": "gpt-4o-mini" } }` (merge, field lain tak disentuh).
+- `.env` tidak ada → **dibuat** dengan placeholder `AI_API_KEY=`
+  (user tinggal mengisi nilainya); `.env` yang sudah ada tidak pernah
+  dihapus/ditimpa.
+
+Nilai key tidak pernah dicetak/di-log ke output, `.zhi/log.json`, atau
+`.output/*`. Lihat §11.
 
 **Bentuk penggunaan:**
 
@@ -78,14 +87,14 @@ zhi ai test --save              # hasil test → .output/ai-test.json
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Apakah `zhi ai` memanggil LLM? | **Tidak.** `setup`/`test` hanya menyiapkan state & memvalidasi output. LLM dipakai agen/layers lain. Menjaga deterministik & tanpa API-key. |
+| 1 | Apakah `zhi ai` memanggil LLM? | **`setup`: tidak** — hanya menyiapkan state & memvalidasi output (deterministik, aman tanpa API-key di CI). **`test`: ya, satu call nyata** (check `llm-echo`, §4.2) — memverifikasi konfigurasi (`AI_BASE_URL`/`AI_MODEL`/`AI_API_KEY`) benar-benar mem-serve. Bila tak ada `.env`/`AI_API_KEY` (mis. CI tanpa key) → check `llm-echo` **skip** (bukan fail). |
 | 2 | Subcommand apa saja di v1? | **`setup` & `test` saja.** `setup` = siapkan lingkungan AI-ready; `test` = validasi output. Subcommand lain (`context`, `summarize`, `ask`) → v2 (§8). |
 | 3 | Apa yang `setup` lakukan? | (a) verifikasi envelope `ts-scan`/`ts-functions` bisa di-generate & `JSON.parse()`-able; (b) **verify-ai-config**: bila `.zhi.json` tak punya blok `ai.{baseUrl,model}` (atau kosong) → **langsung tulis default** `ai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" }` (merge, field lain tak disentuh); cek `AI_API_KEY` di `.env` (missing → step error, tak bisa di-generate); (c) tulis state `.zhi/ai.json` (`AiState`: folder, generatedAt, entrypoint); (d) generate `.output/ai-context.json` (entrypoint = snapshot `AiContextPayload` v1, ringkas — struktur + audit + git, tanpa isi file). |
-| 4 | Apa yang `test` lakukan? | Suite uji non-LLM terhadap output zhi: (a) `--print` envelope parseable & `summary.files` ≡ `reports.length`, `summary.functions` ≡ total `functions`; (b) tak ada dependensi LLM/API-key di `src/`; (c) aturan `AGENTS.md` §6 (perusak data) ter-maintain (list tak berubah); (d) exit code mengikuti hasil: semua pass → `0`, ada fail → `1`. |
+| 4 | Apa yang `test` lakukan? | Suite uji: **5 check deterministik** (`envelope-parseable`, `summary-consistent`, `no-llm-dep`, `destructive-guard`, `ai-config-secret-free`) **+ 1 call LLM nyata** (`llm-echo`, via package `openai`): kirim prompt trivial ke `AI_BASE_URL`/`AI_MODEL` dengan `AI_API_KEY`, cek respons kembali. Exit 0 bila semua pass; exit 1 bila ada fail. Bila `AI_API_KEY` tak ada (CI tanpa key) → `llm-echo` **skip** (bukan fail) — test deterministik tetap jalan. |
 | 5 | `--folder`? | Ya untuk `setup` — membatasi snapshot ke subtree (default `src`), konsisten dengan `ts-scan`/`ts-functions` (§4a `functions.md`). `test` tak perlu `--folder` (menguji codebase, bukan folder tertentu). |
 | 6 | `--print`? | Ya — `setup` & `test` menghasilkan JSON bila `--print` (kontrak `print.md` §2 #3). Default teks. |
 | 7 | `--save`? | Ya — `setup` → `.output/ai-setup_<folder>.json`; `test` → `.output/ai-test.json` (kontrak `save.md` §4a). Hasilnya *data* (bukan prompt), jadi `--save` valid untuk keduanya. |
-| 8 | Package apa untuk LLM? | **`openai`** (OpenAI SDK) — dipakai v2 untuk `ask`/`summarize`. SDK-nya kompatibel dengan endpoint apa pun via parameter `baseURL` (`AI_BASE_URL`), jadi provider selain OpenAI (mis. adaCODE, Ollama) tetap didukung. v1 (`setup`/`test`) belum memanggil LLM — config disiapkan, call ditunda. |
+| 8 | Package apa untuk LLM? | **`openai`** (OpenAI SDK) — dipakai `ai test` (`llm-echo`, §4.2) dan v2 (`ask`/`summarize`). SDK-nya kompatibel dengan endpoint apa pun via parameter `baseURL` (`AI_BASE_URL`), jadi provider selain OpenAI (mis. adaCODE, Ollama) tetap didukung. Client dibuat dari config: `new OpenAI({ baseURL: ai.baseUrl, apiKey: process.env.AI_API_KEY })`. |
 | 9 | Exit code? | `setup`: exit 0 (state ditulis) / 3 (no project root, ENV_GUARD) / 2 (argumen salah). `test`: exit 0 (semua pass) / 1 (ada check gagal) / 2 (argumen salah). |
 | 10 | Apakah mengubah state? | `setup` **ya** — menulis `.zhi/ai.json` + `.output/ai-context.json` (ini memang fungsi "setup"). `test` **tidak** — read-only (hanya `--save` tulis `.output/`). |
 | 11 | Tercatat di log? | **Ya** — auto-append `.zhi/log.json` (mekanisme global). |
@@ -176,33 +185,46 @@ export interface AiState {
 
 ### 4.2 `zhi ai test` — `AiTestResult`
 
-`test` menjalankan suite validasi non-LLM (tak ada LLM call). Setiap
-check mengembalikan pass/fail + pesan; `test` exit 0 bila semua pass,
-exit 1 bila ada yang gagal.
+`test` menjalankan suite: **5 check deterministik** (tanpa network) +
+**1 call LLM nyata** (`llm-echo`, lewat package `openai`). Setiap check
+mengembalikan pass/fail/skip + pesan; `test` exit 0 bila semua pass,
+exit 1 bila ada yang gagal. Bila `AI_API_KEY` tidak tersedia (mis. CI
+tanpa `.env`) → `llm-echo` berstatus `skip` (bukan fail).
 
 ```ts
 export interface AiTestResult {
   readonly passed: boolean;
   readonly checks: readonly AiTestCheck[];
-  readonly total: { pass: number; fail: number };
+  readonly total: { pass: number; fail: number; skip: number };
 }
 
 export interface AiTestCheck {
-  readonly name: string;   // "envelope-parseable" | "summary-consistent" | "no-llm-dep" | "destructive-guard"
+  readonly name: string;   // "envelope-parseable" | "summary-consistent" | "no-llm-dep" | "destructive-guard" | "ai-config-secret-free" | "llm-echo"
   readonly ok: boolean;
+  /** true = check tidak dijalankan (mis. llm-echo tanpa AI_API_KEY) */
+  readonly skip: boolean;
   readonly message: string;
 }
 ```
 
-Check minimum v1 (deterministik, tanpa network):
+Check minimum v1:
 
-| Check | Kriteria pass |
-|---|---|
-| `envelope-parseable` | output `ts-functions --print` / `ts-scan --print` 100% `JSON.parse()`-able |
-| `summary-consistent` | `summary.files` ≡ `reports.length`; `summary.functions` ≡ total `functions[]`; `summary.{ok,warn,error,info}` ≡ hitungan status function |
-| `no-llm-dep` | `src/` hanya boleh memakai dependensi AI yang disetujui: `openai` + `dotenv`. Dependensi LLM lain (`anthropic`, `@google/ai`, `fetch` ke API LLM, API-key hardcode) → fail (keputusan #8, #15) |
-| `destructive-guard` | daftar perintah perusak `AGENTS.md` §6 tetap ada & ter-maintain (bukan dihapus diam-diam) |
-| `ai-config-secret-free` | `ZhiManifest.ai` (`.zhi.json`) hanya berisi `baseUrl` + `model` — tak ada field API-key (key hanya boleh di `.env`, §11) |
+| Check | Network? | Kriteria pass |
+|---|---|---|
+| `envelope-parseable` | no | output `ts-functions --print` / `ts-scan --print` 100% `JSON.parse()`-able |
+| `summary-consistent` | no | `summary.files` ≡ `reports.length`; `summary.functions` ≡ total `functions[]`; `summary.{ok,warn,error,info}` ≡ hitungan status function |
+| `no-llm-dep` | no | `src/` hanya boleh memakai dependensi AI yang disetujui: `openai` + `dotenv`. Dependensi LLM lain (`anthropic`, `@google/ai`, `fetch` ke API LLM, API-key hardcode) → fail (keputusan #8, #15) |
+| `destructive-guard` | no | daftar perintah perusak `AGENTS.md` §6 tetap ada & ter-maintain (bukan dihapus diam-diam) |
+| `ai-config-secret-free` | no | `ZhiManifest.ai` (`.zhi.json`) hanya berisi `baseUrl` + `model` — tak ada field API-key (key hanya boleh di `.env`, §11) |
+| `llm-echo` | **ya** | **1 call LLM nyata** via `openai`: `new OpenAI({ baseURL: ai.baseUrl, apiKey }).chat.completions.create({ model: ai.model, messages: [{ role: "user", content: "Reply with exactly: pong" }], max_tokens: 8 })` → respons diterima & non-kosong. Pass bila ada respons; fail bila error/empty. **Skip** bila `AI_API_KEY` tidak ada (CI tanpa key) |
+
+Catatan `llm-echo`:
+- Prompt trivial, `max_tokens` kecil (biaya minimal).
+- Nilai `AI_API_KEY` tidak pernah dicetak — pesan pass/fail hanya
+  `llm-echo: ok (<model>)` / `llm-echo: failed (<alasan singkat>)`.
+- Bila `ai.baseUrl`/`ai.model` belum diisi → check fail dengan pesan
+  "ai config missing — run `zhi ai setup` first".
+- Timeout wajar (mis. 30s) → lewat dari itu = fail.
 
 ## 5. Tabel Saran Fix per Aturan (lookup, deterministic)
 
@@ -311,12 +333,15 @@ npm i openai dotenv
   `dotenv.config()` tanpa parameter memuat `.env` dari CWD;
   bila file tak ada → no-op (aman, tak error).
 
-**Alur baca config di `zhi ai` (v1 `setup`):**
+**Alur baca config di `zhi ai`:**
 
 ```ts
 import { config as loadDotenv } from "dotenv";
-// 1. load .env → process.env.AI_API_KEY (tanpa mencetak nilainya)
-loadDotenv({ path: "<projectRoot>/.env", quiet: true });
+import OpenAI from "openai";
+
+// --- `zhi ai setup` (tanpa LLM call) ---
+// 1. .env: ADA → loadDotenv({ path, quiet: true }) → process.env.AI_API_KEY
+//          TIDAK ADA → buat .env berisi "AI_API_KEY=" (placeholder; user isi)
 // 2. baca .zhi.json → ai.baseUrl + ai.model (ZhiManifest.ai, §3 #13)
 // 3. BILA blok `ai` belum ada / baseUrl kosong / model kosong:
 //    → tulis default ke .zhi.json (merge, field lain utuh):
@@ -327,8 +352,14 @@ loadDotenv({ path: "<projectRoot>/.env", quiet: true });
 // 4. cek AI_API_KEY !== undefined
 //    - missing → step "verify-ai-config" status "error", pesan
 //      "AI_API_KEY missing di .env" (nilainya TIDAK dicetak)
-// 5. v2: new OpenAI({ baseURL: manifest.ai.baseUrl,
-//        apiKey: process.env.AI_API_KEY })
+
+// --- `zhi ai test` (satu call nyata: check llm-echo, §4.2) ---
+// 1. AI_API_KEY tidak ada → check llm-echo status "skip" (bukan fail)
+// 2. ada → client = new OpenAI({ baseURL: ai.baseUrl, apiKey })
+// 3. client.chat.completions.create({ model: ai.model,
+//      messages: [{ role: "user", content: "Reply with exactly: pong" }],
+//      max_tokens: 8 })
+// 4. respons diterima & non-kosong → pass; error/empty/timeout → fail
 ```
 
 **Aturan keamanan:**
@@ -347,10 +378,10 @@ loadDotenv({ path: "<projectRoot>/.env", quiet: true });
 | 1a | `zhi ai setup` step `verify-ai-config`: bila `.zhi.json` tak punya `ai.{baseUrl,model}` (atau kosong) → **auto-tulis default**; `.env` tanpa `AI_API_KEY` → step error | `steps[]` memuat `verify-ai-config`: default ditambahkan → pesan "added default ai config to .zhi.json" + `.zhi.json` kini punya blok `ai`; `.env` tanpa key → step `error` "AI_API_KEY missing di .env", nilai tak dicetak |
 | 2 | `zhi ai setup` (tanpa `--folder`) → exit 2 USAGE (konsisten Fix #23) | `node dist/cli/index.js ai setup; echo $?` → 2 |
 | 3 | `zhi ai setup --print` menghasilkan `AiSetupResult` JSON 100% parseable | stdout `JSON.parse()` sukses; `steps[]`, `context` terisi |
-| 4 | `zhi ai test` menjalankan 5 check (envelope-parseable, summary-consistent, no-llm-dep, destructive-guard, ai-config-secret-free) & return `AiTestResult` | exit 0 bila semua pass; `checks[].ok` benar |
+| 4 | `zhi ai test` menjalankan 5 check deterministik (envelope-parseable, summary-consistent, no-llm-dep, destructive-guard, ai-config-secret-free) **+ check `llm-echo`** (1 call `openai` nyata) & return `AiTestResult` | exit 0 bila semua pass; `checks[].ok` benar; `llm-echo` pass saat key ada, `skip` saat key absen |
 | 5 | `zhi ai test` exit 1 bila ada check gagal | `node dist/cli/index.js ai test; echo $?` → 1 saat ada fail |
 | 6 | `zhi ai setup --save` / `zhi ai test --save` menulis `.output/ai-setup_<folder>.json` / `.output/ai-test.json` | file dibuat sesuai `save.md` §4a |
-| 7 | Tidak ada dependensi LLM / API-key di v1 (`setup`/`test`) | `grep -i "anthropic\|openai\|fetch" src/functions/commands/ai.ts` → kosong |
+| 7 | Dependensi AI hanya `openai` + `dotenv` (bukan `anthropic` dkk.) | `grep -i "anthropic\|@google/ai" src/` → kosong; `openai` dipakai di `ai test` (`llm-echo`) |
 | 8 | `zhi ai` tanpa subcommand → exit 2 USAGE + pesan (`setup`/`test` required) | `node dist/cli/index.js ai; echo $?` → 2 |
 | 9 | `tsc --noEmit` + `npm run build` hijau | build output |
 
@@ -365,9 +396,12 @@ loadDotenv({ path: "<projectRoot>/.env", quiet: true });
 - Pemisahan **rahasia vs metadata**: `AI_BASE_URL`/`AI_MODEL` di
   `.zhi.json` (committed), `AI_API_KEY` hanya di `.env` (gitignored).
   Ini mencegah key bocor ke git & tetap memungkinkan config di-sync.
-- Keputusan "tanpa LLM call di v1" menjaga `zhi` deterministik & aman
-  untuk CI (bisa di-pin, di-diff, di-run offline). Integrasi LLM ditunda
-  ke v2 (`--provider`/`ask`) — hanya setelah kontrak payload matang.
+- **Pemisahan deterministik vs nyata**: `setup` 100% deterministik (bisa
+  di-run offline tanpa key, aman untuk CI). `test` menjalankan 5 check
+  deterministik **plus** 1 call LLM nyata (`llm-echo`) — call ini
+  *skip* (bukan fail) bila `AI_API_KEY` tak ada, sehingga CI tanpa key
+  tetap lulus. Integrasi LLM yang lebih berat (`ask`/`summarize`) ditunda
+  ke v2 — hanya setelah kontrak payload matang.
 - `zhi ai` melengkapi `vcs.md` §2 #2 ("pengguna = developer **dan**
   agen"): di v1 `zhi ai` (setup/test) adalah antarmuka *penyiapan &
   validasi* bagi agen; `vcs` adalah antarmuka *aksi*.

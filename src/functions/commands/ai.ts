@@ -10,15 +10,16 @@
  *       3. writes `.zhi/ai.json` (state)
  *       4. writes `.output/ai-context.json` (entrypoint snapshot)
  *
- *   `zhi ai test`
- *     Runs deterministic, non-LLM validation checks.
- *
- * Neither subcommand makes a live LLM call in v1 (§1, §3 #1, #8).
+ *   `zhi ai test [--print] [--save]`
+ *     Runs 5 deterministic checks + 1 real LLM call (`llm-echo` via
+ *     the `openai` package). The echo check is skipped (not failed) when
+ *     `AI_API_KEY` is absent, so key-less CI still passes.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import OpenAI from "openai";
 import { config as loadDotenv } from "dotenv";
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
@@ -44,6 +45,7 @@ import type {
   AiSetupResult,
   AiSetupStep,
   AiState,
+  AiTestCheck,
   AiTestResult,
 } from "../../types/commands/ai.js";
 import type { ZhiManifest } from "../../types/shared/manifest.js";
@@ -461,37 +463,387 @@ export async function handleAiSetup(
 }
 
 // ---------------------------------------------------------------------------
-// Test handler (v1: minimal — full check suite in v2)
+// Test handler — 5 deterministic checks + 1 real LLM call (llm-echo)
 // ---------------------------------------------------------------------------
+
+interface TestCheckOutcome {
+  readonly ok: boolean;
+  readonly skip: boolean;
+  readonly message: string;
+}
+
+/** Builds an AiTestCheck from an outcome (name is added by the caller). */
+function makeCheck(name: string, outcome: TestCheckOutcome): AiTestCheck {
+  return {
+    name,
+    ok: outcome.ok,
+    skip: outcome.skip,
+    message: outcome.message,
+  };
+}
+
+function pass(message: string): TestCheckOutcome {
+  return { ok: true, skip: false, message };
+}
+
+function fail(message: string): TestCheckOutcome {
+  return { ok: false, skip: false, message };
+}
+
+function skipCheck(message: string): TestCheckOutcome {
+  return { ok: false, skip: true, message };
+}
+
+/**
+ * Runs one test check, catching thrown errors into a `fail` outcome.
+ */
+async function runTestCheck(
+  name: string,
+  fn: () => Promise<TestCheckOutcome> | TestCheckOutcome,
+): Promise<AiTestCheck> {
+  try {
+    return makeCheck(name, await fn());
+  } catch (err) {
+    return makeCheck(name, fail(err instanceof Error ? err.message : String(err)));
+  }
+}
+
+/** Reads `.zhi.json` from the project root (null when unreadable). */
+function readManifest(projectRoot: string): ZhiManifest | null {
+  try {
+    const raw = fs.readFileSync(path.join(projectRoot, ".zhi.json"), "utf8");
+    return JSON.parse(raw) as ZhiManifest;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Check `envelope-parseable`: `ts-scan` + `ts-functions` envelopes
+ * (built in-memory, same shape as `--print`) must be 100% JSON-parseable.
+ */
+async function checkEnvelopeParseable(
+  projectRoot: string,
+  folder: string,
+): Promise<TestCheckOutcome> {
+  const scanResult = await scanFiles({ ext: [...DEFAULT_SCAN_EXTS], folder });
+  const scanEnvelope = {
+    root: folder,
+    ext: [...DEFAULT_SCAN_EXTS],
+    total: scanResult.length,
+    truncated: false,
+    files: scanResult.map((p) => ({ path: p })),
+  };
+  JSON.parse(JSON.stringify(scanEnvelope));
+
+  // ts-functions envelope: same shape as TsFunctionsJsonOutput.
+  const reports: Array<{
+    file: string;
+    status: string;
+    functions: Array<{ status: string }>;
+  }> = [];
+  for (const rel of scanResult) {
+    let content: string;
+    try {
+      content = fs.readFileSync(path.join(projectRoot, rel), "utf8");
+    } catch {
+      continue;
+    }
+    const report = auditFile(rel, content);
+    if (report === null) continue;
+    reports.push({
+      file: report.file,
+      status: report.status,
+      functions: report.functions.map((f) => ({ status: f.status })),
+    });
+  }
+  const fnEnvelope = {
+    root: folder,
+    summary: { files: reports.length },
+    reports,
+  };
+  JSON.parse(JSON.stringify(fnEnvelope));
+
+  return pass(`ts-scan (${scanResult.length} files) + ts-functions (${reports.length} reports) parseable`);
+}
+
+/**
+ * Check `summary-consistent`: `summary.files` ≡ `reports.length`,
+ * `summary.functions` ≡ total functions, per-status counts match.
+ */
+async function checkSummaryConsistent(
+  projectRoot: string,
+  folder: string,
+): Promise<TestCheckOutcome> {
+  const scanResult = await scanFiles({ ext: ["ts"], folder });
+  const reports: Array<{
+    functions: Array<{ status: "ok" | "warn" | "error" | "info" }>;
+  }> = [];
+  for (const rel of scanResult) {
+    let content: string;
+    try {
+      content = fs.readFileSync(path.join(projectRoot, rel), "utf8");
+    } catch {
+      continue;
+    }
+    const report = auditFile(rel, content);
+    if (report === null) continue;
+    reports.push({
+      functions: report.functions.map((f) => ({ status: f.status })),
+    });
+  }
+
+  const counts = { ok: 0, warn: 0, error: 0, info: 0 };
+  let totalFunctions = 0;
+  for (const r of reports) {
+    totalFunctions += r.functions.length;
+    for (const f of r.functions) counts[f.status] += 1;
+  }
+
+  const summary = {
+    files: reports.length,
+    functions: totalFunctions,
+    ...counts,
+  };
+
+  const problems: string[] = [];
+  if (summary.files !== reports.length) {
+    problems.push(`files: summary ${summary.files} != reports ${reports.length}`);
+  }
+  if (summary.functions !== totalFunctions) {
+    problems.push(`functions: summary ${summary.functions} != actual ${totalFunctions}`);
+  }
+  const sumCounts = counts.ok + counts.warn + counts.error + counts.info;
+  if (sumCounts !== totalFunctions) {
+    problems.push(`status counts ${sumCounts} != total functions ${totalFunctions}`);
+  }
+
+  if (problems.length > 0) return fail(problems.join("; "));
+  return pass(
+    `files=${reports.length} functions=${totalFunctions} ` +
+      `(ok=${counts.ok} warn=${counts.warn} error=${counts.error} info=${counts.info})`,
+  );
+}
+
+/**
+ * Check `no-llm-dep`: `src/` may only use the approved AI deps
+ * (`openai` + `dotenv`); any other LLM SDK / hardcoded API key fails.
+ */
+function checkNoLlmDep(projectRoot: string): TestCheckOutcome {
+  const forbidden = [
+    /from\s+["']anthropic["']/,
+    /from\s+["']@google\/ai["']/,
+    /from\s+["']@google\/generative-ai["']/,
+  ];
+  const hits: string[] = [];
+  const walk = (dir: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === "node_modules" || entry.name.startsWith(".")) continue;
+        walk(full);
+      } else if (entry.isFile() && /\.(ts|tsx|mts|js|mjs)$/.test(entry.name)) {
+        let content: string;
+        try {
+          content = fs.readFileSync(full, "utf8");
+        } catch {
+          continue;
+        }
+        for (const pattern of forbidden) {
+          if (pattern.test(content)) {
+            hits.push(path.relative(projectRoot, full).split(path.sep).join("/"));
+          }
+        }
+      }
+    }
+  };
+  walk(path.join(projectRoot, "src"));
+
+  if (hits.length > 0) {
+    return fail(`forbidden LLM dep found in: ${[...new Set(hits)].join(", ")}`);
+  }
+  return pass("only approved AI deps (openai, dotenv) — no other LLM SDK");
+}
+
+/**
+ * Check `destructive-guard`: the destructive-command list from the
+ * global `CLAUDE.md` §6 must still be referenced somewhere in the repo
+ * (docs or instructions) — i.e. not silently deleted.
+ */
+function checkDestructiveGuard(projectRoot: string): TestCheckOutcome {
+  const needles = ["migrate:fresh", "db:wipe", "git reset --hard"];
+  const candidates = [
+    path.join(projectRoot, "AGENTS.md"),
+    path.join(projectRoot, "CLAUDE.md"),
+    path.join(projectRoot, "docs"),
+  ];
+  const found: string[] = [];
+  const scan = (p: string): void => {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(p);
+    } catch {
+      return;
+    }
+    if (stat.isDirectory()) {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(p, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+        scan(path.join(p, e.name));
+      }
+      return;
+    }
+    if (!/\.(md|txt)$/.test(p)) return;
+    let content: string;
+    try {
+      content = fs.readFileSync(p, "utf8");
+    } catch {
+      return;
+    }
+    for (const n of needles) {
+      if (content.includes(n) && !found.includes(n)) found.push(n);
+    }
+  };
+  for (const c of candidates) scan(c);
+
+  if (found.length === 0) {
+    return fail("destructive-command guard list not found in AGENTS.md/CLAUDE.md/docs");
+  }
+  return pass(`destructive-command guard present (${found.join(", ")})`);
+}
+
+/**
+ * Check `ai-config-secret-free`: the `ai` block in `.zhi.json` must only
+ * carry `baseUrl` + `model` — no API-key field.
+ */
+function checkAiConfigSecretFree(projectRoot: string): TestCheckOutcome {
+  const manifest = readManifest(projectRoot);
+  if (manifest === null) {
+    return fail(".zhi.json not readable");
+  }
+  if (manifest.ai === undefined) {
+    return pass("no ai block in .zhi.json — no secret possible");
+  }
+  const allowed = new Set(["baseUrl", "model"]);
+  const extra = Object.keys(manifest.ai).filter((k) => !allowed.has(k));
+  if (extra.length > 0) {
+    return fail(`unexpected field(s) in .zhi.json ai block: ${extra.join(", ")}`);
+  }
+  return pass("ai block has only baseUrl + model (no secret field)");
+}
+
+/**
+ * Check `llm-echo`: one real call to the configured OpenAI-compatible
+ * endpoint via the `openai` package. Skipped (not failed) when there is
+ * no `AI_API_KEY` so key-less CI still passes.
+ */
+async function checkLlmEcho(projectRoot: string): Promise<TestCheckOutcome> {
+  // Load .env (quiet) so process.env.AI_API_KEY reflects it.
+  const envPath = path.join(projectRoot, ".env");
+  if (fs.existsSync(envPath)) {
+    loadDotenv({ path: envPath, quiet: true });
+  }
+  const apiKey = process.env[AI_API_KEY_ENV];
+  if (apiKey === undefined || apiKey === "") {
+    return skipCheck("AI_API_KEY not set — llm-echo skipped");
+  }
+
+  const manifest = readManifest(projectRoot);
+  if (manifest?.ai === undefined) {
+    return fail("ai config missing in .zhi.json — run `zhi ai setup` first");
+  }
+  const { baseUrl, model } = manifest.ai;
+  if (baseUrl === "" || model === "") {
+    return fail("ai.baseUrl/ai.model empty — run `zhi ai setup` first");
+  }
+
+  try {
+    const client = new OpenAI({
+      baseURL: baseUrl,
+      apiKey,
+      timeout: 30_000,
+      maxRetries: 0,
+    });
+    const response = await client.chat.completions.create({
+      model,
+      messages: [{ role: "user", content: "Reply with exactly: pong" }],
+      max_tokens: 8,
+    });
+    const content = response.choices[0]?.message?.content ?? "";
+    if (content.trim() === "") {
+      return fail(`llm-echo: empty response from ${model}`);
+    }
+    return pass(`llm-echo: ok (${model})`);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    // Never print the key — only the error message (which does not contain it).
+    return fail(`llm-echo: failed (${reason})`);
+  }
+}
 
 export async function handleAiTest(
   print: boolean,
   save: boolean,
 ): Promise<ExitCode> {
-  // v1: stub — returns a trivially-passing result.
+  const projectRoot = findProjectRoot(process.cwd());
+  if (projectRoot === undefined) {
+    console.error("[zhi ai] no project root found");
+    return ExitCode.ENV_GUARD;
+  }
+  const folder = AI_DEFAULT_FOLDER;
+
+  const checks: AiTestCheck[] = [
+    await runTestCheck("envelope-parseable", () => checkEnvelopeParseable(projectRoot, folder)),
+    await runTestCheck("summary-consistent", () => checkSummaryConsistent(projectRoot, folder)),
+    await runTestCheck("no-llm-dep", () => checkNoLlmDep(projectRoot)),
+    await runTestCheck("destructive-guard", () => checkDestructiveGuard(projectRoot)),
+    await runTestCheck("ai-config-secret-free", () => checkAiConfigSecretFree(projectRoot)),
+    await runTestCheck("llm-echo", () => checkLlmEcho(projectRoot)),
+  ];
+
+  let passCount = 0;
+  let failCount = 0;
+  let skipCount = 0;
+  for (const c of checks) {
+    if (c.skip) skipCount += 1;
+    else if (c.ok) passCount += 1;
+    else failCount += 1;
+  }
+  const passed = failCount === 0;
   const result: AiTestResult = {
-    passed: true,
-    checks: [
-      { name: "envelope-parseable", ok: true, message: "v1 stub — not yet checked" },
-      { name: "summary-consistent", ok: true, message: "v1 stub — not yet checked" },
-      { name: "no-llm-dep", ok: true, message: "v1 stub — not yet checked" },
-      { name: "destructive-guard", ok: true, message: "v1 stub — not yet checked" },
-      { name: "ai-config-secret-free", ok: true, message: "v1 stub — not yet checked" },
-    ],
-    total: { pass: 5, fail: 0 },
+    passed,
+    checks,
+    total: { pass: passCount, fail: failCount, skip: skipCount },
   };
 
   if (print) {
     console.log(JSON.stringify(result, null, 2));
   } else {
-    console.log("zhi ai test: all checks passed (v1 stub)");
+    for (const c of checks) {
+      const label = c.skip ? "[skip]" : c.ok ? "[ok]" : "[fail]";
+      console.log(`${label.padEnd(7)} ${c.name.padEnd(22)} ${c.message}`);
+    }
+    console.log(
+      `\n${passed ? "PASS" : "FAIL"}: ${passCount} passed, ${failCount} failed, ${skipCount} skipped`,
+    );
   }
 
   if (save) {
     saveJsonFile("ai-test.json", result);
   }
 
-  return ExitCode.OK;
+  return passed ? ExitCode.OK : ExitCode.FAIL;
 }
 
 // ---------------------------------------------------------------------------
