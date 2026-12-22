@@ -47,6 +47,7 @@ output zhi benar-benar dapat dikonsumsi AI (`test`).
 |---|---|---|
 | `zhi ai setup` | Siapkan/verifikasi lingkungan AI-ready untuk repo: pastikan output JSON `ts-scan`/`ts-functions` (envelope `TsFunctionsJsonOutput`) tersedia & valid, catat ke `.zhi/ai.json` (state AI), dan (bila perlu) generate `.output/ai-context.json` sebagai entrypoint | `AiSetupResult` |
 | `zhi ai test` | Jalankan suite validasi: 5 check deterministik (envelope `--print` 100% `JSON.parse()`-able, `summary` konsisten `reports`, hanya deps `openai`+`dotenv`, aturan `AGENTS.md` §6 ter-maintain, `ai` block bebas secret) **+ 1 call LLM nyata** (`llm-echo` via `openai`; skip bila tak ada `AI_API_KEY`) | `AiTestResult` |
+| `zhi ai fix-ts-functions --{file,folder}` | Konsumsi data audit `ts-functions` (`.output/ts-functions_*`) → tulis **fix plan** deterministik ke `.output/ai-fix-ts-functions_*` (tanpa LLM; saran fix dari tabel §5) — lihat §8a | `FixPlan` |
 
 Prinsip: **`zhi ai setup` tidak memanggil LLM apa pun.** Ia menyiapkan
 *lingkungan* yang deterministik (bisa di-pin, di-diff, di-run offline
@@ -278,10 +279,201 @@ ini knowledge dari `docs/id/proposals/commands/ts/functions.md` §3):
 
 ## 8. Arah v2
 
+- **Subcommand `fix-ts-functions` (baru, ditambahkan 2026-12-23)** —
+  `zhi ai fix-ts-functions --{file,folder} ..` mengonsumsi **data audit**
+  `ts-functions` (`TsFunctionsJsonOutput`) dan menghasilkan file *fix plan*
+  di `.output/` berisi instruksi siap-diterapkan untuk agen. Detail §8a.
 - **Subcommand query** — `zhi ai context` (mandiri), `zhi ai summarize`
   (pakai tabel §5), `zhi ai ask "<q>"` (bangun prompt + context
   siap-diumpan ke LLM). Di v1, `setup` sudah men-snapshot `context`
   sebagai entrypoint.
+
+### 8a. `zhi ai fix-ts-functions` — Fix Plan Generator (v2)
+
+> Status: **TERIMPLEMENTASI** (v1, 2026-12-23) — `handleAiFixTsFunctions()` di
+> `src/functions/commands/ai.ts` + tipe `FixPlan` di `src/types/commands/ai.ts`
+> + tabel `FIX_PLAN_RULE_ADVICE` di `src/constants/commands/ai.ts`.
+> Berbeda dengan `test`, `fix-ts-functions` **deterministik**
+> (tanpa LLM): ia hanya *mengubah bentuk* data audit `ts-functions`
+> jadi fix plan yang bisa di-apply agen/LLM — data diambil dari hasil
+> `ts-functions --{file,folder} --print --save` (teks P1, Fix #36) dan
+> `--json --save` (envelope JSON, Fix #35), bukan di-generate ulang.
+
+**Sumber data (wajib, flag `--file` atau `--folder`):**
+
+| Flag | Input dibaca dari | Persyaratan |
+|---|---|---|
+| `--file <path>` | `.output/ts-functions_<basename>.txt` (teks P1, hasil `ts-functions --file <path> --print --save`) **atau** `.output/ts-functions_<basename>.json` (envelope `TsFunctionsJsonOutput`, hasil `ts-functions --file <path> --json --save`) | file harus sudah ada — di-generate dulu oleh `zhi ts-functions --file <path> --print --save` / `--json --save`; bila file tak ada / tak bisa dibaca → `ENV_GUARD` (3), pesan `input file not found (run ts-functions --file <path> --print --save first)` |
+| `--folder <dir>` | `.output/ts-functions_<suffix>.txt` / `.json` (suffix §4a `save.md`/`file.md`: `--folder src` → `ts-functions_src`, `--folder src/cli` → `ts-functions_src_cli`) | sama |
+
+> **Catatan format (Fix #35/#36):** `--print --save` menulis **teks P1**
+> (`.txt`, tabel `SEVERITY | FILE | LINE | FN_NAME | RULES` — tanpa pesan
+> per rule), sedangkan `--json --save` menulis **JSON compact**
+> (`TsFunctionsJsonOutput` lengkap dengan `details[].message`).
+> `fix-ts-functions` menerima **keduanya**: `.txt` di-parse per baris
+> (`severity|file|lines|function|rules`), `.json` di-parse langsung.
+> Bila kedua file ada → `.json` diutamakan (data lebih kaya: pesan asli).
+> Parsing `.txt`: `rules` = `rule:status[,rule:status2]` → tiap pair jadi
+> `FixPlanDetail`; `message` diisi placeholder `"(see ts-functions --json for full message)"`
+> karena teks P1 tak memuat pesan. Saran `fix` tetap dari tabel §5.
+
+| # | Pertanyaan | Keputusan |
+|---|---|---|
+| 1 | Apakah `--file` **eksklusif** dengan `--folder`? | **Ya** — sama persis dengan `ts-functions` (keputusan #2 `file.md`): keduanya diberikan → `USAGE` (2), tak satu pun diberikan → `USAGE` (2). |
+| 2 | Output disimpan di mana? | `.output/ai-fix-ts-functions_<basename-or-suffix>.json` — suffix = `--file` basename tanpa ekstensi (`ai-fix-ts-functions_index.json`) atau `--folder` nilai efektif dengan `/`→`_` (`ai-fix-ts-functions_src_cli.json`), konsisten pola naming §4a `save.md`. **Ditulis walau 0 temuan** (fix plan kosong valid; exit `OK`). |
+| 3 | Isi file (shape)? | Envelope `FixPlan` — lihat §8a.1. Isinya **hanya** data audit + saran fix per rule (lookup tabel §5) — bukan LLM output, sehingga output 100% deterministik & bisa di-diff di CI. |
+| 4 | Apakah memanggil LLM? | **Tidak.** `fix-ts-functions` hanya *menyiapkan* fix plan; eksekusi (auto-apply / tanya LLM) adalah konsumsi agen di luar zhi (mirip `--fix-apply` arah v2 §8). LLM tetap hanya di `test` (`llm-echo`) & `ask` (v2). |
+| 5 | `--print`? | Ya — stdout = JSON `FixPlan` (identik isi file), bila tanpa `--print` stdout = teks ringkas (lihat §8a.2). Konsisten `print.md`. |
+| 6 | `--save`? | **Tidak perlu** — output fix plan **selalu** ditulis ke `.output/` (itu fungsi-nya; berbeda dengan subcommand lain yang `--save` opsional). Flag `--save` tak ada di subcommand ini. |
+| 7 | Exit code? | `OK` (0) — fix plan ditulis (termasuk 0 temuan). `USAGE` (2) — flag cakupan tak valid. `ENV_GUARD` (3) — input file tak ada/tak bisa dibaca. |
+| 8 | Tercatat di log? | Ya — auto-append `.zhi/log.json` (mekanisme global, keputusan #11 `ai.md`). |
+| 9 | Nama subcommand di parser? | `parseAiArgs()` menambah case `"fix-ts-functions"` (`AiSubcommand` → `"setup" \| "test" \| "fix-ts-functions"`), plus `--file` (`file: string \| undefined`) di `AiFlags`. `--folder` sudah ada (default `src` bila tanpa nilai). `aiHandle()` men-dispatch ke `handleAiFixTsFunctions()`. |
+
+#### 8a.1. Shape `FixPlan` (file output)
+
+```ts
+/** Output `zhi ai fix-ts-functions` — disimpan ke `.output/`. */
+export interface FixPlan {
+  /** Subcommand & versi bentuk envelope. */
+  readonly command: "ai fix-ts-functions";
+  /** ISO 8601 — waktu plan dibuat. */
+  readonly generatedAt: string;
+  /** Input source yang dikonsumsikan (path `.output/` relatif). */
+  readonly source: string;            // mis. ".output/ts-functions_index.txt"
+  /** Cakupan input. */
+  readonly root: string;              // "--file" value / "--folder" value (dari input)
+  /** Jumlah total fix instructions (sum `fixes.length` semua item). */
+  readonly totalFixes: number;
+  /** Per file yang punya temuan. */
+  readonly files: readonly FixPlanFile[];
+}
+
+export interface FixPlanFile {
+  readonly path: string;             // path file relatif project root
+  /** worst status file (dari audit `status`). */
+  readonly status: "ok" | "warn" | "error" | "info";
+  readonly fixes: readonly FixPlanItem[];
+}
+
+export interface FixPlanItem {
+  readonly function: string;         // nama function
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly severity: "ok" | "warn" | "error" | "info";
+  /** Satu entry per rule yang temuan (details[] dari audit). */
+  readonly details: readonly FixPlanDetail[];
+}
+
+export interface FixPlanDetail {
+  readonly rule: string;            // slug aturan (mis. "function-prefix")
+  readonly status: "warn" | "error" | "info";
+  readonly line: number;
+  readonly message: string;         // pesan audit asli (JSON) / placeholder (txt)
+  readonly fix: string;            // saran fix dari tabel §5 (lookup, bukan LLM)
+  readonly fixType: "manual" | "auto-able";
+  // fixType: "error" → "manual" (harus di-review);
+  //          "warn"/"info" → "auto-able" (siap untuk `--fix-apply` §8)
+}
+```
+
+**Contoh output** (`zhi ai fix-ts-functions --file src/cli/index.ts`
+setelah `zhi ts-functions --file src/cli/index.ts --json --save`):
+
+```json
+{
+  "command": "ai fix-ts-functions",
+  "generatedAt": "2026-12-23T14:30:00Z",
+  "source": ".output/ts-functions_index.json",
+  "root": "src/cli/index.ts",
+  "totalFixes": 10,
+  "files": [
+    {
+      "path": "src/cli/index.ts",
+      "status": "warn",
+      "fixes": [
+        {
+          "function": "resolveHandler",
+          "startLine": 68,
+          "endLine": 74,
+          "severity": "warn",
+          "details": [
+            {
+              "rule": "function-prefix",
+              "status": "warn",
+              "line": 68,
+              "message": "function \"resolveHandler\" in src/cli/index.ts should start with \"cli\" (§3a folder-prefix naming, e.g. \"cli\" + \"ParseArgs\")",
+              "fix": "Tambah awalan sesuai folder (§3a): `cli*` di `src/cli/`, `<base>*` di `commands/<base>.ts`.",
+              "fixType": "auto-able"
+            },
+            {
+              "rule": "jsdoc-tags",
+              "status": "warn",
+              "line": 68,
+              "message": "resolveHandler: missing @returns",
+              "fix": "Lengkapi `@param`/`@returns` (atau `: void`).",
+              "fixType": "auto-able"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+**Contoh input nyata** (`ts-functions --file src/cli/index.ts --print --save`
+→ `.output/ts-functions_index.txt`, P1, Fix #36):
+
+```
+severity|file                                  |lines   |function                  |rules
+------|--------------------------------------|--------|--------------------------|----------------------------------------
+warn  |src/cli/index.ts                      |68-74   |resolveHandler            |function-prefix:warn,jsdoc-tags:warn
+warn  |src/cli/index.ts                      |87-107  |main                      |function-prefix:warn,jsdoc-tags:warn
+warn  |src/cli/index.ts                      |139-143 |formatFlag                |function-prefix:warn,jsdoc-tags:warn
+warn  |src/cli/index.ts                      |158-184 |printHelp                 |function-prefix:warn,jsdoc-tags:warn
+warn  |src/cli/index.ts                      |204-228 |displayKey                |function-prefix:warn,jsdoc-tags:warn
+----------------------------------------
+  0 ok · 5 warn · 0 error · 0 info
+```
+
+→ `fix-ts-functions` mem-parse 5 baris di atas menjadi 5 `FixPlanItem`
+(masing-masing 2 `FixPlanDetail`), total 10 fix instruction.
+
+#### 8a.2. Teks stdout default (tanpa `--print`)
+
+Satu baris per file + ringkasan total (mirip gaya teks `ts-functions`
+P1, bukan JSON):
+
+```
+[zhi ai fix-ts-functions] reading .output/ts-functions_index.txt
+[warn] src/cli/index.ts · 5 functions, 10 fix instruction(s)
+       resolveHandler: function-prefix (auto-able), jsdoc-tags (auto-able)
+       main: function-prefix (auto-able), jsdoc-tags (auto-able)
+       ...
+✓ 10 fix instruction(s) saved to .output/ai-fix-ts-functions_index.json
+```
+
+**Bentuk penggunaan:**
+
+```bash
+zhi ts-functions --file src/cli/index.ts --print --save   # input teks P1 (Fix #36)
+zhi ts-functions --file src/cli/index.ts --json --save    # input JSON lengkap (Fix #35)
+zhi ai fix-ts-functions --file src/cli/index.ts          # → .output/ai-fix-ts-functions_index.json
+zhi ai fix-ts-functions --folder src/cli --print         # JSON ke stdout
+```
+
+#### 8a.3. Definition of Done (verifikasi `fix-ts-functions`)
+
+| # | Kriteria | Verifikasi |
+|---|---|---|
+| 1 | `npx zhi ai fix-ts-functions --file src/cli/index.ts` membaca `.output/ts-functions_index.{txt,json}` dan menulis `.output/ai-fix-ts-functions_index.json` | file dibuat, exit 0, `totalFixes` = 10 (5 warn × 2 rule), `files[0].path` = `src/cli/index.ts` |
+| 2 | `--folder src/cli` membaca `ts-functions_src_cli.*` → `.output/ai-fix-ts-functions_src_cli.json` | file dibuat, exit 0 |
+| 3 | `--file` + `--folder` bersamaan → exit 2 (`USAGE`); tanpa keduanya → exit 2 (`USAGE`) | pesan `--file and --folder are mutually exclusive` / `--file or --folder is required` |
+| 4 | Input file belum ada (mis. belum run `ts-functions --save`) → exit 3 (`ENV_GUARD`) | pesan `input file not found (...)` |
+| 5 | `--print` → stdout JSON `FixPlan` 100% parseable, identik dengan isi file | stdout `JSON.parse()` sukses |
+| 6 | 0 temuan → file tetap ditulis (`totalFixes: 0`, `files: []`), exit 0 | verifikasi file `ts-functions` yang semua ok |
+| 7 | `fix` diambil dari tabel §5 (lookup statis), bukan LLM; tidak ada import LLM di jalur ini | grep: `handleAiFixTsFunctions` tak memanggil `openai` |
+| 8 | `tsc --noEmit` + `npm run build` hijau | build output |
 - **`--provider`/`--model`** — call LLM langsung dari `zhi ai ask`
   memakai package **`openai`** (§11) dengan `AI_BASE_URL`/`AI_MODEL`
   dari `.zhi.json` dan `AI_API_KEY` dari `.env` (via `dotenv`); default

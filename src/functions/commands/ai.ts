@@ -28,6 +28,9 @@ import {
   AI_API_KEY_ENV,
   AI_ENVELOPE_VERSION,
   AI_DEFAULT_CONFIG,
+  AI_FIX_PLAN_BASE,
+  FIX_PLAN_RULE_ADVICE,
+  FIX_PLAN_UNKNOWN_RULE_ADVICE,
 } from "../../constants/commands/ai.js";
 import { findProjectRoot, ensureZhiDir } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
@@ -37,7 +40,12 @@ import { auditFile } from "../shared/audit-rules.js";
 import { scanFiles, extractSymbols } from "./ts-scan.js";
 import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER } from "../../constants/commands/ts-scan.js";
 import type {
+  AiSubcommand,
   AiAuditRef,
+  FixPlan,
+  FixPlanDetail,
+  FixPlanFile,
+  FixPlanItem,
   AiContextPayload,
   AiFileRef,
   AiFlags,
@@ -56,8 +64,9 @@ import type { ZhiManifest } from "../../types/shared/manifest.js";
 // ---------------------------------------------------------------------------
 
 export function parseAiArgs(argv: readonly string[]): AiFlags {
-  let subcommand: "setup" | "test" = "setup";
+  let subcommand: AiSubcommand = "setup";
   let folder: string | undefined = undefined;
+  let file: string | undefined = undefined;
   let print = false;
   let json = false;
   let save = false;
@@ -73,6 +82,10 @@ export function parseAiArgs(argv: readonly string[]): AiFlags {
         break;
       case "test":
         subcommand = "test";
+        i += 1;
+        break;
+      case "fix-ts-functions":
+        subcommand = "fix-ts-functions";
         i += 1;
         break;
       case "--print":
@@ -101,13 +114,29 @@ export function parseAiArgs(argv: readonly string[]): AiFlags {
         }
         break;
       }
+      case "--file": {
+        // --file <path>: single-file target (docs/id/proposals/flags/file.md).
+        // Value is required (no default); `--file ""` / `--file` tanpa nilai → USAGE.
+        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
+        if (next === undefined || next.startsWith("-")) {
+          unknown.push("--file");
+          i += 1;
+        } else if (next === "") {
+          unknown.push("--file", next);
+          i += 2;
+        } else {
+          file = next;
+          i += 2;
+        }
+        break;
+      }
       default:
         unknown.push(arg);
         i += 1;
     }
   }
 
-  return { subcommand, folder, print, json, save, unknown };
+  return { subcommand, folder, file, print, json, save, unknown };
 }
 
 // ---------------------------------------------------------------------------
@@ -901,18 +930,323 @@ function formatAiTestText(
 }
 
 // ---------------------------------------------------------------------------
+// `zhi ai fix-ts-functions` — deterministic fix-plan generator (§8a)
+// ---------------------------------------------------------------------------
+
+/**
+ * `--save` style suffix for `fix-ts-functions` (save.md §4a):
+ *   `--file src/cli/index.ts` → `ai-fix-ts-functions_index`
+ *   `--folder src/cli`        → `ai-fix-ts-functions_src_cli`
+ * (file mode: basename stem; folder mode: `/` & `\` → `_`).
+ */
+function fixPlanName(file: string | undefined, folder: string | undefined): string {
+  if (file !== undefined) {
+    const base = file.split(/[\\/]/).pop() ?? file;
+    const stem = base.replace(/\.[^.]+$/, "");
+    return `${AI_FIX_PLAN_BASE}_${stem}`;
+  }
+  const suffix = (folder ?? "").split(/[\\/]/).join("_");
+  return suffix === "" ? AI_FIX_PLAN_BASE : `${AI_FIX_PLAN_BASE}_${suffix}`;
+}
+
+/** Static lookup: rule slug → advice (tabel §5, bukan LLM — Fix #37). */
+function fixAdvice(rule: string): string {
+  return FIX_PLAN_RULE_ADVICE[rule] ?? FIX_PLAN_UNKNOWN_RULE_ADVICE;
+}
+
+/** `error` → "manual" (harus di-review); `warn`/`info` → "auto-able". */
+function fixTypeFor(status: "warn" | "error" | "info"): "manual" | "auto-able" {
+  return status === "error" ? "manual" : "auto-able";
+}
+
+/**
+ * Locate the `ts-functions` input artifact in `.output/` (docs §8a):
+ *   `--file <path>`  → `ts-functions_<stem>`
+ *   `--folder <dir>` → `ts-functions_<suffix>` (`/` & `\` → `_`)
+ * Prefers `.json` (full `details[].message`); falls back to `.txt` (P1
+ * text — message is placeholder). Returns absolute path or undefined.
+ */
+function resolveFixInput(
+  projectRoot: string,
+  file: string | undefined,
+  folder: string | undefined,
+): { input: string; rel: string } | undefined {
+  const outDir = path.join(projectRoot, ".output");
+  const baseName = file !== undefined
+    ? `ts-functions_${(file.split(/[\\/]/).pop() ?? file).replace(/\.[^.]+$/, "")}`
+    : `ts-functions_${(folder ?? "").split(/[\\/]/).join("_")}`;
+  const jsonPath = path.join(outDir, `${baseName}.json`);
+  const txtPath = path.join(outDir, `${baseName}.txt`);
+  if (fs.existsSync(jsonPath)) {
+    return { input: jsonPath, rel: path.join(".output", `${baseName}.json`).split(path.sep).join("/") };
+  }
+  if (fs.existsSync(txtPath)) {
+    return { input: txtPath, rel: path.join(".output", `${baseName}.txt`).split(path.sep).join("/") };
+  }
+  return undefined;
+}
+
+/** Parse `TsFunctionsJsonOutput` (compact JSON, `--json --save`). */
+function parseFixInputJson(
+  raw: string,
+): { root: string; files: readonly FixPlanFile[]; total: number } {
+  const data: unknown = JSON.parse(raw);
+  if (typeof data !== "object" || data === null || !("reports" in data)) {
+    throw new Error("input is not a TsFunctionsJsonOutput envelope (missing `reports`)");
+  }
+  const envelope = data as {
+    root: string;
+    reports: readonly {
+      file: string;
+      status: "ok" | "warn" | "error" | "info";
+      functions: readonly {
+        name: string;
+        startLine: number;
+        endLine: number;
+        status: "ok" | "warn" | "error" | "info";
+        details?: readonly { rule: string; status: string; line: number; message: string }[];
+      }[];
+    }[];
+  };
+
+  const files: FixPlanFile[] = [];
+  let total = 0;
+  for (const rep of envelope.reports) {
+    if (rep.status === "ok" || rep.functions.length === 0) continue;
+    const fixes: FixPlanItem[] = [];
+    for (const fn of rep.functions) {
+      if (fn.status === "ok") continue;
+      const details: FixPlanDetail[] = (fn.details ?? []).map((d) => ({
+        rule: d.rule,
+        status: (d.status === "warn" || d.status === "info" ? d.status : "warn") as "warn" | "info",
+        line: d.line,
+        message: d.message,
+        fix: fixAdvice(d.rule),
+        fixType: fixTypeFor(d.status === "warn" || d.status === "info" ? d.status : "warn"),
+      }));
+      total += details.length;
+      if (details.length > 0) {
+        fixes.push({
+          function: fn.name,
+          startLine: fn.startLine,
+          endLine: fn.endLine,
+          severity: fn.status,
+          details,
+        });
+      }
+    }
+    if (fixes.length > 0) {
+      files.push({ path: rep.file, status: rep.status, fixes });
+    }
+  }
+  return { root: envelope.root, files, total };
+}
+
+/**
+ * Parse P1 text (`--print --save`, Fix #36): `SEVERITY|FILE|LINE|FN|RULES`
+ * rows. RULES = `rule:status[,rule:status,...]`. `message` is a placeholder
+ * (text carries no per-rule messages); `fix` still comes from tabel §5.
+ */
+function parseFixInputText(
+  raw: string,
+  root: string,
+): { root: string; files: readonly FixPlanFile[]; total: number } {
+  const files: FixPlanFile[] = [];
+  let total = 0;
+
+  // group consecutive rows by file (rows are sorted by file in P1 output)
+  const byFile = new Map<string, { status: "warn" | "error" | "info"; items: FixPlanItem[] }>();
+  for (const line of raw.split("\n")) {
+    // Data rows look like: `warn  |src/cli/index.ts |68-74 |resolveHandler |rule:warn,...`
+    // Header/separator/summary lines have no `|`-delimited RULES → skip.
+    if (!line.includes("|")) continue;
+    const cols = line.split("|").map((c) => c.trim());
+    if (cols.length < 5) continue;
+    const [severity, filePath, lineRange, fnName, rules] = cols as [
+      string, string, string, string, string,
+    ];
+    if (severity !== "warn" && severity !== "error" && severity !== "info") continue;
+    const rangeMatch = lineRange.match(/^(\d+)-(\d+)$/);
+    const startLine = rangeMatch !== null ? Number(rangeMatch[1]) : 0;
+    const endLine = rangeMatch !== null ? Number(rangeMatch[2]) : 0;
+    if (fnName === "" || rules === "" || rules.startsWith("-")) continue;
+
+    const details: FixPlanDetail[] = rules
+      .split(",")
+      .map((pair) => pair.split(":"))
+      .filter((p) => p.length >= 2 && p[0] !== undefined && p[1] !== undefined)
+      .map((p) => {
+        const rule = (p[0] as string).trim();
+        const st = ((p[1] as string).trim() === "error" ? "error" : "warn") as "warn" | "error";
+        return {
+          rule,
+          status: st,
+          line: startLine,
+          message: "(see ts-functions --json for full message)",
+          fix: fixAdvice(rule),
+          fixType: fixTypeFor(st),
+        };
+      });
+
+    total += details.length;
+    if (details.length === 0) continue;
+
+    const entry = byFile.get(filePath) ?? { status: severity as "warn" | "error" | "info", items: [] };
+    entry.items.push({
+      function: fnName,
+      startLine,
+      endLine,
+      severity,
+      details,
+    });
+    // worst status wins (error > warn > info)
+    if (severity === "error") entry.status = "error";
+    byFile.set(filePath, entry);
+  }
+
+  for (const [filePath, entry] of byFile) {
+    files.push({ path: filePath, status: entry.status, fixes: entry.items });
+  }
+  return { root, files, total };
+}
+
+/** P1 — text rendering of a `FixPlan` (default stdout, `--save` `.txt`-style). */
+function formatFixPlanText(plan: FixPlan, source: string): string {
+  const lines: string[] = [];
+  lines.push(`[zhi ai fix-ts-functions] reading ${source}`);
+  for (const f of plan.files) {
+    const fnCount = f.fixes.length;
+    lines.push(`[${f.status}] ${f.path} · ${fnCount} function(s), ${f.fixes.reduce((n, x) => n + x.details.length, 0)} fix instruction(s)`);
+    for (const item of f.fixes) {
+      const rules = item.details
+        .map((d) => `${d.rule} (${d.fixType})`)
+        .join(", ");
+      lines.push(`       ${item.function}: ${rules}`);
+    }
+  }
+  lines.push(`✓ ${plan.totalFixes} fix instruction(s) saved to .output/${AI_FIX_PLAN_BASE} (see FixPlan JSON)`);
+  return lines.join("\n") + "\n";
+}
+
+export async function handleAiFixTsFunctions(
+  file: string | undefined,
+  folder: string | undefined,
+  print: boolean,
+  json: boolean,
+  save: boolean,
+): Promise<ExitCode> {
+  const projectRoot = findProjectRoot(process.cwd());
+  if (projectRoot === undefined) {
+    console.error("[zhi ai] no project root found");
+    return ExitCode.ENV_GUARD;
+  }
+
+  // §8a decision #1: `--file` and `--folder` are mutually exclusive (file.md §2 #2).
+  if (file !== undefined && folder !== undefined) {
+    console.error(
+      "[zhi ai] --file and --folder are mutually exclusive.\n" +
+        "  Use one or the other (fix-ts-functions).",
+    );
+    return ExitCode.USAGE;
+  }
+  const scopeName = file ?? folder;
+  if (scopeName === undefined) {
+    console.error(
+      "[zhi ai] fix-ts-functions requires --file <path> or --folder <dir>.\n" +
+        "  Run: zhi ts-functions --file src/cli/index.ts --print --save  (or --json --save)\n" +
+        "  then: zhi ai fix-ts-functions --file src/cli/index.ts",
+    );
+    return ExitCode.USAGE;
+  }
+
+  // §8a decision #2: input must already exist — generated by ts-functions first.
+  const located = resolveFixInput(projectRoot, file, folder);
+  if (located === undefined) {
+    const what = file !== undefined ? `--file ${file}` : `--folder ${folder}`;
+    console.error(
+      `[zhi ai] input file not found in .output/ (run ts-functions ${what} --print --save first)`,
+    );
+    return ExitCode.ENV_GUARD;
+  }
+
+  let raw: string;
+  try {
+    raw = fs.readFileSync(located.input, "utf8");
+  } catch {
+    console.error(`[zhi ai] could not read input ${located.rel}`);
+    return ExitCode.ENV_GUARD;
+  }
+
+  let parsed: { root: string; files: readonly FixPlanFile[]; total: number };
+  const isJson = located.rel.endsWith(".json");
+  const effectiveRoot = file ?? (folder ?? "");
+  try {
+    if (isJson) {
+      parsed = parseFixInputJson(raw);
+    } else {
+      parsed = parseFixInputText(raw, effectiveRoot);
+    }
+  } catch (err) {
+    console.error(
+      `[zhi ai] failed to parse ${located.rel}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return ExitCode.ENV_GUARD;
+  }
+
+  const plan: FixPlan = {
+    command: "ai fix-ts-functions",
+    generatedAt: new Date().toISOString(),
+    source: located.rel,
+    root: isJson ? parsed.root : effectiveRoot,
+    totalFixes: parsed.total,
+    files: parsed.files,
+  };
+
+  // §8a decision #6: the fix plan is ALWAYS written to `.output/` — that is
+  // the subcommand's purpose (no `--save` flag needed; it is not supported).
+  const saved = saveJsonFile(`${fixPlanName(file, folder)}.json`, plan);
+  if (saved === undefined) {
+    console.error("[zhi ai] could not write fix plan to .output/");
+    return ExitCode.FAIL;
+  }
+
+  // §8a decision #5: `--json` → compact JSON; `--print`/default → P1 text.
+  if (json) {
+    console.log(JSON.stringify(plan));
+  } else {
+    process.stdout.write(formatFixPlanText(plan, located.rel));
+  }
+  console.error(
+    `[zhi ai fix-ts-functions] saved ${saved} (${plan.totalFixes} fix instruction(s))`,
+  );
+
+  // `--save` is accepted but has no effect (§8a decision #6: output always written).
+  if (save) {
+    console.error("[zhi ai] fix-ts-functions always writes to .output/ — `--save` is ignored");
+  }
+
+  return ExitCode.OK;
+}
+
+// ---------------------------------------------------------------------------
 // Main entry point
 // ---------------------------------------------------------------------------
 
+const AI_USAGE_LINES =
+  `  Usage: zhi ai setup [--folder <dir>] [--print] [--json] [--save]` +
+  `\n         zhi ai test [--print] [--json] [--save]` +
+  `\n         zhi ai fix-ts-functions --file <path> | --folder <dir> [--print] [--json]`;
+
 export async function aiHandle(argv: readonly string[]): Promise<ExitCode> {
-  // A subcommand is the first non-flag argument ("setup" | "test").
+  // A subcommand is the first non-flag argument ("setup" | "test" | "fix-ts-functions").
   // `zhi ai` with no subcommand → USAGE (§9 DoD #8).
-  const subArg = argv.find((a) => a === "setup" || a === "test");
+  const subArg = argv.find(
+    (a) => a === "setup" || a === "test" || a === "fix-ts-functions",
+  );
   if (subArg === undefined) {
     console.error(
-      `[zhi ai] missing subcommand: run \`zhi ai setup\` or \`zhi ai test\`.` +
-        `\n  Usage: zhi ai setup [--folder <dir>] [--print] [--json] [--save]` +
-        `\n         zhi ai test [--print] [--json] [--save]`,
+      `[zhi ai] missing subcommand: run \`zhi ai setup\`, \`zhi ai test\`, or \`zhi ai fix-ts-functions\`.` +
+        `\n${AI_USAGE_LINES}`,
     );
     return ExitCode.USAGE;
   }
@@ -922,14 +1256,22 @@ export async function aiHandle(argv: readonly string[]): Promise<ExitCode> {
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi ai] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi ai setup [--folder <dir>] [--print] [--json] [--save]` +
-        `\n         zhi ai test [--print] [--json] [--save]`,
+        `\n${AI_USAGE_LINES}`,
     );
     return ExitCode.USAGE;
   }
 
   if (flags.subcommand === "test") {
     return handleAiTest(flags.print, flags.json, flags.save);
+  }
+  if (flags.subcommand === "fix-ts-functions") {
+    return handleAiFixTsFunctions(
+      flags.file,
+      flags.folder,
+      flags.print,
+      flags.json,
+      flags.save,
+    );
   }
 
   // `setup` is the default subcommand (§2). `--folder` defaults to `src`.
