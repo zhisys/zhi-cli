@@ -27,57 +27,88 @@ untuk:
    melanggar, di file mana, saran fix).
 
 `zhi ai` adalah perintah jembatan antara **data audit zhi** dan **agen
-LLM**: meng-ekspor context (build), merangkum temuan (summarize), dan
-menjawab pertanyaan terstruktur tentang repo (ask).
+LLM**: menyiapkan lingkungan AI-ready (`setup`) dan memvalidasi bahwa
+output zhi benar-benar dapat dikonsumsi AI (`test`).
+
+> **Scope v1 = 2 subcommand saja: `setup` & `test`.** Subcommand lain
+> (`context`, `summarize`, `ask`) ditunda ke v2 (§8) — v1 fokus pada
+> memastikan `zhi ai` bisa *diaktifkan* dengan benar dan output-nya
+> *bisa diuji*, sebelum membangun feature query.
 
 ## 2. Ringkasan
 
-`zhi ai <sub>` menjalankan tiga aksi:
+`zhi ai <sub>` menjalankan dua aksi di v1:
 
 | Subcommand | Fungsi | Output |
 |---|---|---|
-| `zhi ai context` | Kumpulkan context repo (struktur, audit, simbol, git) menjadi satu payload JSON/teks | `AiContextPayload` |
-| `zhi ai summarize` | Ringkas temuan `ts-functions` menjadi daftar actionable untuk AI | `AiSummaryPayload` |
-| `zhi ai ask "<q>"` | Jawab pertanyaan terstruktur tentang repo (tanpa calling LLM; bangun prompt + context untuk agen) | prompt + context, siap diumpan ke LLM |
+| `zhi ai setup` | Siapkan/verifikasi lingkungan AI-ready untuk repo: pastikan output JSON `ts-scan`/`ts-functions` (envelope `TsFunctionsJsonOutput`) tersedia & valid, catat ke `.zhi/ai.json` (state AI), dan (bila perlu) generate `.output/ai-context.json` sebagai entrypoint | `AiSetupResult` |
+| `zhi ai test` | Jalankan suite uji non-LLM: validasi bahwa envelope `--print` 100% `JSON.parse()`-able, `summary` konsisten dengan `reports`, tidak ada dependensi LLM/API-key, dan aturan `AGENTS.md` §6 (perusak) tidak dilewati | `AiTestResult` |
 
 Prinsip: **`zhi ai` tidak memanggil LLM apa pun.** Ia menyiapkan
-*context* dan *prompt* yang konsisten & aman, lalu agen (Claude Code,
-script, CI) yang mengumpankannya ke model. Ini menjaga `zhi` tetap
-deterministik, offline, dan tanpa dependensi API-key.
+*lingkungan* dan *validasi* yang konsisten & deterministik, lalu agen
+(Claude Code, script, CI) yang memakai output-nya. Ini menjaga `zhi`
+tetap deterministik, offline, dan tanpa dependensi API-key.
 
 **Bentuk penggunaan:**
 
 ```bash
-zhi ai context --print          # payload context (JSON)
-zhi ai summarize --folder src   # ringkas 15 error + 130 warn
-zhi ai ask "kenapa exit code 1?" --folder src   # bangun prompt+context
+zhi ai setup --folder src       # siapkan state AI + entrypoint .output/ai-context.json
+zhi ai test                     # validasi envelope & aturan (exit 0/1)
+zhi ai setup --print            # payload AiSetupResult (JSON)
+zhi ai test --save              # hasil test → .output/ai-test.json
 ```
 
 ## 3. Keputusan Desain
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Apakah `zhi ai` memanggil LLM? | **Tidak.** Hanya menyiapkan context + prompt. LLM dipanggil oleh agen/layers lain. Menjaga deterministik & tanpa API-key. |
-| 2 | Subcommand apa saja? | `context`, `summarize`, `ask`. `context` & `summarize` menghasilkan payload; `ask` menghasilkan prompt siap-gunakan. |
-| 3 | Input data dari mana? | `context` memanggil `ts-scan` + `ts-functions` + `health` + git (read-only) in-memory; tidak butuh file `.output/` prasyarat. |
-| 4 | `--folder`? | Ya — membatasi scan/audit ke subtree (default `src`), konsisten dengan `ts-scan`/`ts-functions` (§4a `functions.md`). |
-| 5 | `--print`? | Ya — semua subcommand menghasilkan JSON envelope bila `--print` (kontrak `print.md` §2 #3). Default teks. |
-| 6 | `--save`? | Ya — `context`/`summarize` bisa disimpan ke `.output/ai_<sub>_<folder>.json` (kontrak `save.md` §4a). `ask` tidak (hasilnya prompt, bukan data). |
-| 7 | `--model`/`--provider`? | **Tidak ada di v1.** Karena tak ada LLM call, tak perlu pilih provider. (v2, lihat §8.) |
-| 8 | Exit code? | Mengikuti data yang dibaca: ada `error` di audit yang diringkas → `1` (FAIL, konsisten §2 #6 `functions.md`); tak ada error → `0`. Tak bisa mulai (no project root) → `3` (ENV_GUARD). Argumen salah → `2`. |
-| 9 | Apakah mengubah state? | **Tidak** (selain `--save` menulis `.output/`). `zhi ai` read-only terhadap `src/`. |
-| 10 | Tercatat di log? | **Ya** — auto-append `.zhi/log.json` (mekanisme global). |
-| 11 | Ukuran payload? | Terbatas: `context` hanya merangkum, tidak menyertakan isi file mentah (hindari context window blowup). Lihat §6. |
+| 1 | Apakah `zhi ai` memanggil LLM? | **Tidak.** `setup`/`test` hanya menyiapkan state & memvalidasi output. LLM dipakai agen/layers lain. Menjaga deterministik & tanpa API-key. |
+| 2 | Subcommand apa saja di v1? | **`setup` & `test` saja.** `setup` = siapkan lingkungan AI-ready; `test` = validasi output. Subcommand lain (`context`, `summarize`, `ask`) → v2 (§8). |
+| 3 | Apa yang `setup` lakukan? | (a) verifikasi envelope `ts-scan`/`ts-functions` bisa di-generate & `JSON.parse()`-able; (b) tulis state `.zhi/ai.json` (`AiState`: folder, generatedAt, entrypoint); (c) generate `.output/ai-context.json` (entrypoint = snapshot `AiContextPayload` v1, ringkas — struktur + audit + git, tanpa isi file). |
+| 4 | Apa yang `test` lakukan? | Suite uji non-LLM terhadap output zhi: (a) `--print` envelope parseable & `summary.files` ≡ `reports.length`, `summary.functions` ≡ total `functions`; (b) tak ada dependensi LLM/API-key di `src/`; (c) aturan `AGENTS.md` §6 (perusak data) ter-maintain (list tak berubah); (d) exit code mengikuti hasil: semua pass → `0`, ada fail → `1`. |
+| 5 | `--folder`? | Ya untuk `setup` — membatasi snapshot ke subtree (default `src`), konsisten dengan `ts-scan`/`ts-functions` (§4a `functions.md`). `test` tak perlu `--folder` (menguji codebase, bukan folder tertentu). |
+| 6 | `--print`? | Ya — `setup` & `test` menghasilkan JSON bila `--print` (kontrak `print.md` §2 #3). Default teks. |
+| 7 | `--save`? | Ya — `setup` → `.output/ai-setup_<folder>.json`; `test` → `.output/ai-test.json` (kontrak `save.md` §4a). Hasilnya *data* (bukan prompt), jadi `--save` valid untuk keduanya. |
+| 8 | `--model`/`--provider`? | **Tidak ada di v1.** Karena tak ada LLM call, tak perlu pilih provider. (v2, lihat §8.) |
+| 9 | Exit code? | `setup`: exit 0 (state ditulis) / 3 (no project root, ENV_GUARD) / 2 (argumen salah). `test`: exit 0 (semua pass) / 1 (ada check gagal) / 2 (argumen salah). |
+| 10 | Apakah mengubah state? | `setup` **ya** — menulis `.zhi/ai.json` + `.output/ai-context.json` (ini memang fungsi "setup"). `test` **tidak** — read-only (hanya `--save` tulis `.output/`). |
+| 11 | Tercatat di log? | **Ya** — auto-append `.zhi/log.json` (mekanisme global). |
+| 12 | Ukuran payload? | Terbatas: `setup` snapshot hanya merangkum (path, symbol, status, count) — tidak menyertakan isi file mentah (hindari context window blowup). Lihat §6. |
 
 ## 4. Bentuk Output
 
-### 4.1 `zhi ai context` — `AiContextPayload`
+### 4.1 `zhi ai setup` — `AiSetupResult`
+
+`setup` mempersiapkan repo untuk dipakai AI: memastikan envelope JSON
+`ts-scan`/`ts-functions` tersedia & valid, menulis state `.zhi/ai.json`,
+dan menghasilkan entrypoint `.output/ai-context.json` (snapshot ringkas
+`AiContextPayload`). Output teks default = satu baris per langkah
+(`[ok]`/`[skip]`/`[error]`), mirip `zhi init`.
 
 ```ts
-export interface AiContextPayload {
-  /** Folder scan (mis. "src" / "src/functions"). */
+export interface AiSetupResult {
+  /** Folder snapshot (mis. "src" / "src/functions"). */
   readonly root: string;
-  /** Time-stamp snapshot (ISO 8601) — untuk cache / staleness check. */
+  /** ISO 8601 — waktu snapshot dibuat. */
+  readonly generatedAt: string;
+  /** Langkah setup yang dijalankan + statusnya. */
+  readonly steps: readonly AiSetupStep[];
+  /** Path state & entrypoint yang ditulis (relatif project root). */
+  readonly statePath: string;       // ".zhi/ai.json"
+  readonly entrypointPath: string;  // ".output/ai-context.json"
+  /** Snapshot ringkas (entrypoint) — tanpa isi file mentah. */
+  readonly context: AiContextPayload;
+}
+
+export interface AiSetupStep {
+  readonly name: string;         // "verify-envelope" | "write-state" | "write-context"
+  readonly status: "ok" | "skip" | "error";
+  readonly message: string;
+}
+
+/** Snapshot ringkas repo untuk AI (tanpa isi file mentah). */
+export interface AiContextPayload {
+  readonly root: string;
   readonly generatedAt: string;
   /** Struktur file (dari ts-scan): path + jumlah symbol per file. */
   readonly structure: readonly AiFileRef[];
@@ -88,55 +119,50 @@ export interface AiContextPayload {
   /** Status git (read-only): branch, dirty, last commit. */
   readonly git: AiGitStatus;
 }
+
+/** State AI per-project yang ditulis `setup` ke `.zhi/ai.json`. */
+export interface AiState {
+  readonly root: string;
+  readonly generatedAt: string;
+  readonly entrypoint: string;      // ".output/ai-context.json"
+  readonly envelopeVersion: string; // versi bentuk TsFunctionsJsonOutput
+}
 ```
 
-### 4.2 `zhi ai summarize` — `AiSummaryPayload`
+### 4.2 `zhi ai test` — `AiTestResult`
+
+`test` menjalankan suite validasi non-LLM (tak ada LLM call). Setiap
+check mengembalikan pass/fail + pesan; `test` exit 0 bila semua pass,
+exit 1 bila ada yang gagal.
 
 ```ts
-export interface AiSummaryPayload {
-  readonly root: string;
-  readonly total: { error: number; warn: number; info: number };
-  /** Temuan di-rank: error dulu, lalu warn; tiap item actionable. */
-  readonly findings: readonly AiFinding[];
-  /** Saran fix per slug aturan (lookup, bukan generik). */
-  readonly suggestions: readonly AiSuggestion[];
+export interface AiTestResult {
+  readonly passed: boolean;
+  readonly checks: readonly AiTestCheck[];
+  readonly total: { pass: number; fail: number };
 }
 
-export interface AiFinding {
-  readonly file: string;
-  readonly func: string;
-  readonly rule: string;      // slug ts-functions
-  readonly status: AuditStatus;
-  readonly line: number;
+export interface AiTestCheck {
+  readonly name: string;   // "envelope-parseable" | "summary-consistent" | "no-llm-dep" | "destructive-guard"
+  readonly ok: boolean;
   readonly message: string;
 }
-
-export interface AiSuggestion {
-  readonly rule: string;
-  /** Perbaikan konkret per aturan (lookup dari tabel §5). */
-  readonly fix: string;
-}
 ```
 
-### 4.3 `zhi ai ask "<q>"` — `AiAskPayload`
+Check minimum v1 (deterministik, tanpa network):
 
-`ask` **tidak** menjawab — ia membangun *prompt siap-gunakan* untuk
-agen. Output = prompt teks + context (JSON) agar agen (Claude Code) bisa
-diumpankan langsung:
-
-```
-# Pertanyaan
-<q>
-
-# Konteks (JSON, ts-scan + ts-functions + git)
-<AiContextPayload>
-
-# Instruksi
-Jawab berdasarkan context di atas. Rujuk file + baris. Jangan mengarang
-simbol yang tak ada di context.
-```
+| Check | Kriteria pass |
+|---|---|
+| `envelope-parseable` | output `ts-functions --print` / `ts-scan --print` 100% `JSON.parse()`-able |
+| `summary-consistent` | `summary.files` ≡ `reports.length`; `summary.functions` ≡ total `functions[]`; `summary.{ok,warn,error,info}` ≡ hitungan status function |
+| `no-llm-dep` | `src/` tidak meng-import/memanggil LLM/API-key (`anthropic`, `openai`, `fetch` ke API) |
+| `destructive-guard` | daftar perintah perusak `AGENTS.md` §6 tetap ada & ter-maintain (bukan dihapus diam-diam) |
 
 ## 5. Tabel Saran Fix per Aturan (lookup, deterministic)
+
+> Catatan: tabel ini dipakai oleh `zhi ai summarize` di **v2** (§8);
+> dipertahankan di sini sebagai knowledge rujukan agar kontrak `AiSuggestion`
+> tidak hilang saat `summarize` diimplementasikan.
 
 `AiSuggestion.fix` diambil dari tabel statis berikut (bukan output LLM —
 ini knowledge dari `docs/id/commands/ts/functions.md` §3):
@@ -161,7 +187,7 @@ ini knowledge dari `docs/id/commands/ts/functions.md` §3):
 
 ## 6. Keterbatasan & Ukuran Payload
 
-- **Tidak menyertakan isi file** — `context` hanya merangkum (path,
+- **Tidak menyertakan isi file** — `setup` snapshot hanya merangkum (path,
   symbol name, status, count) untuk menjaga context window agen. Jika AI
   butuh isi file, ia membaca file itu sendiri (tool-nya ada di agen).
 - **Snapshot, bukan live** — payload adalah foto saat `generatedAt`;
@@ -173,38 +199,46 @@ ini knowledge dari `docs/id/commands/ts/functions.md` §3):
 
 ## 7. Integrasi dengan `zhi vcs` & `AGENTS.md`
 
-- `zhi ai context` menyertakan `git` (branch/dirty/last-commit) — output
-  yang sama dipakai `zhi vcs` (`vcs.md` §2 #6: integrasi handoff &
-  changelog).
-- `zhi ai ask` adalah *tanya*; keputusan eksekusi tetap di `zhi vcs` +
-  aturan perusak `AGENTS.md` §6. AI tak pernah menjalankan perintah
-  perusak — hanya `zhi` yang memvalidasi.
-- CI: `zhi ai summarize --print | jsonlint` — exit 1 bila ada `error`
+- `zhi ai setup` menyertakan `git` (branch/dirty/last-commit) di
+  `context` — data yang sama dipakai `zhi vcs` (`vcs.md` §2 #6: integrasi
+  handoff & changelog).
+- `zhi ai test` memvalidasi `destructive-guard` — daftar perintah perusak
+  `AGENTS.md` §6 tetap ter-maintain. AI tak pernah menjalankan perintah
+  perusak; hanya `zhi` yang memvalidasi.
+- CI: `zhi ai test --print | jsonlint` — exit 1 bila ada check gagal
   (konsisten `functions.md` §7 "CI hook").
 
 ## 8. Arah v2
 
+- **Subcommand query** — `zhi ai context` (mandiri), `zhi ai summarize`
+  (pakai tabel §5), `zhi ai ask "<q>"` (bangun prompt + context
+  siap-diumpan ke LLM). Di v1, `setup` sudah men-snapshot `context`
+  sebagai entrypoint.
 - **`--provider`/`--model`** — call LLM langsung dari `zhi ai ask`
   (Anthropic API), butuh `ANTHROPIC_API_KEY`; default tetap off (offline).
 - **`--fix-apply`** — terapkan saran §5 untuk `warn` tertentu (auto-fix,
   konfirmasi dulu; `error` tetap manual) — mirip `--fix` di
   `ts-functions`.
-- **Staleness detection** — hash context + invalidasi bila source berubah.
+- **Staleness detection** — hash `AiContextPayload` + invalidasi bila
+  source berubah; `.zhi/ai.json` merekam `generatedAt` +
+  `envelopeVersion` untuk cek.
 - **`zhi ai explain "<rule>"`** — jelaskan satu aturan audit + contoh
   (dari tabel §5 + doc).
 - **Multi-repo context** — `--project <path>` untuk audit repo lain.
 
-## 9. Definition of Done (verifikasi)
+## 9. Definition of Done (verifikasi — v1: `setup` & `test`)
 
 | # | Kriteria | Verifikasi |
 |---|---|---|
-| 1 | `zhi ai context --folder src` menghasilkan `AiContextPayload` (struktur + audit + health + git) | `node dist/cli/index.js ai context --folder src` → payload JSON, exit 0/1 sesuai audit |
-| 2 | `zhi ai context` (tanpa `--folder`) → exit 2 USAGE (konsisten Fix #23) | `node dist/cli/index.js ai context; echo $?` → 2 |
-| 3 | `zhi ai summarize --folder src` merangkum error/warn + saran fix | output memuat `total` + `findings[]` + `suggestions[]` (lookup §5) |
-| 4 | `zhi ai ask "..." --folder src` menghasilkan prompt + context (bukan jawaban) | output = prompt teks + `AiContextPayload`, tanpa LLM call |
-| 5 | `--print` JSON 100% parseable; `--save` tulis `.output/ai_<sub>_<folder>.json` | `node dist/cli/index.js ai context --folder src --save` → file dibuat |
-| 6 | Tidak ada dependensi LLM / API-key di v1 | `grep -i "anthropic\|openai\|fetch" src/functions/commands/ai.ts` ��� kosong |
-| 7 | `tsc --noEmit` + `npm run build` hijau | build output |
+| 1 | `zhi ai setup --folder src` menulis `.zhi/ai.json` + `.output/ai-context.json` dan return `AiSetupResult` | `node dist/cli/index.js ai setup --folder src` → 2 file dibuat, exit 0 |
+| 2 | `zhi ai setup` (tanpa `--folder`) → exit 2 USAGE (konsisten Fix #23) | `node dist/cli/index.js ai setup; echo $?` → 2 |
+| 3 | `zhi ai setup --print` menghasilkan `AiSetupResult` JSON 100% parseable | stdout `JSON.parse()` sukses; `steps[]`, `context` terisi |
+| 4 | `zhi ai test` menjalankan 4 check (envelope-parseable, summary-consistent, no-llm-dep, destructive-guard) & return `AiTestResult` | exit 0 bila semua pass; `checks[].ok` benar |
+| 5 | `zhi ai test` exit 1 bila ada check gagal | `node dist/cli/index.js ai test; echo $?` → 1 saat ada fail |
+| 6 | `zhi ai setup --save` / `zhi ai test --save` menulis `.output/ai-setup_<folder>.json` / `.output/ai-test.json` | file dibuat sesuai `save.md` §4a |
+| 7 | Tidak ada dependensi LLM / API-key di v1 (`setup`/`test`) | `grep -i "anthropic\|openai\|fetch" src/functions/commands/ai.ts` → kosong |
+| 8 | `zhi ai` tanpa subcommand → exit 2 USAGE + pesan (`setup`/`test` required) | `node dist/cli/index.js ai; echo $?` → 2 |
+| 9 | `tsc --noEmit` + `npm run build` hijau | build output |
 
 ## 10. Pelajaran & Konsistensi
 
@@ -217,5 +251,5 @@ ini knowledge dari `docs/id/commands/ts/functions.md` §3):
   CI (bisa di-pin, di-diff, di-run offline). Integrasi LLM ditunda ke
   v2 (`--provider`) — hanya setelah kontrak payload matang.
 - `zhi ai` melengkapi `vcs.md` §2 #2 ("pengguna = developer **dan**
-  agen"): `zhi ai` adalah antarmuka *context* bagi agen; `vcs` adalah
-  antarmuka *aksi*.
+  agen"): di v1 `zhi ai` (setup/test) adalah antarmuka *penyiapan &
+  validasi* bagi agen; `vcs` adalah antarmuka *aksi*.
