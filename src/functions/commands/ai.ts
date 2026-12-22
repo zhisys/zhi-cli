@@ -235,13 +235,24 @@ interface AiConfigCheckResult {
 }
 
 function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
-  // Load .env via dotenv (no-throw: file absent → no-op). `quiet` silences
-  // dotenv's banner line ("◇ injected env …") so stdout stays clean for
-  // `--print` JSON consumers.
-  loadDotenv({ path: path.join(projectRoot, ".env"), quiet: true });
+  // Check `.env` presence only — never create/delete/overwrite it. If the
+  // file exists, load it via dotenv so `process.env.AI_API_KEY` reflects
+  // its contents (quiet: silences dotenv's banner line "◇ injected env …"
+  // so stdout stays clean for `--print` JSON consumers). If absent → no-op.
+  const envPath = path.join(projectRoot, ".env");
+  const envExists = fs.existsSync(envPath);
+  if (envExists) {
+    loadDotenv({ path: envPath, quiet: true });
+  }
 
+  // Only checks whether AI_API_KEY is present (value never printed).
   const apiKeyPresent =
     process.env[AI_API_KEY_ENV] !== undefined && process.env[AI_API_KEY_ENV] !== "";
+  const apiKeyMessage = apiKeyPresent
+    ? "AI_API_KEY present"
+    : envExists
+      ? "AI_API_KEY missing in .env"
+      : ".env not found — AI_API_KEY missing in .env";
 
   // Read .zhi.json → ai block.
   const manifestPath = path.join(projectRoot, ".zhi.json");
@@ -289,7 +300,7 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
       fs.writeFileSync(manifestPath, JSON.stringify(updated, null, 2) + "\n", "utf8");
       message = [
         "added default ai config to .zhi.json",
-        apiKeyPresent ? "AI_API_KEY present" : "AI_API_KEY missing in .env",
+        apiKeyMessage,
       ].join("; ");
       ok = apiKeyPresent; // config now present; only the key can still fail
     } catch (err) {
@@ -298,7 +309,7 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
       ok = false;
     }
   } else {
-    message = apiKeyPresent ? "AI_API_KEY present" : "AI_API_KEY missing in .env";
+    message = apiKeyMessage;
     if (!apiKeyPresent) ok = false;
   }
 
