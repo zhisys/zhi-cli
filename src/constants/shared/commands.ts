@@ -13,6 +13,7 @@ import type { FlagBaseName } from "./flags.js";
  * §3). Adding a new subcommand = adding its base name here.
  */
 export const COMMAND_BASE_NAMES = [
+  "create-command",
   "doctor",
   "health",
   "init",
@@ -75,6 +76,7 @@ export interface CommandFlagCombination {
  * base name. Only the export symbol varies (e.g. `ts-scan` → `handleScanFile`).
  */
 export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
+  "create-command": "handleCreateCommand",
   doctor: "handleDoctor",
   health: "handleHealth",
   init: "handleInit",
@@ -96,6 +98,16 @@ export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
  * for `zhi ts-functions`'s `unknown-flag` detection.
  */
 export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
+  {
+    command: "create-command",
+    description:
+      "Scaffold a new subcommand (3 placeholder modules + COMMAND_BASE_NAMES/COMMAND_FLAG_MATRIX update)",
+    flags: [
+      { flag: "force" },
+      { flag: "print" },
+      { flag: "save" },
+    ],
+  },
   {
     command: "ts-functions",
     description:

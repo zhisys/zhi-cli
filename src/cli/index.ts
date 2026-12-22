@@ -30,6 +30,7 @@ import { parseFlags } from "../functions/shared/parse-flags.js";
 // `functions/*` (rule §4), but `constants/` may not — so the module→export
 // wiring lives here, resolved by name via COMMAND_HANDLER_EXPORTS.
 // Each command module exports exactly one handler (see run field docs).
+import * as createCommandModule from "../functions/commands/create-command.js";
 import * as doctorModule from "../functions/commands/doctor.js";
 import * as healthModule from "../functions/commands/health.js";
 import * as initModule from "../functions/commands/init.js";
@@ -40,7 +41,13 @@ import { appendLog } from "../functions/commands/log.js";
 
 type Handler = (a: readonly string[]) => Promise<ExitCode>;
 
-const MODULES: Record<CommandBaseName, unknown> = {
+// Partial, not full Record: `zhi create-command` can add new base names to
+// COMMAND_BASE_NAMES at runtime (writing commands.ts), but the static
+// import table here is built at compile time. A scaffolded command has
+// no entry until the user adds its import + rebuilds — `resolveHandler`
+// returns undefined for missing modules → "Unknown command" until then.
+const MODULES: Partial<Record<CommandBaseName, unknown>> = {
+  "create-command": createCommandModule,
   doctor: doctorModule,
   health: healthModule,
   init: initModule,
@@ -61,7 +68,10 @@ function resolveHandler(command: string): Handler | undefined {
   if (exportName === undefined) {
     return undefined;
   }
-  const mod = MODULES[command as CommandBaseName] as Record<string, unknown>;
+  const mod = MODULES[command as CommandBaseName] as
+    | Record<string, unknown>
+    | undefined;
+  if (mod === undefined) return undefined;
   const handler = mod[exportName] as Handler | undefined;
   return typeof handler === "function" ? handler : undefined;
 }
