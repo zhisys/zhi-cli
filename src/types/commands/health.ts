@@ -24,15 +24,14 @@ export interface HealthCheck {
 
 /** Parsed arguments for the `zhi health` subcommand. */
 export interface HealthFlags {
-  print: boolean;
+  readonly print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
-  json: boolean;
-  save: boolean;
+  readonly json: boolean;
+  readonly save: boolean;
   /**
    * Auto-repair mode (docs/id/proposals/flags/fix.md): create placeholder
    * modules for missing `commands/`/`flags/` files declared in
    * `src/constants/shared/{commands,flags}.ts`.
    */
-  fix: boolean;
-  unknown: string[];
+  readonly fix: boolean;
 }

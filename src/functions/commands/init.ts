@@ -22,6 +22,7 @@ import {
   GITIGNORE_RECOMMENDED,
 } from "../../constants/shared/gitignore-entries.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
+import { resolverFlags } from "../shared/resolvers.js";
 import type { InitFlags, InitStep } from "../../types/commands/init.js";
 import type { ZhiManifest, ZhiProjectKind } from "../../types/shared/manifest.js";
 
@@ -340,31 +341,21 @@ export function runInit(cwd: string = process.cwd()): InitStep[] {
 
 
 /**
- * Parsed arguments specific to `zhi init`.
+ * Parsed arguments specific to `zhi init` (migrated to `resolverFlags`).
  * `--print` is subcommand-local (per print.md §3); anything else
  * (including `--save`) lands in `unknown` → USAGE.
  */
+/**
+ * Parsed arguments specific to `zhi init` (migrated to `resolverFlags`).
+ * `--print` is subcommand-local (per print.md §3); anything else
+ * (including `--save`) lands in `unknown` → USAGE (2).
+ */
 export function parseInitArgs(argv: readonly string[]): InitFlags {
-  const flags: InitFlags = {
-    print: false,
-    json: false,
-    unknown: [],
+  const parsed = resolverFlags(argv);
+  return {
+    print: parsed.bool.print,
+    json:  parsed.bool.json,
   };
-
-  for (const arg of argv) {
-    switch (arg) {
-      case "--print":
-        flags.print = true;
-        break;
-      case "--json":
-        flags.json = true;
-        break;
-      default:
-        flags.unknown.push(arg);
-    }
-  }
-
-  return flags;
 }
 
 // ---------------------------------------------------------------------------
@@ -417,15 +408,20 @@ function summarize(steps: readonly InitStep[]): {
 // ---------------------------------------------------------------------------
 
 export async function handleInit(argv: readonly string[]): Promise<ExitCode> {
-  const flags = parseInitArgs(argv);
+  const parsed = resolverFlags(argv);
 
-  if (flags.unknown.length > 0) {
+  if (parsed.unknown.length > 0) {
     console.error(
-      `[zhi init] Unknown option(s): ${flags.unknown.join(", ")}` +
+      `[zhi init] Unknown option(s): ${parsed.unknown.join(", ")}` +
         `\n  Usage: zhi init [--print] [--json]`,
     );
     return ExitCode.USAGE;
   }
+
+  const flags: InitFlags = {
+    print: parsed.bool.print,
+    json:  parsed.bool.json,
+  };
 
   const steps = runInit();
   const summary = summarize(steps);

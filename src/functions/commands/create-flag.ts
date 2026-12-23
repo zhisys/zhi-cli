@@ -5,17 +5,12 @@
  * Creates three placeholder modules (functions/constants/types flags/),
  * a minimal proposal doc at `docs/id/proposals/flags/<name>.md` (keeps
  * `zhi health` `flag-1to1-*` green), registers the flag in
- * IMPLEMENTED_FLAGS (src/constants/shared/flags.ts), and — when
- * `--command <cmd>` is given — adds `{ flag: "<name>" }` to that
- * command's COMMAND_FLAG_MATRIX row.
+ * IMPLEMENTED_FLAGS (src/constants/shared/flags.ts).
  */
 
 import fs from "node:fs";
 import path from "node:path";
 
-import {
-  COMMAND_BASE_NAMES,
-} from "../../constants/shared/commands.js";
 import {
   COMING_FLAGS,
   IMPLEMENTED_FLAGS,
@@ -203,54 +198,6 @@ function updateFlagsTs(root: string, flagName: string): string | undefined {
   return rel;
 }
 
-/**
- * Adds `{ flag: "<name>" }` to the `<command>` row of COMMAND_FLAG_MATRIX
- * in commands.ts (flag.md §3.3 / §4). The command must already exist in
- * the matrix — caller validates against COMMAND_BASE_NAMES.
- */
-function updateCommandsTs(
-  root: string,
-  flagName: string,
-  command: string,
-): string | undefined {
-  const rel = "src/constants/shared/commands.ts";
-  const abs = path.join(root, rel);
-  let content: string;
-  try {
-    content = fs.readFileSync(abs, "utf8");
-  } catch {
-    return undefined;
-  }
-
-  const rowStart = content.indexOf(`command: ${JSON.stringify(command)},`);
-  if (rowStart === -1) {
-    throw new Error(`COMMAND_FLAG_MATRIX row for "${command}" not found`);
-  }
-  // Locate this row's `flags: [ ... ]` block — the duplicate check and the
-  // insertion must stay scoped to it, not scan to the end of the file.
-  const flagsBlockStart = content.indexOf("flags: [", rowStart);
-  if (flagsBlockStart === -1) {
-    throw new Error(`COMMAND_FLAG_MATRIX row for "${command}" has no flags block`);
-  }
-  const flagsBlockEnd = content.indexOf("\n    ],", flagsBlockStart);
-  if (flagsBlockEnd === -1) {
-    throw new Error(`COMMAND_FLAG_MATRIX flags block for "${command}" not closed`);
-  }
-  const flagsBlock = content.slice(flagsBlockStart, flagsBlockEnd);
-  if (flagsBlock.includes(`{ flag: ${JSON.stringify(flagName)} }`)) {
-    return undefined; // flag already on this row — no change
-  }
-  // Insert as the last entry inside the flags array, before its closing
-  // `],`.
-  const insertAt = flagsBlockEnd;
-  content =
-    content.slice(0, insertAt) +
-    `\n      { flag: ${JSON.stringify(flagName)} },` +
-    content.slice(insertAt);
-  fs.writeFileSync(abs, content, "utf8");
-  return rel;
-}
-
 // ---------------------------------------------------------------------------
 // Parser
 // ---------------------------------------------------------------------------
@@ -258,7 +205,6 @@ function updateCommandsTs(
 export function parseCreateFlagArgs(argv: readonly string[]): CreateFlagFlags {
   const flags: CreateFlagFlags = {
     name: undefined,
-    command: undefined,
     print: false,
     json: false,
     save: false,
@@ -274,16 +220,6 @@ export function parseCreateFlagArgs(argv: readonly string[]): CreateFlagFlags {
     if (arg === "--json")  { flags.json = true; continue; }
     if (arg === "--save")  { flags.save = true; continue; }
     if (arg === "--force") { flags.force = true; continue; }
-    if (arg === "--command") {
-      const value = argv[i + 1];
-      if (value === undefined || value.startsWith("-")) {
-        flags.unknown.push("--command");
-        continue;
-      }
-      flags.command = value;
-      i++;
-      continue;
-    }
     if (!arg.startsWith("-") && !positionalSet) {
       flags.name = arg;
       positionalSet = true;
@@ -327,7 +263,7 @@ export async function handleCreateFlag(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-flag] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi create-flag <name> [--command <cmd>] [--force] [--print] [--json] [--save]`,
+        `\n  Usage: zhi create-flag <name> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -336,7 +272,7 @@ export async function handleCreateFlag(
   if (name === undefined) {
     console.error(
       `[zhi create-flag] Missing required argument: <name>\n` +
-        `  Usage: zhi create-flag <name> [--command <cmd>] [--force] [--print] [--json] [--save]`,
+        `  Usage: zhi create-flag <name> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -353,18 +289,6 @@ export async function handleCreateFlag(
   if ((REMOVED_FLAGS as readonly string[]).includes(name)) {
     console.error(
       `[zhi create-flag] Flag "--${name}" is in REMOVED_FLAGS — do not reuse.`,
-    );
-    return ExitCode.USAGE;
-  }
-
-  // --command target must already be a known base name (flag.md §4).
-  if (
-    flags.command !== undefined &&
-    !(COMMAND_BASE_NAMES as readonly string[]).includes(flags.command)
-  ) {
-    console.error(
-      `[zhi create-flag] Unknown command "${flags.command}" — ` +
-        `must be a base name from COMMAND_BASE_NAMES.`,
     );
     return ExitCode.USAGE;
   }
@@ -422,12 +346,6 @@ export async function handleCreateFlag(
   // 2. Update shared/flags.ts
   if (error === undefined) {
     const rel = updateFlagsTs(root, name);
-    if (rel !== undefined) updated.push(rel);
-  }
-
-  // 3. (optional) Update COMMAND_FLAG_MATRIX in shared/commands.ts
-  if (error === undefined && flags.command !== undefined) {
-    const rel = updateCommandsTs(root, name, flags.command);
     if (rel !== undefined) updated.push(rel);
   }
 

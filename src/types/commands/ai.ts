@@ -143,15 +143,3 @@ export interface AiTestResult {
 
 /** Subcommand `zhi ai` (docs/id/proposals/commands/ai.md §2). */
 export type AiSubcommand = "setup" | "test";
-
-/** Flag lokal command `zhi ai <setup|test>`. */
-export interface AiFlags {
-  readonly subcommand: AiSubcommand;
-  /** Folder snapshot (default `src`). */
-  readonly folder: string | undefined;
-  readonly print: boolean;
-  /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
-  readonly json: boolean;
-  readonly save: boolean;
-  readonly unknown: readonly string[];
-}

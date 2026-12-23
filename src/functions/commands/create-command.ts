@@ -14,10 +14,6 @@ import path from "node:path";
 import {
   COMMAND_BASE_NAMES,
 } from "../../constants/shared/commands.js";
-import {
-  IMPLEMENTED_FLAGS,
-  REMOVED_FLAGS,
-} from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
@@ -74,26 +70,6 @@ function placeholder(name: string, kind: "constants" | "types"): string {
   );
 }
 
-function flagFnPlaceholder(flag: string): string {
-  return (
-    `/**\n` +
-    ` * ${flag} flag — see docs/id/proposals/flags/${flag}.md.\n` +
-    ` *\n` +
-    ` * Reserved placeholder. Implementation currently lives in\n` +
-    ` * src/functions/flags/${flag}.ts.\n` +
-    ` */\n\n` +
-    `export {};\n`
-  );
-}
-
-/**
- * Minimal (near-empty) proposal docs. `zhi health` requires a
- * `docs/id/proposals/flags/<name>.md` for every flag module (flag-1to1-*),
- * so a new flag gets this stub; the user fills in the real proposal.
- */
-function flagDocPlaceholder(flag: string): string {
-  return `# Proposal: \`--${flag}\`\n\n> Status: **PROPOSAL** — belum diimplementasikan.\n`;
-}
 
 function commandDocPlaceholder(name: string): string {
   return `# Proposal: \`zhi ${name}\`\n\n> Status: **PROPOSAL** — belum diimplementasikan.\n`;
@@ -227,40 +203,6 @@ function updateCommandsTs(root: string, name: string, flags: readonly string[]):
   return rel;
 }
 
-/**
- * Inserts `name` into `IMPLEMENTED_FLAGS` in flags.ts if not already
- * registered.
- */
-function updateFlagsTs(root: string, flagName: string): string | undefined {
-  const rel = "src/constants/shared/flags.ts";
-  const abs = path.join(root, rel);
-  let content: string;
-  try {
-    content = fs.readFileSync(abs, "utf8");
-  } catch {
-    return undefined;
-  }
-  // Check if the flag is already registered anywhere in IMPLEMENTED_FLAGS.
-  const implBlock = content
-    .slice(
-      content.indexOf("export const IMPLEMENTED_FLAGS = ["),
-      content.indexOf("] as const;", content.indexOf("export const IMPLEMENTED_FLAGS = [")),
-    );
-  if (new RegExp(`"${flagName}"\\b`).test(implBlock)) {
-    return undefined; // already registered — no change
-  }
-  // Insert just before `] as const;` with matching indent.
-  const arrStart = content.indexOf("export const IMPLEMENTED_FLAGS = [");
-  const arrEnd = content.indexOf("] as const;", arrStart);
-  const indent = findIndent(content, arrStart, arrEnd);
-  content =
-    content.slice(0, arrEnd) +
-    `${indent}${JSON.stringify(flagName)},\n` +
-    content.slice(arrEnd);
-  fs.writeFileSync(abs, content, "utf8");
-  return rel;
-}
-
 // ---------------------------------------------------------------------------
 // Parser
 // ---------------------------------------------------------------------------
@@ -272,7 +214,6 @@ export function parseCreateCommandArgs(argv: readonly string[]): CreateCommandFl
     json: false,
     save: false,
     force: false,
-    extraFlags: [],
     unknown: [],
   };
 
@@ -282,12 +223,6 @@ export function parseCreateCommandArgs(argv: readonly string[]): CreateCommandFl
     if (arg === "--json")  { flags.json = true; continue; }
     if (arg === "--save")  { flags.save = true; continue; }
     if (arg === "--force") { flags.force = true; continue; }
-    if (arg.startsWith("--") && !arg.startsWith("--print") && !arg.startsWith("--save") && !arg.startsWith("--force") && !arg.startsWith("--json")) {
-      // --<flag> passed as an optional flag to attach to the command matrix
-      const flagName = arg.slice(2);
-      flags.extraFlags.push(flagName);
-      continue;
-    }
     if (!arg.startsWith("-") && !positionalSet) {
       flags.name = arg;
       positionalSet = true;
@@ -335,7 +270,7 @@ export async function handleCreateCommand(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-command] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi create-command <name> [--force] [--print] [--json] [--save] [--<flag>…]`,
+        `\n  Usage: zhi create-command <name> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -365,18 +300,6 @@ export async function handleCreateCommand(
     return ExitCode.FAIL;
   }
 
-  // Check REMOVED_FLAGS
-  const removedHit = flags.extraFlags.filter((f) =>
-    (REMOVED_FLAGS as readonly string[]).includes(f),
-  );
-  if (removedHit.length > 0) {
-    console.error(
-      `[zhi create-command] Flag(s) ${removedHit.map((f) => `--${f}`).join(", ")} ` +
-        `are in REMOVED_FLAGS — do not reuse.`,
-    );
-    return ExitCode.USAGE;
-  }
-
   const root = findProjectRoot();
   if (root === undefined) {
     console.error(
@@ -384,11 +307,6 @@ export async function handleCreateCommand(
     );
     return ExitCode.FAIL;
   }
-
-  // Determine which new flags need scaffolding
-  const newFlags = flags.extraFlags.filter(
-    (f) => !(IMPLEMENTED_FLAGS as readonly string[]).includes(f),
-  );
 
   const created: string[] = [];
   const skipped: string[] = [];
@@ -417,27 +335,6 @@ export async function handleCreateCommand(
     if (result.status === "skip")   skipped.push(rel);
   }
 
-  // 2. Flag placeholders for any new flags — skip if pre-existing
-  //    (placeholder files created by health --fix or prior runs are fine).
-  for (const flag of newFlags) {
-    if (error !== undefined) break;
-    const flagFiles: Array<[string, string]> = [
-      ["src/functions/flags/" + flag + ".ts",   flagFnPlaceholder(flag)],
-      ["src/constants/flags/" + flag + ".ts",   placeholder(flag, "constants")],
-      ["src/types/flags/" + flag + ".ts",       placeholder(flag, "types")],
-      ["docs/id/proposals/flags/" + flag + ".md",        flagDocPlaceholder(flag)],
-    ];
-    for (const [rel, content] of flagFiles) {
-      const result = writeFile(root, rel, content, flags.force);
-      if (result.status === "error") {
-        if (error === undefined) error = result.detail;
-        break;
-      }
-      if (result.status === "created") created.push(rel);
-      if (result.status === "skip")   skipped.push(rel);
-    }
-  }
-
   // 3. Proposal doc for the new command — skip if the user already
   //    wrote one (never overwrite a hand-edited doc).
   if (error === undefined) {
@@ -454,16 +351,8 @@ export async function handleCreateCommand(
 
   // 3. Update shared/commands.ts
   if (error === undefined) {
-    const rel = updateCommandsTs(root, name, newFlags);
+    const rel = updateCommandsTs(root, name, []);
     if (rel !== undefined) updated.push(rel);
-  }
-
-  // 4. Update shared/flags.ts for new flags
-  if (error === undefined) {
-    for (const flag of newFlags) {
-      const rel = updateFlagsTs(root, flag);
-      if (rel !== undefined && !updated.includes(rel)) updated.push(rel);
-    }
   }
 
   // Output — include skip counts in the summary
@@ -476,7 +365,6 @@ export async function handleCreateCommand(
     command: name,
     created,
     updated,
-    flags: flags.extraFlags,
   };
 
   // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.

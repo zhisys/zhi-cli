@@ -26,6 +26,7 @@ import {
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
+import { resolverFlags } from "../shared/resolvers.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
 import type { HealthCheck, HealthFlags, HealthStatus } from "../../types/commands/health.js";
@@ -1230,40 +1231,25 @@ function formatHealthText(checks: readonly HealthCheck[]): string {
   return lines.join("\n") + "\n";
 }
 
-export function parseHealthArgs(argv: readonly string[]): HealthFlags {
-  const flags: HealthFlags = {
-    fix: false,
-    print: false,
-    json: false,
-    save: false,
-    unknown: [],
-  };
-  let i = 0;
-  while (i < argv.length) {
-    const arg = argv[i] as string;
-    switch (arg) {
-      case "--fix": flags.fix = true; i += 1; break;
-      case "--print": flags.print = true; i += 1; break;
-      case "--json": flags.json = true; i += 1; break;
-      case "--save": flags.save = true; i += 1; break;
-      default: flags.unknown.push(arg); i += 1;
-    }
-  }
-  return flags;
-}
-
 export async function handleHealth(
   argv: readonly string[],
 ): Promise<ExitCode> {
-  const flags = parseHealthArgs(argv);
+  const parsed = resolverFlags(argv);
 
-  if (flags.unknown.length > 0) {
+  if (parsed.unknown.length > 0) {
     console.error(
-      `[zhi health] Unknown option(s): ${flags.unknown.join(", ")}` +
+      `[zhi health] Unknown option(s): ${parsed.unknown.join(", ")}` +
         `\n  Usage: zhi health [--fix] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
+
+  const flags: HealthFlags = {
+    print: parsed.bool.print,
+    json:  parsed.bool.json,
+    save:  parsed.bool.save,
+    fix:   parsed.bool.fix,
+  };
 
   let checks = runHealthChecks();
   if (flags.fix) {

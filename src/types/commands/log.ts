@@ -21,7 +21,6 @@ export interface LogEntry {
 export interface LogSubFlags {
   subcommand: "list" | "clear" | undefined;
   limit: number;
-  since: string | undefined;
   print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
   json: boolean;

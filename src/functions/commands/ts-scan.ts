@@ -14,8 +14,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
-import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER, SCAN_IGNORED_DIR_NAMES } from "../../constants/commands/ts-scan.js";
+import { DEFAULT_SCAN_EXTS, SCAN_IGNORED_DIR_NAMES } from "../../constants/commands/ts-scan.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
+import { resolverFlags } from "../shared/resolvers.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
 import type {
@@ -421,125 +422,26 @@ export function extractSymbols(
  * docs/id/proposals/flags/folder.md §5.1.
  */
 export interface ScanFileFlags {
-  folder: string | undefined; // undefined = flag not given at all
+  readonly folder: string | undefined; // undefined = flag not given at all
   /** Single-file scan target (docs/id/proposals/flags/file.md). Mutually exclusive with `folder`. */
-  file: string | undefined;
-  limit: number | undefined;
-  print: boolean;
+  readonly file: string | undefined;
+  readonly limit: number | undefined;
+  readonly print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
-  json: boolean;
-  save: boolean;
-  unknown: string[];
+  readonly json: boolean;
+  readonly save: boolean;
 }
 
 export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
-  const flags: ScanFileFlags = {
-    folder: undefined,
-    file: undefined,
-    limit: undefined,
-    print: false,
-    json: false,
-    save: false,
-    unknown: [],
+  const parsed = resolverFlags(argv);
+  return {
+    folder: parsed.values.folder,
+    file:   parsed.values.file,
+    limit:  parsed.values.limit !== undefined ? Number(parsed.values.limit) : undefined,
+    print:  parsed.bool.print,
+    json:   parsed.bool.json,
+    save:   parsed.bool.save,
   };
-
-  let i = 0;
-  while (i < argv.length) {
-    const arg = argv[i] as string;
-    switch (arg) {
-      case "--print":
-        flags.print = true;
-        i += 1;
-        break;
-      case "--json":
-        flags.json = true;
-        i += 1;
-        break;
-      case "--save":
-        flags.save = true;
-        i += 1;
-        break;
-      case "--symbols": {
-        // --symbols was removed in 2026-12-22 (detail symbol is now default).
-        // Treat as unknown → USAGE (2).
-        flags.unknown.push("--symbols");
-        i += 1;
-        break;
-      }
-      case "--folder": {
-        // --folder is value-taking with a default (docs/id/proposals/flags/folder.md §5.1):
-        //   --folder          → DEFAULT_SCAN_FOLDER ("src")
-        //   --folder <path>   → <path>
-        //   --folder ""       → USAGE: explicit empty value is not valid
-        //   (flag not present) → folder stays undefined, legacy behaviour
-        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
-        if (next === undefined || next.startsWith("-")) {
-          flags.folder = DEFAULT_SCAN_FOLDER;
-          i += 1;
-        } else if (next === "") {
-          flags.unknown.push("--folder");
-          flags.unknown.push(next);
-          i += 2;
-        } else {
-          flags.folder = next;
-          i += 2;
-        }
-        break;
-      }
-      case "--file": {
-        // --file <path>: single-file scan target (docs/id/proposals/flags/file.md).
-        //   --file <path>  → <path> (must exist as a file; validated in handler)
-        //   --file ""      → USAGE: explicit empty value is not valid
-        //   --file (no value) → USAGE: missing value
-        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
-        if (next === undefined || next.startsWith("-")) {
-          flags.unknown.push("--file");
-          i += 1;
-        } else if (next === "") {
-          flags.unknown.push("--file");
-          flags.unknown.push(next);
-          i += 2;
-        } else {
-          flags.file = next;
-          i += 2;
-        }
-        break;
-      }
-      case "--ext": {
-        // --ext was removed on 2026-12-22 (extension set {ts,tsx,mts} is
-        // hardcoded in DEFAULT_SCAN_EXTS, docs/id/proposals/commands/ts/scan.md §2).
-        // Consume its value (if any) and flag both as unknown → USAGE (2).
-        i += 1;
-        const value = i < argv.length ? (argv[i] as string) : undefined;
-        if (value !== undefined && !value.startsWith("-")) {
-          i += 1;
-        }
-        flags.unknown.push("--ext");
-        if (value !== undefined && !value.startsWith("-")) {
-          flags.unknown.push(value);
-        }
-        break;
-      }
-      case "--limit": {
-        i += 1;
-        const value = i < argv.length ? (argv[i] as string) : undefined;
-        i += 1;
-        const parsed = value === undefined ? Number.NaN : Number(value);
-        if (Number.isNaN(parsed) || !Number.isInteger(parsed) || parsed < 1) {
-          flags.unknown.push("--limit");
-          if (value !== undefined) flags.unknown.push(value);
-        } else {
-          flags.limit = parsed;
-        }
-        break;
-      }
-      default:
-        flags.unknown.push(arg);
-        i += 1;
-    }
-  }
-
-  return flags;
 }
 
 // ---------------------------------------------------------------------------
@@ -652,11 +554,29 @@ function scanFileSaveName(file: string): string {
 export async function handleScanFile(
   argv: readonly string[],
 ): Promise<ExitCode> {
-  const flags = parseScanFileArgs(argv);
+  const parsed = resolverFlags(argv);
 
-  if (flags.unknown.length > 0) {
+  if (parsed.unknown.length > 0) {
     console.error(
-      `[zhi ts-scan] Unknown option(s): ${flags.unknown.join(", ")}` +
+      `[zhi ts-scan] Unknown option(s): ${parsed.unknown.join(", ")}` +
+        `\n  Usage: zhi ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--json] [--save]`,
+    );
+    return ExitCode.USAGE;
+  }
+
+  const flags: ScanFileFlags = {
+    folder: parsed.values.folder,
+    file:   parsed.values.file,
+    limit:  parsed.values.limit !== undefined ? Number(parsed.values.limit) : undefined,
+    print:  parsed.bool.print,
+    json:   parsed.bool.json,
+    save:   parsed.bool.save,
+  };
+
+  // Validate --limit is a positive integer (was validated in the old hand-written parser).
+  if (flags.limit !== undefined && (!Number.isInteger(flags.limit) || flags.limit < 1 || Number.isNaN(flags.limit))) {
+    console.error(
+      `[zhi ts-scan] --limit must be a positive integer, got: ${parsed.values.limit}` +
         `\n  Usage: zhi ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;

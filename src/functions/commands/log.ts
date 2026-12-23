@@ -93,15 +93,6 @@ export function readLast(limit: number, cwd: string = process.cwd()): LogEntry[]
   return readLog(cwd).slice(-limit);
 }
 
-/** Returns entries at or after the given ISO 8601 timestamp. */
-export function readSince(sinceIso: string, cwd: string = process.cwd()): LogEntry[] {
-  const since = Date.parse(sinceIso);
-  if (Number.isNaN(since)) {
-    throw new Error(`zhi log: invalid --since timestamp: ${sinceIso}`);
-  }
-  return readLog(cwd).filter((entry) => Date.parse(entry.ts) >= since);
-}
-
 /** Clears the history (writes `[]`). */
 export function clearLog(cwd: string = process.cwd()): void {
   const filePath = logFilePath(cwd);
@@ -122,14 +113,13 @@ export function clearLog(cwd: string = process.cwd()): void {
 
 /**
  * Parses `zhi log` arguments (everything after `log` in the raw argv).
- * Recognises: `clear`, a bare number, `--limit <n>`, `--since <iso>`,
+ * Recognises: `clear`, a bare number, `--limit <n>`,
  * `--print`, `--save`, `--force`.
  */
 export function parseLogArgs(argv: readonly string[]): LogSubFlags {
   const flags: LogSubFlags = {
     subcommand: undefined,
     limit: LOG_DEFAULT_LIMIT,
-    since: undefined,
     print: false,
     json: false,
     save: false,
@@ -174,18 +164,6 @@ export function parseLogArgs(argv: readonly string[]): LogSubFlags {
         }
         break;
       }
-      case "--since": {
-        i += 1;
-        const value = i < argv.length ? argv[i] : undefined;
-        i += 1;
-        if (value === undefined || Number.isNaN(Date.parse(value))) {
-          flags.unknown.push(arg);
-          if (value !== undefined) flags.unknown.push(value);
-        } else {
-          flags.since = value;
-        }
-        break;
-      }
       default:
         if (flags.subcommand === undefined && !arg.startsWith("-")) {
           const parsed = Number(arg);
@@ -223,7 +201,7 @@ export async function handleLog(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi log] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi log [<n>|clear] [--limit <n>] [--since <iso>] [--print] [--json] [--save] [--force]`,
+        `\n  Usage: zhi log [<n>|clear] [--limit <n>] [--print] [--json] [--save] [--force]`,
     );
     return ExitCode.USAGE;
   }
@@ -252,11 +230,7 @@ export async function handleLog(
 
   let entries: LogEntry[];
   try {
-    if (flags.since !== undefined) {
-      entries = readSince(flags.since).slice(-flags.limit);
-    } else {
-      entries = readLast(flags.limit);
-    }
+    entries = readLast(flags.limit);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[zhi log] ${message}`);

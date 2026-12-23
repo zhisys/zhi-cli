@@ -22,8 +22,7 @@ export interface InitStep {
 
 /** Parsed arguments for the `zhi init` subcommand. */
 export interface InitFlags {
-  print: boolean;
+  readonly print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
-  json: boolean;
-  unknown: string[];
+  readonly json: boolean;
 }

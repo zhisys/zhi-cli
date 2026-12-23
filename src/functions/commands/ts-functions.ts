@@ -11,7 +11,6 @@ import OpenAI from "openai";
 import { config as loadDotenv } from "dotenv";
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
-import { DEFAULT_SCAN_FOLDER } from "../../constants/commands/ts-scan.js";
 import {
   AI_API_KEY_ENV,
 } from "../../constants/commands/ai.js";
@@ -21,6 +20,7 @@ import {
   TS_FIX_PLAN_BASE,
 } from "../../constants/commands/ts-functions.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
+import { resolverFlags } from "../shared/resolvers.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
 import { auditFile } from "../shared/audit-rules.js";
@@ -38,7 +38,7 @@ import type {
 import type { ZhiManifest } from "../../types/shared/manifest.js";
 
 /**
- * Parsed arguments specific to `zhi ts-functions`.
+ * Parsed arguments specific to `zhi ts-functions` (migrated to `resolverFlags`).
  * `--print` and `--save` are subcommand-local (print.md §3 / save.md §3);
  * `--folder` auto-scans a subtree before auditing (§4a, Fix #9);
  * anything else lands in `unknown`.
@@ -46,80 +46,15 @@ import type { ZhiManifest } from "../../types/shared/manifest.js";
 export function parseAuditFunctionsArgs(
   argv: readonly string[],
 ): AuditFunctionsFlags {
-  let print = false;
-  let json = false;
-  let save = false;
-  let fix = false;
-  let folder: string | undefined = undefined;
-  let file: string | undefined = undefined;
-  const unknown: string[] = [];
-
-  let i = 0;
-  while (i < argv.length) {
-    const arg = argv[i] as string;
-    switch (arg) {
-      case "--print":
-        print = true;
-        i += 1;
-        break;
-      case "--json":
-        json = true;
-        i += 1;
-        break;
-      case "--save":
-        save = true;
-        i += 1;
-        break;
-      case "--fix":
-        fix = true;
-        i += 1;
-        break;
-      case "--folder": {
-        // --folder is value-taking with a default (§4a / folder.md §5.1):
-        //   --folder          → DEFAULT_SCAN_FOLDER ("src")
-        //   --folder <path>   → <path>
-        //   --folder ""       → USAGE: explicit empty value is not valid
-        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
-        if (next === undefined || next.startsWith("-")) {
-          folder = DEFAULT_SCAN_FOLDER;
-          i += 1;
-        } else if (next === "") {
-          unknown.push("--folder");
-          unknown.push(next);
-          i += 2;
-        } else {
-          folder = next;
-          i += 2;
-        }
-        break;
-      }
-      case "--file": {
-        // --file <path>: single-file audit target (docs/id/proposals/flags/file.md).
-        // Value is required (no default):
-        //   --file <path>  → <path>
-        //   --file ""      → USAGE: explicit empty value is not valid
-        //   --file (no value) → USAGE: missing value
-        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
-        if (next === undefined || next.startsWith("-")) {
-          unknown.push("--file");
-          i += 1;
-        } else if (next === "") {
-          unknown.push("--file");
-          unknown.push(next);
-          i += 2;
-        } else {
-          file = next;
-          i += 2;
-        }
-        break;
-      }
-      default:
-        unknown.push(arg);
-        i += 1;
-    }
-  }
-
-  return { print, json, save, fix, folder, file, unknown };
+  const parsed = resolverFlags(argv);
+  return {
+    print:  parsed.bool.print,
+    json:   parsed.bool.json,
+    save:   parsed.bool.save,
+    fix:    parsed.bool.fix,
+    folder: parsed.values.folder,
+    file:   parsed.values.file,
+  };
 }
 
 /**
@@ -696,15 +631,24 @@ function formatFixApplyText(report: FixApplyReport): string {
 export async function handleAuditFunctions(
   argv: readonly string[],
 ): Promise<ExitCode> {
-  const flags = parseAuditFunctionsArgs(argv);
+  const parsed = resolverFlags(argv);
 
-  if (flags.unknown.length > 0) {
+  if (parsed.unknown.length > 0) {
     console.error(
-      `[zhi ts-functions] Unknown option(s): ${flags.unknown.join(", ")}` +
+      `[zhi ts-functions] Unknown option(s): ${parsed.unknown.join(", ")}` +
         `\n  Usage: zhi ts-functions [--fix] [--print] [--json] [--save] [--folder <dir>] [--file <path>]`,
     );
     return ExitCode.USAGE;
   }
+
+  const flags: AuditFunctionsFlags = {
+    print:  parsed.bool.print,
+    json:   parsed.bool.json,
+    save:   parsed.bool.save,
+    fix:    parsed.bool.fix,
+    folder: parsed.values.folder,
+    file:   parsed.values.file,
+  };
 
   // Mutual exclusion (docs/id/proposals/flags/file.md §2 #2, §4):
   // --file and --folder are not allowed together.

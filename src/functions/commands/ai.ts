@@ -35,13 +35,11 @@ import { saveJsonFile } from "../flags/save.js";
 import { runHealthChecks } from "./health.js";
 import { auditFile } from "../shared/audit-rules.js";
 import { scanFiles, extractSymbols } from "./ts-scan.js";
-import { DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER } from "../../constants/commands/ts-scan.js";
+import { DEFAULT_SCAN_EXTS } from "../../constants/commands/ts-scan.js";
 import type {
-  AiSubcommand,
   AiAuditRef,
   AiContextPayload,
   AiFileRef,
-  AiFlags,
   AiGitStatus,
   AiHealthSummary,
   AiSetupResult,
@@ -51,77 +49,11 @@ import type {
   AiTestResult,
 } from "../../types/commands/ai.js";
 import type { ZhiManifest } from "../../types/shared/manifest.js";
+import { resolverFlags } from "../shared/resolvers.js";
 
-// ---------------------------------------------------------------------------
-// Flag parsing
-// ---------------------------------------------------------------------------
-
-export function parseAiArgs(argv: readonly string[]): AiFlags {
-  let subcommand: AiSubcommand = "setup";
-  let folder: string | undefined = undefined;
-  let print = false;
-  let json = false;
-  let save = false;
-  const unknown: string[] = [];
-
-  let i = 0;
-  while (i < argv.length) {
-    const arg = argv[i] as string;
-    switch (arg) {
-      case "setup":
-        subcommand = "setup";
-        i += 1;
-        break;
-      case "test":
-        subcommand = "test";
-        i += 1;
-        break;
-      case "--print":
-        print = true;
-        i += 1;
-        break;
-      case "--json":
-        json = true;
-        i += 1;
-        break;
-      case "--save":
-        save = true;
-        i += 1;
-        break;
-      case "--folder": {
-        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
-        if (next === undefined || next.startsWith("-")) {
-          folder = DEFAULT_SCAN_FOLDER;
-          i += 1;
-        } else if (next === "") {
-          unknown.push("--folder", next);
-          i += 2;
-        } else {
-          folder = next;
-          i += 2;
-        }
-        break;
-      }
-      case "--file": {
-        // --file was used by the retired `fix-ts-functions` subcommand.
-        // Now treated as an unknown flag → USAGE (2).
-        const next = i + 1 < argv.length ? (argv[i + 1] as string) : undefined;
-        if (next !== undefined && !next.startsWith("-") && next !== "") {
-          unknown.push("--file", next);
-          i += 2;
-        } else {
-          unknown.push("--file");
-          i += 1;
-        }
-        break;
-      }
-      default:
-        unknown.push(arg);
-        i += 1;
-    }
-  }
-
-  return { subcommand, folder, print, json, save, unknown };
+/** Strip `setup` / `test` subcommand tokens so `resolverFlags` only sees flags. */
+function stripSubcommand(argv: readonly string[]): readonly string[] {
+  return argv.filter((a) => a !== "setup" && a !== "test");
 }
 
 // ---------------------------------------------------------------------------
@@ -934,7 +866,7 @@ export async function aiHandle(argv: readonly string[]): Promise<ExitCode> {
     return ExitCode.USAGE;
   }
 
-  const flags = parseAiArgs(argv);
+  const flags = resolverFlags(stripSubcommand(argv));
 
   if (flags.unknown.length > 0) {
     console.error(
@@ -944,10 +876,15 @@ export async function aiHandle(argv: readonly string[]): Promise<ExitCode> {
     return ExitCode.USAGE;
   }
 
-  if (flags.subcommand === "test") {
-    return handleAiTest(flags.print, flags.json, flags.save);
+  if (subArg === "test") {
+    return handleAiTest(flags.bool.print, flags.bool.json, flags.bool.save);
   }
 
   // `setup` is the default subcommand (§2). `--folder` defaults to `src`.
-  return handleAiSetup(flags.folder, flags.print, flags.json, flags.save);
+  return handleAiSetup(
+    flags.values.folder,
+    flags.bool.print,
+    flags.bool.json,
+    flags.bool.save,
+  );
 }

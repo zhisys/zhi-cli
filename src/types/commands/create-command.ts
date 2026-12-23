@@ -28,8 +28,6 @@ export interface CreateCommandFlags {
   json: boolean;
   save: boolean;
   force: boolean;
-  /** Optional flags to attach to the new command's COMMAND_FLAG_MATRIX row. */
-  extraFlags: string[];
   unknown: string[];
 }
 
@@ -38,5 +36,4 @@ export interface CreateCommandJsonOutput {
   command: string;
   created: string[];
   updated: string[];
-  flags: string[];
 }

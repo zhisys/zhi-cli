@@ -14,7 +14,8 @@ import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
-import type { DoctorCheck, DoctorFlags } from "../../types/commands/doctor.js";
+import { resolverFlags } from "../shared/resolvers.js";
+import type { DoctorCheck } from "../../types/commands/doctor.js";
 
 // ---------------------------------------------------------------------------
 // Context passed to every check (keeps them pure-ish, testable)
@@ -528,32 +529,6 @@ export function runDoctorChecks(cwd: string = process.cwd()): DoctorCheck[] {
  * `--print` and `--save` are subcommand-local (per print.md §3 / save.md §3);
  * anything else lands in `unknown`.
  */
-export function parseDoctorArgs(argv: readonly string[]): DoctorFlags {
-  const flags: DoctorFlags = {
-    print: false,
-    json: false,
-    save: false,
-    unknown: [],
-  };
-
-  for (const arg of argv) {
-    switch (arg) {
-      case "--print":
-        flags.print = true;
-        break;
-      case "--json":
-        flags.json = true;
-        break;
-      case "--save":
-        flags.save = true;
-        break;
-      default:
-        flags.unknown.push(arg);
-    }
-  }
-
-  return flags;
-}
 
 // ---------------------------------------------------------------------------
 // Output helpers
@@ -611,11 +586,16 @@ function summarize(checks: readonly DoctorCheck[]): {
 export async function handleDoctor(
   argv: readonly string[],
 ): Promise<ExitCode> {
-  const flags = parseDoctorArgs(argv);
+  const parsed = resolverFlags(argv);
+  const flags = {
+    print: parsed.bool.print,
+    json:  parsed.bool.json,
+    save:  parsed.bool.save,
+  };
 
-  if (flags.unknown.length > 0) {
+  if (parsed.unknown.length > 0) {
     console.error(
-      `[zhi doctor] Unknown option(s): ${flags.unknown.join(", ")}` +
+      `[zhi doctor] Unknown option(s): ${parsed.unknown.join(", ")}` +
         `\n  Usage: zhi doctor [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;

@@ -101,7 +101,6 @@ export interface AuditFunctionsFlags {
    * rewriters + LLM pass), then write back only the files that changed.
    */
   readonly fix: boolean;
-  readonly unknown: readonly string[];
 }
 
 // ---------------------------------------------------------------------------
