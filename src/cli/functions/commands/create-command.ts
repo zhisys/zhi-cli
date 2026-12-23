@@ -136,8 +136,25 @@ function findIndent(content: string, start: number, end: number): string {
  * Inserts `entry` into the array literal `COMMAND_BASE_NAMES` in
  * commands.ts, before the closing `] as const;`.
  */
-function updateCommandsTs(root: string, name: string, flags: readonly string[]): string | undefined {
-  const rel = "src/cli/constants/shared/commands.ts";
+/**
+ * Resolves the on-disk commands registry path for a domain (domain.md §2 #7).
+ * All domains share the `cli` registry — domain-scoped command lists in
+ * `src/ai/constants/shared/commands.ts` are documentation + matrix data,
+ * not a separate registry. So any domain → the same `cli` file
+ * (single source of truth).
+ */
+function commandsRegistryRelPath(_domain: string): string {
+  // domain.md §2 #7: registry is NOT partitioned per domain.
+  return "src/cli/constants/shared/commands.ts";
+}
+
+function updateCommandsTs(
+  root: string,
+  name: string,
+  flags: readonly string[],
+  domain: string,
+): string | undefined {
+  const rel = commandsRegistryRelPath(domain);
   const abs = path.join(root, rel);
   let content: string;
   try {
@@ -362,7 +379,7 @@ export async function handleCreateCommand(
 
   // 3. Update shared/commands.ts
   if (error === undefined) {
-    const rel = updateCommandsTs(root, name, []);
+    const rel = updateCommandsTs(root, name, [], domain);
     if (rel !== undefined) updated.push(rel);
   }
 

@@ -8,73 +8,123 @@
  *   zhi-ai init [--folder <dir>] [--print] [--json] [--save]
  *   zhi-ai test [--print] [--json] [--save]
  *
- * Dispatch strategy:
- *   1. First positional arg = action name (`init` or `test`).
- *   2. Everything after the action is handed to its handler untouched.
+ * Dispatch strategy (mirror of `src/cli/index.ts`, Fix #42):
+ *   1. Find the first positional arg (the action name, if any).
+ *   2. Everything *after* the action is handed to its handler untouched
+ *      (handlers parse their own args via the shared `resolverFlags`).
+ *   3. Handler resolution is data-driven: `AI_COMMAND_FLAG_MATRIX`
+ *      (`constants/shared/commands.js`) + `AI_MODULES`
+ *      (`constants/shared/modules.js`) + `AI_COMMAND_HANDLER_EXPORTS`
+ *      — no per-action `case` branches in this file.
  *
  * Proposal: docs/id/ai/proposals/commands/{init,test}.md
  */
 
 import process from "node:process";
 import { ExitCode } from "../cli/constants/shared/exit-codes.js";
-import { handleAiInit, parseAiInitArgs } from "./functions/commands/init.js";
-import { handleAiTest, parseAiTestArgs } from "./functions/commands/test.js";
+import {
+  AI_COMMAND_FLAG_MATRIX,
+  AI_COMMAND_HANDLER_EXPORTS,
+  type AiCommandBaseName,
+} from "./constants/shared/commands.js";
+import { AI_MODULES } from "./constants/shared/modules.js";
+import type { Handler } from "../cli/functions/shared/resolvers.js";
 
 // ---------------------------------------------------------------------------
-// Exit code helper
+// Handler resolution (data-driven; mirror of `resolveHandler` in
+// `src/cli/functions/shared/resolvers.js` but driven by the `ai` domain
+// constants — `src/ai/*` imports from `src/cli/*`, never duplicates).
 // ---------------------------------------------------------------------------
 
 /**
- * Maps a raw ExitCode to the process exit code.
- * (Same contract as `zhi-cli`: 0=OK, 1=FAIL, 2=USAGE, 3=ENV_GUARD.)
+ * Resolve an AI action to its handler: pull the module from the static
+ * table in `constants/shared/modules.js`, read the handler export name
+ * from `AI_COMMAND_HANDLER_EXPORTS`, and look it up on the module.
+ * Returns `undefined` when the action is unknown.
  */
-function toProcessExit(code: ExitCode): number {
-  return code;
+function resolveAiHandler(action: string): Handler | undefined {
+  const exportName = (
+    AI_COMMAND_HANDLER_EXPORTS as Record<string, string>
+  )[action];
+  if (exportName === undefined) {
+    return undefined;
+  }
+  const mod = AI_MODULES[action as AiCommandBaseName] as
+    | Record<string, unknown>
+    | undefined;
+  if (mod === undefined) return undefined;
+  const handler = mod[exportName] as Handler | undefined;
+  return typeof handler === "function" ? handler : undefined;
 }
 
 // ---------------------------------------------------------------------------
-// Help
+// Help (driven by `AI_COMMAND_FLAG_MATRIX`)
 // ---------------------------------------------------------------------------
 
-function printHelp(action?: string): void {
+/**
+ * Format one flag entry of `AI_COMMAND_FLAG_MATRIX` for help output.
+ * (Same shape as `formatFlag` in `src/cli/index.ts`.)
+ */
+function formatAiFlag(
+  entry: (typeof AI_COMMAND_FLAG_MATRIX)[number]["flags"][number],
+): string {
+  if (entry.flag === null) {
+    // Unavailable flag — bullet + note explaining why.
+    return `  – ${entry.note}`;
+  }
+  const label = `--${entry.flag}`;
+  const tail =
+    entry.comingFlag !== undefined
+      ? `[coming: ${entry.comingFlag}]`
+      : entry.note !== undefined
+        ? entry.note
+        : "";
+  return tail ? `  ${label}  ${tail}` : `  ${label}`;
+}
+
+/**
+ * Print help. When `action` is given, show only that action's flag
+ * details (from `AI_COMMAND_FLAG_MATRIX`); otherwise list every action.
+ */
+function printAiHelp(action?: string): void {
   const lines: string[] = [
     "zhi-ai — Zhi AI Domain CLI (@zhisystem/zhi-ai)",
     "",
     "Usage:",
     "  zhi-ai <action> [flags]",
-    "",
-    "Actions:",
   ];
-  if (action === undefined) {
-    lines.push("  init    Prepare repo for AI consumption (deterministic, no LLM call)");
-    lines.push("  test    Validate AI-ready environment + run 1 LLM echo check");
-    lines.push("  help    Show this help");
+
+  if (action !== undefined) {
+    const combo = AI_COMMAND_FLAG_MATRIX.find(
+      (c) => c.command === action,
+    );
+    if (combo === undefined) {
+      console.log(`No help found for action "${action}".`);
+      return;
+    }
+    lines.push(`zhi-ai ${combo.command} [flags]`);
+    lines.push("");
+    lines.push(combo.description);
     lines.push("");
     lines.push("Flags:");
-    lines.push("  init:  [--folder <dir>] [--print] [--json] [--save]");
-    lines.push("  test:  [--print] [--json] [--save]");
-  } else if (action === "init") {
-    lines.push("zhi-ai init [--folder <dir>] [--print] [--json] [--save]");
-    lines.push("");
-    lines.push("Prepare the repo for AI consumption (deterministic, no LLM call).");
-    lines.push("");
-    lines.push("Flags:");
-    lines.push("  --folder <dir>  Limit snapshot to subtree (default: src)");
-    lines.push("  --print         LLM-focused P1 text output to stdout");
-    lines.push("  --json          Compact JSON output (--json wins over --print)");
-    lines.push("  --save          Save result to .output/");
-  } else if (action === "test") {
-    lines.push("zhi-ai test [--print] [--json] [--save]");
-    lines.push("");
-    lines.push("Run 5 deterministic checks + 1 LLM echo call (skip when no AI_API_KEY).");
-    lines.push("");
-    lines.push("Flags:");
-    lines.push("  --print         LLM-focused P1 text output to stdout");
-    lines.push("  --json          Compact JSON output (--json wins over --print)");
-    lines.push("  --save          Save result to .output/");
-  } else {
-    lines.push(`No help found for action "${action}".`);
+    for (const entry of combo.flags) {
+      lines.push(formatAiFlag(entry));
+    }
+    console.log(lines.join("\n"));
+    return;
   }
+
+  lines.push("");
+  lines.push("Actions:");
+  lines.push("  (none)        Show this help");
+  lines.push("  help          Show this help");
+  lines.push("  version       Show version");
+  for (const combo of AI_COMMAND_FLAG_MATRIX) {
+    lines.push(
+      `  ${combo.command.padEnd(12)} ${combo.description}`,
+    );
+  }
+
   console.log(lines.join("\n"));
 }
 
@@ -88,52 +138,38 @@ async function main(): Promise<number> {
   // First positional = action name; everything after it → handler args.
   const actionIndex = rawArgs.findIndex((arg) => !arg.startsWith("-"));
   const action: string | undefined =
-    actionIndex === -1 ? undefined : rawArgs[actionIndex];
-  const actionArgs = actionIndex === -1 ? [] : rawArgs.slice(actionIndex + 1);
+    actionIndex === -1 ? undefined : (rawArgs[actionIndex] as string);
+  const actionArgs =
+    actionIndex === -1 ? [] : rawArgs.slice(actionIndex + 1);
 
   switch (action) {
     case undefined:
-    case "help":
-    case "--help":
-    case "-h": {
-      printHelp(action === "help" ? undefined : undefined);
+      printAiHelp(undefined);
+      return 0;
+    case "help": {
+      const sub = actionArgs[0] as string | undefined;
+      printAiHelp(sub);
       return 0;
     }
+    case "--help":
+    case "-h":
+      printAiHelp(undefined);
+      return 0;
     case "version":
     case "--version": {
       console.log("zhi-ai (development build)");
       return 0;
     }
-    case "init": {
-      const parsed = parseAiInitArgs(actionArgs);
-      if (parsed.unknown.length > 0) {
-        console.error(
-          `[zhi-ai] Unknown option(s): ${parsed.unknown.join(", ")}` +
-            `\n  Usage: zhi-ai init [--folder <dir>] [--print] [--json] [--save]`,
-        );
-        return toProcessExit(ExitCode.USAGE);
-      }
-      return toProcessExit(
-        await handleAiInit(parsed.folder, parsed.print, parsed.json, parsed.save),
-      );
-    }
-    case "test": {
-      const parsed = parseAiTestArgs(actionArgs);
-      if (parsed.unknown.length > 0) {
-        console.error(
-          `[zhi-ai] Unknown option(s): ${parsed.unknown.join(", ")}` +
-            `\n  Usage: zhi-ai test [--print] [--json] [--save]`,
-        );
-        return toProcessExit(ExitCode.USAGE);
-      }
-      return toProcessExit(
-        await handleAiTest(parsed.print, parsed.json, parsed.save),
-      );
-    }
     default: {
-      console.error(`[zhi-ai] Unknown action: "${action}"`);
-      console.error(`  Usage: zhi-ai <init|test> [flags]`);
-      return toProcessExit(ExitCode.USAGE);
+      const handler = resolveAiHandler(action);
+      if (handler === undefined) {
+        const known = AI_COMMAND_FLAG_MATRIX.map((c) => c.command).join("|");
+        console.error(`[zhi-ai] Unknown action: "${action}"`);
+        console.error(`  Usage: zhi-ai <${known}> [flags]`);
+        return ExitCode.USAGE;
+      }
+      const code = await handler(actionArgs);
+      return code;
     }
   }
 }

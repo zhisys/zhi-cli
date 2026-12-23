@@ -118,11 +118,24 @@ function writeFile(
  * the compile-time imported arrays do not reflect edits made by a
  * previous `create-flag` run without a rebuild.
  */
+/**
+ * Resolves the on-disk flags registry path for a domain (domain.md §2 #7).
+ * All domains share the `cli` registry — the domain-scoped flag lists in
+ * `src/ai/constants/shared/flags.ts` are documentation + matrix data, not
+ * a separate registry. So `cli` → `src/cli/constants/shared/flags.ts` and
+ * any other domain → the same file (single source of truth).
+ */
+function flagsRegistryRelPath(_domain: string): string {
+  // domain.md §2 #7: registry is NOT partitioned per domain.
+  return "src/cli/constants/shared/flags.ts";
+}
+
 function isFlagRegisteredOnDisk(
   root: string,
   flagName: string,
+  domain: string,
 ): boolean {
-  const abs = path.join(root, "src", "cli", "constants", "shared", "flags.ts");
+  const abs = path.join(root, flagsRegistryRelPath(domain));
   let content: string;
   try {
     content = fs.readFileSync(abs, "utf8");
@@ -160,8 +173,12 @@ function isFlagRegisteredOnDisk(
  * Inserts `flagName` into `IMPLEMENTED_FLAGS` in flags.ts if not already
  * registered (flag.md §3.2).
  */
-function updateFlagsTs(root: string, flagName: string): string | undefined {
-  const rel = "src/cli/constants/shared/flags.ts";
+function updateFlagsTs(
+  root: string,
+  flagName: string,
+  domain: string,
+): string | undefined {
+  const rel = flagsRegistryRelPath(domain);
   const abs = path.join(root, rel);
   let content: string;
   try {
@@ -316,7 +333,7 @@ export async function handleCreateFlag(
   const registered =
     (IMPLEMENTED_FLAGS as readonly string[]).includes(name) ||
     (COMING_FLAGS as readonly { flag: string }[]).some((entry) => entry.flag === name) ||
-    isFlagRegisteredOnDisk(root, name);
+    isFlagRegisteredOnDisk(root, name, domain);
   if (registered && !flags.force) {
     console.log(
       `flag "${name}" is already registered in IMPLEMENTED_FLAGS/COMING_FLAGS — nothing to do`,
@@ -354,7 +371,7 @@ export async function handleCreateFlag(
 
   // 2. Update shared/flags.ts
   if (error === undefined) {
-    const rel = updateFlagsTs(root, name);
+    const rel = updateFlagsTs(root, name, domain);
     if (rel !== undefined) updated.push(rel);
   }
 
