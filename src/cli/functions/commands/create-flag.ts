@@ -119,15 +119,42 @@ function writeFile(
  * previous `create-flag` run without a rebuild.
  */
 /**
- * Resolves the on-disk flags registry path for a domain (domain.md §2 #7).
- * All domains share the `cli` registry — the domain-scoped flag lists in
- * `src/ai/constants/shared/flags.ts` are documentation + matrix data, not
- * a separate registry. So `cli` → `src/cli/constants/shared/flags.ts` and
- * any other domain → the same file (single source of truth).
+ * Resolves the on-disk flags registry path for a domain.
+ *
+ * The `cli` domain keeps its registry at `src/cli/constants/shared/flags.ts`
+ * (with `IMPLEMENTED_FLAGS` / `COMING_FLAGS`). The `ai` domain keeps its
+ * registry at `src/ai/constants/shared/flags.ts` (with `AI_IMPLEMENTED_FLAGS`
+ * — the same array shape as `IMPLEMENTED_FLAGS`, so the insertion logic is
+ * identical; only the array name differs).
+ *
+ * Returns `undefined` for a domain with no registry file yet — the
+ * scaffolded placeholder modules are still created; only the registry
+ * update is skipped.
  */
-function flagsRegistryRelPath(_domain: string): string {
-  // domain.md §2 #7: registry is NOT partitioned per domain.
-  return "src/cli/constants/shared/flags.ts";
+function flagsRegistryRelPath(domain: string): string | undefined {
+  switch (domain) {
+    case "cli":
+      return "src/cli/constants/shared/flags.ts";
+    case "ai":
+      return "src/ai/constants/shared/flags.ts";
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The array literal name to look for inside the domain's flags registry
+ * file. `cli` uses `IMPLEMENTED_FLAGS`; `ai` uses `AI_IMPLEMENTED_FLAGS`.
+ */
+function flagsArrayName(domain: string): string {
+  switch (domain) {
+    case "cli":
+      return "IMPLEMENTED_FLAGS";
+    case "ai":
+      return "AI_IMPLEMENTED_FLAGS";
+    default:
+      return "IMPLEMENTED_FLAGS";
+  }
 }
 
 function isFlagRegisteredOnDisk(
@@ -135,43 +162,67 @@ function isFlagRegisteredOnDisk(
   flagName: string,
   domain: string,
 ): boolean {
-  const abs = path.join(root, flagsRegistryRelPath(domain));
+  const rel = flagsRegistryRelPath(domain);
+  if (rel === undefined) return false;
+  const abs = path.join(root, rel);
   let content: string;
   try {
     content = fs.readFileSync(abs, "utf8");
   } catch {
     return false;
   }
-  // Check IMPLEMENTED_FLAGS block — look for the quoted entry on its own
-  // line (a `\b` after the closing quote never matches, so test the whole
-  // line instead: `  "<name>",` or `"<name>"`).
-  const implStart = content.indexOf("export const IMPLEMENTED_FLAGS = [");
+  // Check the implemented-flags array — look for the quoted entry on its
+  // own line (test the whole line: `  "<name>",` or `"<name>"`).
+  // `cli` declares `= [` (const); `ai` declares `: readonly …[] = [` (typed).
+  const arrayName = flagsArrayName(domain);
+  let implStart = content.indexOf(`export const ${arrayName} = [`);
+  if (implStart === -1) implStart = content.indexOf(`export const ${arrayName}:`);
   if (implStart !== -1) {
-    const implEnd = content.indexOf("] as const;", implStart);
+    const implEnd = findArrayClose(content, implStart);
     if (implEnd !== -1) {
       const implBlock = content.slice(implStart, implEnd);
-      const lines = implBlock.split("\n");
       const entry = JSON.stringify(flagName);
-      for (const line of lines) {
+      for (const line of implBlock.split("\n")) {
         if (line.trim() === `${entry},` || line.trim() === entry) return true;
       }
     }
   }
-  // Check COMING_FLAGS block (each entry: { flag: "<name>", ... }).
-  const comingStart = content.indexOf("export const COMING_FLAGS");
-  if (comingStart !== -1) {
-    const comingEnd = content.indexOf("];", comingStart);
-    if (comingEnd !== -1) {
-      const comingBlock = content.slice(comingStart, comingEnd);
-      if (comingBlock.includes(`flag: ${JSON.stringify(flagName)}`)) return true;
+  // Check COMING_FLAGS block (each entry: { flag: "<name>", ... }) —
+  // only present in the `cli` registry.
+  if (domain === "cli") {
+    const comingStart = content.indexOf("export const COMING_FLAGS");
+    if (comingStart !== -1) {
+      const comingEnd = content.indexOf("];", comingStart);
+      if (comingEnd !== -1) {
+        const comingBlock = content.slice(comingStart, comingEnd);
+        if (comingBlock.includes(`flag: ${JSON.stringify(flagName)}`)) return true;
+      }
     }
   }
   return false;
 }
 
 /**
- * Inserts `flagName` into `IMPLEMENTED_FLAGS` in flags.ts if not already
- * registered (flag.md §3.2).
+ * Finds the index of the `]` character that closes the array literal
+ * starting at `arrStart` in `content`. Handles both
+ * `] as const;` (used by the `cli` registry) and plain `];` (used by the
+ * `ai` registry, whose arrays have explicit type annotations).
+ */
+function findArrayClose(content: string, arrStart: number): number {
+  // Find the first `\n]` (possibly followed by ` as const;`) at or after
+  // `arrStart`. Use a slice so the regex is not anchored at string start.
+  const rest = content.slice(arrStart);
+  const m = rest.match(/\n\](?: as const;)?/);
+  if (m === null || m === undefined || m.index === undefined) return -1;
+  return arrStart + m.index + 1; // +1 → points at `]`
+}
+
+/**
+ * Inserts `flagName` into the domain's flags registry file if not already
+ * registered (flag.md §3.2). The array name depends on the domain:
+ * `IMPLEMENTED_FLAGS` for `cli` (declared with `as const`),
+ * `AI_IMPLEMENTED_FLAGS` for `ai` (declared with an explicit type annotation,
+ * no `as const` — plain `];` closing).
  */
 function updateFlagsTs(
   root: string,
@@ -179,6 +230,7 @@ function updateFlagsTs(
   domain: string,
 ): string | undefined {
   const rel = flagsRegistryRelPath(domain);
+  if (rel === undefined) return undefined;
   const abs = path.join(root, rel);
   let content: string;
   try {
@@ -186,11 +238,17 @@ function updateFlagsTs(
   } catch {
     return undefined;
   }
-  const implStart = content.indexOf("export const IMPLEMENTED_FLAGS = [");
-  if (implStart === -1) throw new Error("IMPLEMENTED_FLAGS array not found");
-  const implEnd = content.indexOf("] as const;", implStart);
-  if (implEnd === -1) throw new Error("IMPLEMENTED_FLAGS closing not found");
-  const implBlock = content.slice(implStart, implEnd);
+  const arrayName = flagsArrayName(domain);
+  // Find the array start. `cli` uses `= [` (const assertion);
+  // `ai` uses `: readonly FlagBaseName[] = [` (typed).
+  let arrStart = content.indexOf(`export const ${arrayName} = [`);
+  if (arrStart === -1) {
+    arrStart = content.indexOf(`export const ${arrayName}:`);
+  }
+  if (arrStart === -1) throw new Error(`${arrayName} array not found`);
+  const implEnd = findArrayClose(content, arrStart);
+  if (implEnd === -1) throw new Error(`${arrayName} closing not found`);
+  const implBlock = content.slice(arrStart, implEnd);
   const entry = JSON.stringify(flagName);
   const alreadyRegistered = implBlock
     .split("\n")
@@ -198,8 +256,8 @@ function updateFlagsTs(
   if (alreadyRegistered) {
     return undefined; // already registered — no change
   }
-  // Insert just before the closing `] as const;`, matching the indent of
-  // the last non-empty element line.
+  // Insert just before the closing bracket, matching the indent of the
+  // last non-empty element line.
   const lines = implBlock.split("\n");
   let indent = "  ";
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -209,11 +267,11 @@ function updateFlagsTs(
     indent = match?.[1] ?? "  ";
     break;
   }
-  content =
+  const updated =
     content.slice(0, implEnd) +
     `${indent}${JSON.stringify(flagName)},\n` +
     content.slice(implEnd);
-  fs.writeFileSync(abs, content, "utf8");
+  fs.writeFileSync(abs, updated, "utf8");
   return rel;
 }
 

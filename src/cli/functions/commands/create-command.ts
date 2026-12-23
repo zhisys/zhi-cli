@@ -133,19 +133,43 @@ function findIndent(content: string, start: number, end: number): string {
 // ---------------------------------------------------------------------------
 
 /**
- * Inserts `entry` into the array literal `COMMAND_BASE_NAMES` in
- * commands.ts, before the closing `] as const;`.
+ * Resolves the on-disk commands registry path for a domain.
+ *
+ * `cli` → `src/cli/constants/shared/commands.ts`
+ * (arrays: `COMMAND_BASE_NAMES` / `COMMAND_HANDLER_EXPORTS` / `COMMAND_FLAG_MATRIX`).
+ * `ai`  → `src/ai/constants/shared/commands.ts`
+ * (arrays: `AI_COMMAND_BASE_NAMES` / `AI_COMMAND_HANDLER_EXPORTS` /
+ *  `AI_COMMAND_FLAG_MATRIX` — same shapes, only the names differ).
+ *
+ * Returns `undefined` for a domain with no registry file — the scaffolded
+ * placeholder modules are still created; only the registry update is skipped.
  */
-/**
- * Resolves the on-disk commands registry path for a domain (domain.md §2 #7).
- * All domains share the `cli` registry — domain-scoped command lists in
- * `src/ai/constants/shared/commands.ts` are documentation + matrix data,
- * not a separate registry. So any domain → the same `cli` file
- * (single source of truth).
- */
-function commandsRegistryRelPath(_domain: string): string {
-  // domain.md §2 #7: registry is NOT partitioned per domain.
-  return "src/cli/constants/shared/commands.ts";
+function commandsRegistryRelPath(domain: string): string | undefined {
+  switch (domain) {
+    case "cli":
+      return "src/cli/constants/shared/commands.ts";
+    case "ai":
+      return "src/ai/constants/shared/commands.ts";
+    default:
+      return undefined;
+  }
+}
+
+/** Array-literal name for the domain's command base-name list. */
+function commandBaseNamesArray(domain: string): string {
+  return domain === "ai" ? "AI_COMMAND_BASE_NAMES" : "COMMAND_BASE_NAMES";
+}
+
+/** Array-literal name for the domain's handler-export record. */
+function handlerExportsRecord(domain: string): string {
+  return domain === "ai"
+    ? "AI_COMMAND_HANDLER_EXPORTS"
+    : "COMMAND_HANDLER_EXPORTS";
+}
+
+/** Array-literal name for the domain's command↔flag matrix. */
+function commandFlagMatrixArray(domain: string): string {
+  return domain === "ai" ? "AI_COMMAND_FLAG_MATRIX" : "COMMAND_FLAG_MATRIX";
 }
 
 function updateCommandsTs(
@@ -155,6 +179,7 @@ function updateCommandsTs(
   domain: string,
 ): string | undefined {
   const rel = commandsRegistryRelPath(domain);
+  if (rel === undefined) return undefined;
   const abs = path.join(root, rel);
   let content: string;
   try {
@@ -163,13 +188,17 @@ function updateCommandsTs(
     return undefined;
   }
 
-  // 1. COMMAND_BASE_NAMES — insert the base name just before the closing
+  const baseArr = commandBaseNamesArray(domain);
+  const exportsRec = handlerExportsRecord(domain);
+  const matrixArr = commandFlagMatrixArray(domain);
+
+  // 1. Base-name array — insert the base name just before the closing
   //    `] as const;`, matching the indentation of the last non-empty element.
-  if (!new RegExp(`^\s*${JSON.stringify(name)},?\s*$`, "m").test(content)) {
-    const arrStart = content.indexOf("export const COMMAND_BASE_NAMES = [");
-    if (arrStart === -1) throw new Error("COMMAND_BASE_NAMES array not found");
+  if (!new RegExp(`^\\s*${JSON.stringify(name)},?\\s*$`, "m").test(content)) {
+    const arrStart = content.indexOf(`export const ${baseArr} = [`);
+    if (arrStart === -1) throw new Error(`${baseArr} array not found`);
     const arrEnd = content.indexOf("] as const;", arrStart);
-    if (arrEnd === -1) throw new Error("COMMAND_BASE_NAMES closing not found");
+    if (arrEnd === -1) throw new Error(`${baseArr} closing not found`);
     const indent = findIndent(content, arrStart, arrEnd);
     content =
       content.slice(0, arrEnd) +
@@ -177,14 +206,14 @@ function updateCommandsTs(
       content.slice(arrEnd);
   }
 
-  // 2. COMMAND_HANDLER_EXPORTS — insert the handler export just before
+  // 2. Handler-export record — insert the handler export just before
   //    the closing `};`, matching the indentation of the last entry.
   const exportName = toExportName(name);
   if (exportName !== undefined && !content.includes(`: "${exportName}"`)) {
-    const recStart = content.indexOf("export const COMMAND_HANDLER_EXPORTS:");
-    if (recStart === -1) throw new Error("COMMAND_HANDLER_EXPORTS not found");
+    const recStart = content.indexOf(`export const ${exportsRec}:`);
+    if (recStart === -1) throw new Error(`${exportsRec} not found`);
     const recEnd = content.indexOf("};", recStart);
-    if (recEnd === -1) throw new Error("COMMAND_HANDLER_EXPORTS closing brace not found");
+    if (recEnd === -1) throw new Error(`${exportsRec} closing brace not found`);
     const indent = findIndent(content, recStart, recEnd);
     content =
       content.slice(0, recEnd) +
@@ -192,7 +221,7 @@ function updateCommandsTs(
       content.slice(recEnd);
   }
 
-  // 3. COMMAND_FLAG_MATRIX — add a row before the closing `] as const;`.
+  // 3. Command↔flag matrix — add a row before the closing `] as const;`.
   if (!content.includes(`command: "${name}"`)) {
     const flagsEntries =
       flags.length > 0
@@ -206,9 +235,11 @@ function updateCommandsTs(
       `${flagsEntries}\n` +
       `    ],\n` +
       `  },\n`;
-    // Find the last `},` before `] as const;`
-    const matrixEnd = content.lastIndexOf("] as const;");
-    if (matrixEnd === -1) throw new Error("COMMAND_FLAG_MATRIX closing not found");
+    // Find the matrix's own block, then its last `},` before `] as const;`.
+    const matrixStart = content.indexOf(`export const ${matrixArr}`);
+    if (matrixStart === -1) throw new Error(`${matrixArr} not found`);
+    const matrixEnd = content.indexOf("] as const;", matrixStart);
+    if (matrixEnd === -1) throw new Error(`${matrixArr} closing not found`);
     const lastRowEnd = content.lastIndexOf("},", matrixEnd);
     if (lastRowEnd === -1) throw new Error("no existing matrix row found");
     content =
@@ -221,6 +252,7 @@ function updateCommandsTs(
   fs.writeFileSync(abs, content, "utf8");
   return rel;
 }
+
 
 // ---------------------------------------------------------------------------
 // Parser
