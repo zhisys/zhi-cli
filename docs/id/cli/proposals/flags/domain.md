@@ -1,6 +1,7 @@
 # Proposal: `--domain` — Pemilih Domain Scaffold (pemisah folder `cli`, `ai` di `src/`)
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** (2026-12-24) — `zhi create-command --domain` &
+> `zhi create-flag --domain`.
 > Dibuat: 2026-12-24.
 > Domain: `create-command` & `create-flag` (scaffold command/flag/flag baru).
 > Terkait: `docs/id/cli/proposals/flags/name.md`,

@@ -19,6 +19,7 @@ import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
 import { resolverFlags } from "../shared/resolvers.js";
+import { DOMAINS } from "./health.js";
 import type {
   CreateCommandFlags,
   CreateCommandJsonOutput,
@@ -220,6 +221,7 @@ export function parseCreateCommandArgs(argv: readonly string[]): CreateCommandFl
   const parsed = resolverFlags(argv);
   return {
     name: parsed.values.name,
+    domain: parsed.values.domain,
     print: parsed.bool.print,
     json: parsed.bool.json,
     save: parsed.bool.save,
@@ -296,6 +298,16 @@ export async function handleCreateCommand(
     return ExitCode.FAIL;
   }
 
+  // --domain: membership against DOMAINS (domain.md §2 #8). Default "cli".
+  const domain = flags.domain ?? "cli";
+  if (!(DOMAINS as readonly string[]).includes(domain)) {
+    console.error(
+      `[zhi create-command] Invalid --domain "${domain}" — ` +
+        `must be one of: ${DOMAINS.join(", ")}`,
+    );
+    return ExitCode.USAGE;
+  }
+
   const root = findProjectRoot();
   if (root === undefined) {
     console.error(
@@ -311,10 +323,13 @@ export async function handleCreateCommand(
 
   // 1. Three command placeholders — error if they already exist
   //    without --force (proposal §2 #9: "tanpa --force → exit 1").
+  // Domain path substitution (domain.md §3.2): registry update
+  // (updateCommandsTs) still targets `src/cli/constants/shared/*` for ALL
+  // domains (domain.md §2 #7).
   const files: Array<[string, string]> = [
-    ["src/cli/functions/commands/" + name + ".ts", commandFnPlaceholder(name)],
-    ["src/cli/constants/commands/" + name + ".ts", placeholder(name, "constants")],
-    ["src/cli/types/commands/" + name + ".ts",     placeholder(name, "types")],
+    [`src/${domain}/functions/commands/${name}.ts`, commandFnPlaceholder(name)],
+    [`src/${domain}/constants/commands/${name}.ts`, placeholder(name, "constants")],
+    [`src/${domain}/types/commands/${name}.ts`,     placeholder(name, "types")],
   ];
   for (const [rel, content] of files) {
     const abs = path.join(root, rel);
@@ -334,7 +349,7 @@ export async function handleCreateCommand(
   // 3. Proposal doc for the new command — skip if the user already
   //    wrote one (never overwrite a hand-edited doc).
   if (error === undefined) {
-    const docRel = "docs/id/cli/proposals/commands/" + name + ".md";
+    const docRel = `docs/id/${domain}/proposals/commands/${name}.md`;
     const result = writeFile(root, docRel, commandDocPlaceholder(name), flags.force);
     if (result.status === "error") {
       error = result.detail;

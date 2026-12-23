@@ -50,6 +50,7 @@ export const VALUE_FLAGS = [
   "folder",
   "limit",
   "name",
+  "domain",
 ] as const;
 
 export type ValueFlag = (typeof VALUE_FLAGS)[number];

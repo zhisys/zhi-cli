@@ -21,6 +21,7 @@ import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
 import { resolverFlags } from "../shared/resolvers.js";
+import { DOMAINS } from "./health.js";
 import type {
   CreateFlagFlags,
   CreateFlagJsonOutput,
@@ -215,6 +216,7 @@ export function parseCreateFlagArgs(argv: readonly string[]): CreateFlagFlags {
   const parsed = resolverFlags(argv);
   return {
     name: parsed.values.name,
+    domain: parsed.values.domain,
     print: parsed.bool.print,
     json: parsed.bool.json,
     save: parsed.bool.save,
@@ -287,6 +289,16 @@ export async function handleCreateFlag(
     return ExitCode.USAGE;
   }
 
+  // --domain: membership against DOMAINS (domain.md §2 #8). Default "cli".
+  const domain = flags.domain ?? "cli";
+  if (!(DOMAINS as readonly string[]).includes(domain)) {
+    console.error(
+      `[zhi create-flag] Invalid --domain "${domain}" — ` +
+        `must be one of: ${DOMAINS.join(", ")}`,
+    );
+    return ExitCode.USAGE;
+  }
+
   const root = findProjectRoot();
   if (root === undefined) {
     console.error(
@@ -321,11 +333,14 @@ export async function handleCreateFlag(
   //    placeholder file is SKIPPED (same policy as create-command &
   //    health --fix); with --force it is overridden (flag.md §2 #9:
   //    "--force — override bila file placeholder sudah ada").
+  // Domain path substitution (domain.md §3.2): `cli` → `cli`, `ai` → `ai`.
+  // Registry update (updateFlagsTs) still targets `src/cli/constants/shared/*`
+  // for ALL domains (domain.md §2 #7).
   const files: Array<[string, string]> = [
-    ["src/cli/functions/flags/" + name + ".ts",  flagFnPlaceholder(name)],
-    ["src/cli/constants/flags/" + name + ".ts",   flagPlaceholder(name, "constants")],
-    ["src/cli/types/flags/" + name + ".ts",       flagPlaceholder(name, "types")],
-    ["docs/id/cli/proposals/flags/" + name + ".md",         flagDocPlaceholder(name)],
+    [`src/${domain}/functions/flags/${name}.ts`,  flagFnPlaceholder(name)],
+    [`src/${domain}/constants/flags/${name}.ts`,   flagPlaceholder(name, "constants")],
+    [`src/${domain}/types/flags/${name}.ts`,       flagPlaceholder(name, "types")],
+    [`docs/id/${domain}/proposals/flags/${name}.md`, flagDocPlaceholder(name)],
   ];
   for (const [rel, content] of files) {
     const result = writeFile(root, rel, content, flags.force);

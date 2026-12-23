@@ -8,6 +8,8 @@
 export interface CreateFlagFlags {
   /** The kebab-case flag base name to scaffold (without `--`). */
   name: string | undefined;
+  /** Domain to scaffold into (`cli` default, `ai`). See domain.md §2 #2. */
+  domain: string | undefined;
   print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
   json: boolean;
