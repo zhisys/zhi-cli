@@ -95,5 +95,47 @@ export interface AuditFunctionsFlags {
    * `undefined` = flag tidak diberikan.
    */
   readonly file: string | undefined;
+  /**
+   * `--fix` (docs/id/proposals/commands/ts/functions.md §4b):
+   * run the 2-stage apply pipeline on the audit result (deterministic
+   * rewriters + LLM pass), then write back only the files that changed.
+   */
+  readonly fix: boolean;
   readonly unknown: readonly string[];
+}
+
+// ---------------------------------------------------------------------------
+// `--fix` apply pipeline types (docs/id/proposals/commands/ts/functions.md §4b)
+// ---------------------------------------------------------------------------
+
+/** Hasil apply satu rule pada satu function (§4b "AI dapat mengupdate real code"). */
+export interface FixApplyResult {
+  /** Path file relatif project root (target edit). */
+  readonly file: string;
+  /** Nama function (unit audit). */
+  readonly function: string;
+  /** Slug rule yang di-apply. */
+  readonly rule: string;
+  /** Status rule (error → selalu `skipped`; hanya warn/info yang di-apply). */
+  readonly ruleStatus: "warn" | "error" | "info";
+  readonly status: "applied" | "skipped";
+  /**
+   * `applied` — perubahan yang dilakukan (mis. "renamed main → cliMain");
+   * `skipped` — alasan (mis. "error rule — manual review required").
+   */
+  readonly note: string;
+}
+
+/** Hasil `zhi ts-functions --fix` — stdout `--print` / `--json`, file `--save`. */
+export interface FixApplyReport {
+  readonly command: "ts-functions --fix";
+  /** ISO 8601 — waktu apply dijalankan. */
+  readonly generatedAt: string;
+  /** `--file` / `--folder` value. */
+  readonly root: string;
+  readonly applied: number;
+  readonly skipped: number;
+  readonly edits: readonly FixApplyResult[];
+  /** Satu line per perubahan nyata di source (diff-friendly). */
+  readonly changes: readonly string[];
 }

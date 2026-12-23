@@ -141,99 +141,14 @@ export interface AiTestResult {
   };
 }
 
-/** Subcommand `zhi ai` (docs/id/proposals/commands/ai.md §2, §8a). */
-export type AiSubcommand = "setup" | "test" | "fix-ts-functions";
+/** Subcommand `zhi ai` (docs/id/proposals/commands/ai.md §2). */
+export type AiSubcommand = "setup" | "test";
 
-/** Severity temuan (mirip `AuditStatus`, tanpa `ok`). */
-export type FixSeverity = "warn" | "error" | "info";
-
-/** Satu temuan rule + saran fix (lookup tabel §5, bukan LLM). */
-export interface FixPlanDetail {
-  /** Slug aturan (mis. "function-prefix"). */
-  readonly rule: string;
-  readonly status: FixSeverity;
-  /** Baris absolut 1-based; 0 bila tidak spesifik. */
-  readonly line: number;
-  /** Pesan audit asli (dari JSON) / placeholder (dari teks P1). */
-  readonly message: string;
-  /** Saran fix dari tabel §5. */
-  readonly fix: string;
-  /** "manual" untuk error (harus di-review); "auto-able" untuk warn/info. */
-  readonly fixType: "manual" | "auto-able";
-}
-
-/** Satu function yang punya temuan. */
-export interface FixPlanItem {
-  readonly function: string;
-  readonly startLine: number;
-  readonly endLine: number;
-  readonly severity: "ok" | "warn" | "error" | "info";
-  readonly details: readonly FixPlanDetail[];
-}
-
-/** Per file yang punya temuan. */
-export interface FixPlanFile {
-  /** Path relatif POSIX terhadap project root. */
-  readonly path: string;
-  /** Status terburuk file. */
-  readonly status: "ok" | "warn" | "error" | "info";
-  readonly fixes: readonly FixPlanItem[];
-}
-
-/** Output `zhi ai fix-ts-functions` — ditulis ke `.output/ai-fix-ts-functions_*`. */
-export interface FixPlan {
-  readonly command: "ai fix-ts-functions";
-  /** ISO 8601 — waktu plan dibuat. */
-  readonly generatedAt: string;
-  /** Path `.output/` relatif yang dikonsumsikan. */
-  readonly source: string;
-  /** Cakupan input (`--file` value atau `--folder` value). */
-  readonly root: string;
-  /** Jumlah total fix instruction (sum `details.length` semua item). */
-  readonly totalFixes: number;
-  readonly files: readonly FixPlanFile[];
-}
-
-/** Hasil apply satu rule pada satu function (§8a "AI dapat mengupdate real code"). */
-export interface FixApplyResult {
-  /** Path file relatif project root (target edit). */
-  readonly file: string;
-  /** Nama function (unit audit). */
-  readonly function: string;
-  /** Slug rule yang di-apply. */
-  readonly rule: string;
-  /** Status rule (error → selalu `skipped`; hanya warn yang di-apply). */
-  readonly ruleStatus: "warn" | "error" | "info";
-  readonly status: "applied" | "skipped";
-  /**
-   * `applied` — perubahan yang dilakukan (mis. "renamed main → cliMain,
-   * 2 call site(s) updated"); `skipped` — alasan (mis. "error rule —
-   * manual review required", "AI API key missing — run `zhi ai setup`").
-   */
-  readonly note: string;
-}
-
-/** Hasil `zhi ai fix-ts-functions` (mode apply, §8a) — stdout `--print` / `--json`, file `--save`. */
-export interface FixApplyReport {
-  readonly command: "ai fix-ts-functions";
-  /** ISO 8601 — waktu apply dijalankan. */
-  readonly generatedAt: string;
-  /** `--file` / `--folder` value. */
-  readonly root: string;
-  readonly applied: number;
-  readonly skipped: number;
-  readonly edits: readonly FixApplyResult[];
-  /** Satu line per perubahan nyata di source (diff-friendly). */
-  readonly changes: readonly string[];
-}
-
-/** Flag lokal command `zhi ai <setup|test|fix-ts-functions>`. */
+/** Flag lokal command `zhi ai <setup|test>`. */
 export interface AiFlags {
   readonly subcommand: AiSubcommand;
   /** Folder snapshot (default `src`). */
   readonly folder: string | undefined;
-  /** `--file <path>` — single-file target untuk `fix-ts-functions` (§8a). */
-  readonly file: string | undefined;
   readonly print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
   readonly json: boolean;
