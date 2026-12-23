@@ -1,4 +1,4 @@
-# Proposal: `zhi create-flag` — Scaffold Flag Baru
+# Proposal: `zhi-cli create-flag` — Scaffold Flag Baru
 
 > Status: **TERIMPLEMENTASI** (v1, 2026-12-22) — scaffold 3 placeholder
 > + proposal doc `docs/id/proposals/flags/<name>.md` + update `IMPLEMENTED_FLAGS`.
@@ -6,7 +6,7 @@
 
 ## 1. Ringkasan
 
-`zhi create-flag <nama>` membuat seluruh kerangka flag baru dalam satu
+`zhi-cli create-flag <nama>` membuat seluruh kerangka flag baru dalam satu
 perintah: file placeholder di tiga kategori (`functions/flags/`,
 `constants/flags/`, `types/flags/`), update `IMPLEMENTED_FLAGS` di
 `src/constants/shared/flags.ts`, dan update `COMMAND_FLAG_MATRIX` di
@@ -18,7 +18,7 @@ perintah: file placeholder di tiga kategori (`functions/flags/`,
 > **Catatan:** Flag yang sudah didokumentasikan (properti, perilaku, aturan
 > kombinasi) ada di `docs/id/proposals/flags/` — contoh: `--help`
 > (`docs/id/proposals/flags/help.md`), `--print` (`docs/id/proposals/flags/print.md`),
-> `--save` (`docs/id/proposals/flags/save.md`). `zhi create-flag` tidak mengganti
+> `--save` (`docs/id/proposals/flags/save.md`). `zhi-cli create-flag` tidak mengganti
 > proposal yang sudah ada; ia hanya menyediakan cara cepat untuk
 > me-scaffold flag baru yang belum terdaftar.
 
@@ -74,11 +74,11 @@ export const IMPLEMENTED_FLAGS = [
 > command yang sudah ada atau command baru yang sedang di-scaffold.
 > Bila flag masih tahap proposal (belum ada handler yang parse),
 > user harus menambahkannya ke `COMING_FLAGS` manual atau via
-> `zhi health --fix` setelah proposal doc dibuat.
+> `zhi-cli health --fix` setelah proposal doc dibuat.
 
 ### 3.3 `src/constants/shared/commands.ts` (diperbarui, hanya dengan `--command`)
 
-Bila user menjalankan `zhi create-flag <name> --command <cmd>`:
+Bila user menjalankan `zhi-cli create-flag <name> --command <cmd>`:
 
 ```ts
 // Tambah satu entri ke baris <cmd> di COMMAND_FLAG_MATRIX:
@@ -96,7 +96,7 @@ Bila user menjalankan `zhi create-flag <name> --command <cmd>`:
 ## 5. Alur Cek (Check-First)
 
 ```
-zhi create-flag <name> [--command <cmd>] [--force] [--print] [--save]
+zhi-cli create-flag <name> [--command <cmd>] [--force] [--print] [--save]
    │
    ├─ validasi nama flag (regex) → exit 2 bila tak valid
    │
@@ -123,20 +123,20 @@ zhi create-flag <name> [--command <cmd>] [--force] [--print] [--save]
 - Tidak mengecek apakah flag sudah di-parse oleh handler mana pun
   (asumsi: flag benar-benar baru, bukan yang sudah ada di parser tapi
   belum terdaftar di `IMPLEMENTED_FLAGS` — edge case, dideteksi oleh
-  `zhi health`)
+  `zhi-cli health`)
 
 ## 7. Verifikasi (Definition of Done)
 
 | # | Kriteria | Verifikasi |
 |---|---|---|
-| 1 | `zhi create-flag verbose` membuat 3 placeholder + update `flags.ts` | `git diff` menunjukkan 3 file baru + `flags.ts` termodifikasi |
-| 2 | `zhi create-flag verbose` dijalankan dua kali → run ke-2 exit 0 "already registered" | `node dist/cli/index.js create-flag verbose; echo $?` → 0, pesan "already registered" |
-| 3 | `zhi create-flag verbose --command test` (test belum di `COMMAND_BASE_NAMES`) → exit 2 | `node dist/cli/index.js create-flag verbose --command test; echo $?` → 2 |
-| 4 | `zhi create-flag paths` → exit 2 (ada di `REMOVED_FLAGS`) | `node dist/cli/index.js create-flag paths; echo $?` → 2 |
-| 5 | `zhi create-flag 123` → exit 2 (nama tidak valid) | `node dist/cli/index.js create-flag 123; echo $?` → 2 |
-| 6 | `zhi create-flag verbose --force` override file yang sudah ada | exit 0, file di-override |
+| 1 | `zhi-cli create-flag verbose` membuat 3 placeholder + update `flags.ts` | `git diff` menunjukkan 3 file baru + `flags.ts` termodifikasi |
+| 2 | `zhi-cli create-flag verbose` dijalankan dua kali → run ke-2 exit 0 "already registered" | `node dist/cli/index.js create-flag verbose; echo $?` → 0, pesan "already registered" |
+| 3 | `zhi-cli create-flag verbose --command test` (test belum di `COMMAND_BASE_NAMES`) → exit 2 | `node dist/cli/index.js create-flag verbose --command test; echo $?` → 2 |
+| 4 | `zhi-cli create-flag paths` → exit 2 (ada di `REMOVED_FLAGS`) | `node dist/cli/index.js create-flag paths; echo $?` → 2 |
+| 5 | `zhi-cli create-flag 123` → exit 2 (nama tidak valid) | `node dist/cli/index.js create-flag 123; echo $?` → 2 |
+| 6 | `zhi-cli create-flag verbose --force` override file yang sudah ada | exit 0, file di-override |
 | 7 | `npm run typecheck` + `npm run build` hijau | build output |
-| 8 | `zhi health` exit 0 setelah scaffold (tanpa `flag-missing-*` warn untuk flag baru) | `node dist/cli/index.js health; echo $?` → 0 |
+| 8 | `zhi-cli health` exit 0 setelah scaffold (tanpa `flag-missing-*` warn untuk flag baru) | `node dist/cli/index.js health; echo $?` → 0 |
 
 ## 8. Hubungan dengan `create-command`
 

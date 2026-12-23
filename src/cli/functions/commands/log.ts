@@ -40,7 +40,7 @@ export function readLog(cwd: string = process.cwd()): LogEntry[] {
 
   const parsed: unknown = JSON.parse(raw);
   if (!Array.isArray(parsed)) {
-    throw new Error("zhi log: log.json is not a JSON array");
+    throw new Error("zhi-cli log:log.json is not a JSON array");
   }
 
   return parsed.map((item) => {
@@ -57,7 +57,7 @@ export function readLog(cwd: string = process.cwd()): LogEntry[] {
       !("exit" in item) ||
       (item.exit !== 0 && item.exit !== 1 && item.exit !== 2 && item.exit !== 3)
     ) {
-      throw new Error("zhi log: log.json contains a malformed entry");
+      throw new Error("zhi-cli log:log.json contains a malformed entry");
     }
     const entry = item as { cmd: string; args: string[]; ts: string; exit: 0 | 1 | 2 | 3 };
     return {
@@ -107,12 +107,12 @@ export function clearLog(cwd: string = process.cwd()): void {
 // ==========================================================================
 
 /**
- * Handler for `zhi log` — see docs/id/cli/proposals/commands/log.md for the full design.
+ * Handler for `zhi-cli log` — see docs/id/cli/proposals/commands/log.md for the full design.
  */
 
 
 /**
- * Parses `zhi log` arguments (everything after `log` in the raw argv).
+ * Parses `zhi-cli log` arguments (everything after `log` in the raw argv).
  * Recognises: `clear`, a bare number, `--limit <n>`,
  * `--print`, `--save`, `--force`.
  */
@@ -184,7 +184,7 @@ export function parseLogArgs(argv: readonly string[]): LogSubFlags {
 
 function formatEntryLine(entry: LogEntry): string {
   const ts = new Date(entry.ts).toISOString().replace("T", " ").slice(0, 19);
-  const command = `zhi ${entry.cmd}${entry.args.length > 0 ? " " + entry.args.join(" ") : ""}`;
+  const command = `zhi-cli ${entry.cmd}${entry.args.length > 0 ? " " + entry.args.join(" ") : ""}`;
   return ` ${ts}  exit=${entry.exit}   ${command}`;
 }
 
@@ -201,7 +201,7 @@ export async function handleLog(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi log] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi log [<n>|clear] [--limit <n>] [--print] [--json] [--save] [--force]`,
+        `\n  Usage: zhi-cli log [<n>|clear] [--limit <n>] [--print] [--json] [--save] [--force]`,
     );
     return ExitCode.USAGE;
   }
@@ -212,14 +212,14 @@ export async function handleLog(
       // (docs/id/cli/proposals/flags/save.md §2, decision #10).
       console.error(
         `[zhi log] --save is not valid with "clear" (nothing to save).` +
-          `\n  Usage: zhi log clear [--force]`,
+          `\n  Usage: zhi-cli log clear [--force]`,
       );
       return ExitCode.USAGE;
     }
     if (!flags.force) {
       console.error(
         "[zhi log] Refusing to clear history without --force. " +
-          "Re-run with `zhi log clear --force` to confirm.",
+          "Re-run with `zhi-cli log clear --force` to confirm.",
       );
       return ExitCode.USAGE;
     }

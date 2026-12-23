@@ -1,4 +1,4 @@
-# `zhi health --fix` — implementasi flag dari proposal
+# `zhi-cli health --fix` — implementasi flag dari proposal
 Status: SELESAI · Service: src/cli + src/functions/commands · Diperbarui: 2026-12-22
 
 Pekerjaan selesai & di-commit (`c136675`… benar: `c136f1c`, Fix #12 di

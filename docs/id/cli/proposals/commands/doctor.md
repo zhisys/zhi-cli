@@ -1,39 +1,39 @@
-# Proposal: `zhi doctor` — Environment Diagnostics
+# Proposal: `zhi-cli doctor` — Environment Diagnostics
 
 > Status: **PROPOSAL** — belum diimplementasikan.
 > Dibuat: 2026-12-21.
 
 ## 1. Ringkasan
 
-`zhi doctor` adalah subcommand **diagnosis** yang memeriksa prasyarat lingkungan
+`zhi-cli doctor` adalah subcommand **diagnosis** yang memeriksa prasyarat lingkungan
 untuk menjalankan zhi-cli dengan benar, dan melaporkan hasilnya sebagai daftar
 cek berstatus. Mirip `brew doctor` / `nvm doctor`: bukan command produksi,
 melainkan alat "apa yang salah di mesin ini?".
 
 Command ini **hanya membaca/memeriksa** — tidak mengubah state apa pun
 (tidak menulis `.zhi/`, tidak menulis `.output/`, tidak menjalankan build).
-Ia menjawab satu pertanyaan: **"apakah zhi bisa berjalan dengan sehat di
+Ia menjawab satu pertanyaan: **"apakah zhi-cli bisa berjalan dengan sehat di
 lingkungan ini, dan kalau tidak, apa yang salah?"**
 
 ## 2. Keputusan Desain
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Apakah `zhi doctor` mengubah state? | **Tidak** — pure read/diagnostics. Tidak menulis file apa pun. (Sesuai "perintah efek-samping" vs "hasil data"; doctor meng-*amati*, bukan *berbuat*.) |
-| 2 | Apakah `zhi doctor` tercatat di `.zhi/log.json`? | **Ya** — ia tetap sebuah `zhi <command>`, jadi auto-append log berlaku seperti command lain (bukan efek samping *dari* doctor, tapi mekanisme global zhi). |
+| 1 | Apakah `zhi-cli doctor` mengubah state? | **Tidak** — pure read/diagnostics. Tidak menulis file apa pun. (Sesuai "perintah efek-samping" vs "hasil data"; doctor meng-*amati*, bukan *berbuat*.) |
+| 2 | Apakah `zhi-cli doctor` tercatat di `.zhi/log.json`? | **Ya** — ia tetap sebuah `zhi <command>`, jadi auto-append log berlaku seperti command lain (bukan efek samping *dari* doctor, tapi mekanisme global zhi). |
 | 3 | Output default? | **Teks** — satu baris per cek, prefix status, siap di-grep (lihat §4). |
 | 4 | Output `--print`? | **JSON** — array objek cek (lihat §4 "Dukungan flag `--print` & `--save`"), konsisten dengan pola `--print` per-subcommand di `docs/id/proposals/flags/print.md`. |
-| 5 | `zhi doctor` dukung `--save`? | **Ya, v1** — hasil diagnosis adalah *data* yang bermakna untuk disimpan (mirip `ts-scan`), mengikuti aturan `docs/id/proposals/flags/save.md` → `.output/doctor.json`. |
-| 6 | Exit code `zhi doctor`? | **0** bila *semua* cek lulus **atau** hanya ada `warn`. **1 (FAIL)** bila ada cek `error` (lingkungan memang tidak sehat). `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 keputusan #4 & `--save` §2 keputusan #5). |
+| 5 | `zhi-cli doctor` dukung `--save`? | **Ya, v1** — hasil diagnosis adalah *data* yang bermakna untuk disimpan (mirip `ts-scan`), mengikuti aturan `docs/id/proposals/flags/save.md` → `.output/doctor.json`. |
+| 6 | Exit code `zhi-cli doctor`? | **0** bila *semua* cek lulus **atau** hanya ada `warn`. **1 (FAIL)** bila ada cek `error` (lingkungan memang tidak sehat). `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 keputusan #4 & `--save` §2 keputusan #5). |
 | 7 | Cek apa saja? | Daftar di §3 — dikelompokkan: runtime, build tooling, project layout, optional. |
-| 8 | Apakah ada flag `--fix`? | **Tidak** — `--fix` hanya dimiliki `zhi health` (proposal `docs/id/proposals/flags/fix.md`; `COMING_FLAGS` di `src/constants/shared/flags.ts` merujuk ke situ). `doctor` hanya mendiagnosis; perbaiki manual atau lewat command lain. Lihat juga `COMMAND_FLAG_MATRIX` di `src/constants/shared/commands.ts` (baris `doctor`: hanya `print` & `save` dikenal, tidak ada entri `fix`). |
+| 8 | Apakah ada flag `--fix`? | **Tidak** — `--fix` hanya dimiliki `zhi-cli health` (proposal `docs/id/proposals/flags/fix.md`; `COMING_FLAGS` di `src/constants/shared/flags.ts` merujuk ke situ). `doctor` hanya mendiagnosis; perbaiki manual atau lewat command lain. Lihat juga `COMMAND_FLAG_MATRIX` di `src/constants/shared/commands.ts` (baris `doctor`: hanya `print` & `save` dikenal, tidak ada entri `fix`). |
 
 ## 3. Daftar Cek (Checks)
 
 Setiap cek mengembalikan salah satu status:
 
 - ✅ `ok` — prasyarat terpenuhi
-- ⚠️ `warn` — tidak ideal tapi zhi tetap jalan
+- ⚠️ `warn` — tidak ideal tapi zhi-cli tetap jalan
 - ❌ `error` — prasyarat inti tidak terpenuhi (menyebabkan exit 1)
 - ⏭️ `skip` — tidak relevan / tak bisa diuji di lingkungan ini
 
@@ -74,7 +74,7 @@ Satu baris per cek, format:
   ...
 ----------------------------------------
   8 ok · 1 warn · 0 error · 1 skip
-zhi doctor: 1 warning, environment is usable.
+zhi-cli doctor: 1 warning, environment is usable.
 ```
 
 - Prefix bracket 4 kolom rata (`[ok]`, `[warn]`, `[error]`, `[skip]`) —
@@ -86,13 +86,13 @@ zhi doctor: 1 warning, environment is usable.
 
 ### Dukungan flag `--print` & `--save`
 
-| Flag | Berfungsi di `zhi doctor`? | Efek |
+| Flag | Berfungsi di `zhi-cli doctor`? | Efek |
 |---|---|---|
 | `--print` | Ya | stdout diganti array JSON `DoctorCheck[]` |
 | `--save` | Ya | hasil JSON (identik `--print`) ditulis ke `.output/doctor.json`, overwrite |
 
 **Parser lokal.** Sesuai keputusan per-subcommand di `print.md` §3 dan
-`save.md` §3, kedua flag di-parse oleh parser lokal `zhi doctor`
+`save.md` §3, kedua flag di-parse oleh parser lokal `zhi-cli doctor`
 (`parseDoctorArgs`, §5), **bukan** oleh `parse-flags.ts` global.
 Konsekuensi: `zhi --print doctor` / `zhi --save doctor` (flag di depan
 subcommand) → exit 2 (USAGE), flag tidak dikenal di level global —
@@ -104,7 +104,7 @@ perilaku yang sama seperti `--print` sejak Fix #1.
 |---|---|---|---|---|
 | (tanpa flag) | daftar cek teks | — | — | 0 / 1* |
 | `--print` | JSON | — | — | 0 / 1* |
-| `--save` | daftar cek teks | ditulis | `[zhi doctor] saved .output/doctor.json (N checks)` | 0 / 1* |
+| `--save` | daftar cek teks | ditulis | `[zhi-cli doctor] saved .output/doctor.json (N checks)` | 0 / 1* |
 | `--print --save` | JSON (≡ isi file) | ditulis | pesan saved | 0 / 1* |
 
 \* Exit code ditentukan hasil cek (§2 keputusan #6: ada `error` → 1,
@@ -114,7 +114,7 @@ perilaku yang sama seperti `--print` sejak Fix #1.
 **Aturan channel** (mengikuti `print.md` §4 & `save.md` §4):
 
 - Saat `--print`, stdout 100% `JSON.parse()`-able — tidak ada prefix
-  `[zhi doctor]` atau baris lain yang tercampur.
+  `[zhi-cli doctor]` atau baris lain yang tercampur.
 - Saat default (teks), pesan sukses `--save` tetap ke **stderr**; stdout
   hanya berisi baris-per-cek + ringkasan.
 - Kegagalan `--save` (error filesystem, tak ada project root) → exit 1
@@ -124,8 +124,8 @@ perilaku yang sama seperti `--print` sejak Fix #1.
 `--fix`, `--limit`) masuk `unknown` → exit 2 (USAGE), dengan pesan:
 
 ```
-[zhi doctor] Unknown option(s): <…>
-  Usage: zhi doctor [--print] [--save]
+[zhi-cli doctor] Unknown option(s): <…>
+  Usage: zhi-cli doctor [--print] [--save]
 ```
 
 ### `--print` (JSON)
@@ -162,7 +162,7 @@ aturan `save.md` §4), pesan sukses ke stderr.
 | `src/types/commands/doctor.ts` (baru) | `type DoctorStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface DoctorCheck { id, status, detail }`; `interface DoctorFlags { print, save, unknown }`. |
 | `src/cli/index.ts` | Tambah `case "doctor"` → `handleDoctor(subcommandArgs)`. |
 | `src/functions/flags/save.ts` | Dipakai untuk `--save` (helper `saveJsonFile`; sudah ada sejak `--save` diimplementasi — sebelumnya `src/functions/core/output-dir.ts`, dipindah & diganti nama saat restrukturisasi `flags/`). |
-| `docs` | Proposal ini + entri `docs/id/proposals/flags/print.md`/`save.md` (§4) yang menambahkan `zhi doctor` ke tabel subcommand. |
+| `docs` | Proposal ini + entri `docs/id/proposals/flags/print.md`/`save.md` (§4) yang menambahkan `zhi-cli doctor` ke tabel subcommand. |
 
 > Catatan: cek "node_modules" & "versi typescript" dibaca via
 > `node:fs`/`readFile`, bukan `require` — sesuai aturan "pure utility, no I/O
@@ -191,24 +191,24 @@ aturan `save.md` §4), pesan sukses ke stderr.
 - Cek tambahan: git tersedia & repo clean, `git status` untuk
   "ada perubahan belum di-commit", versi `zod` sesuai dependensi.
 - Opsi `--json` eksplisit sebagai alias `--print` (konsistensi antar flag).
-- CI hook: `zhi doctor --print | CI-checker` — exit 1 bila ada `error`.
+- CI hook: `zhi-cli doctor --print | CI-checker` — exit 1 bila ada `error`.
 
 ## 8. Definition of Done
 
-- `zhi doctor` menjalankan seluruh cek §3, cetak daftar teks dengan
+- `zhi-cli doctor` menjalankan seluruh cek §3, cetak daftar teks dengan
   prefix status rata, baris ringkasan `N ok · N warn · N error · N skip`,
   dan konklusi.
 - Exit code `0` bila `error`-nya = 0 (ada `warn` masih 0); exit `1` bila
   ada minimal 1 `error`.
-- `zhi doctor --print` menghasilkan array `DoctorCheck[]` yang
+- `zhi-cli doctor --print` menghasilkan array `DoctorCheck[]` yang
   100% `JSON.parse()`-able di stdout.
-- `zhi doctor --save` menulis `.output/doctor.json` (isi identik `--print`),
+- `zhi-cli doctor --save` menulis `.output/doctor.json` (isi identik `--print`),
   pesan sukses di stderr.
-- `zhi doctor --print --save` → stdout JSON ≡ isi file.
-- Tidak ada file lain yang dibuat/diubah oleh `zhi doctor` (selain
+- `zhi-cli doctor --print --save` → stdout JSON ≡ isi file.
+- Tidak ada file lain yang dibuat/diubah oleh `zhi-cli doctor` (selain
   `.zhi/log.json` via mekanisme global log, dan `.output/doctor.json`
   bila `--save`).
-- `zhi doctor` dengan environment sehat (semua `ok`/`skip`) → exit 0;
+- `zhi-cli doctor` dengan environment sehat (semua `ok`/`skip`) → exit 0;
   dengan `dist/` dihapus (1 `warn`) → exit 0; dengan `"type"` bukan
   `module` (1 `error`) → exit 1.
 - `tsc --noEmit` + `npm run build` (postbuild-check) tetap hijau.

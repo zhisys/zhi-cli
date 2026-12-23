@@ -47,7 +47,7 @@ async function main(): Promise<ExitCode> {
   if (globalFlags.unknown.length > 0) {
     console.error(
       `[zhi] Unknown option(s): ${globalFlags.unknown.join(", ")}` +
-        `\n  Usage: zhi [command] [--dry-run] [--force]`,
+        `\n  Usage: zhi-cli [command] [--dry-run] [--force]`,
     );
     return ExitCode.USAGE;
   }
@@ -103,10 +103,10 @@ function formatFlag(entry: (typeof COMMAND_FLAG_MATRIX)[number]["flags"][number]
  */
 function printHelp(command?: string): void {
   const lines: string[] = [
-    "zhi — Zhi System CLI",
+    "zhi-cli — Zhi System CLI",
     "",
     "Usage:",
-    "  zhi <command> [options]",
+    "  zhi-cli <command> [options]",
   ];
 
   if (command !== undefined) {
@@ -117,7 +117,7 @@ function printHelp(command?: string): void {
       console.log(`No help found for command "${command}".`);
       return;
     }
-    lines.push(`zhi ${displayKey(combo.command)} [options]`);
+    lines.push(`zhi-cli ${displayKey(combo.command)} [options]`);
     lines.push("");
     lines.push(combo.description);
     lines.push("");

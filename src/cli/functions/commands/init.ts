@@ -1,5 +1,5 @@
 /**
- * Scaffolding steps for `zhi init` — see docs/id/cli/proposals/commands/init.md §3.
+ * Scaffolding steps for `zhi-cli init` — see docs/id/cli/proposals/commands/init.md §3.
  *
  * Each step is a small function returning one `InitStep`. Steps are
  * isolated so a single failure never blocks the others (§3: additive &
@@ -7,10 +7,10 @@
  * `makeDefaultManifest()` builder is pure (no I/O) so it is trivially
  * testable.
  *
- * Determinism rule (init.md §2 decision #12): re-running `zhi init` on
+ * Determinism rule (init.md §2 decision #12): re-running `zhi-cli init` on
  * the same project must produce byte-identical files — no timestamp,
  * no run-id, no field that varies between runs. `managedFiles` stays
- * empty until a future `zhi sync` command fills it in.
+ * empty until a future `zhi-cli sync` command fills it in.
  */
 
 import fs from "node:fs";
@@ -122,7 +122,7 @@ function initZhiDir(root: string): InitStep {
 // Step 3 — `.gitignore` managed block (init.md §3.3)
 // ---------------------------------------------------------------------------
 
-const GITIGNORE_BLOCK_HEADER = "# zhi-cli managed entries (zhi init)";
+const GITIGNORE_BLOCK_HEADER = "# zhi-cli managed entries (zhi-cli init)";
 
 /** Every pattern zhi wants in `.gitignore`, in file order. */
 const ALL_GITIGNORE_PATTERNS: readonly string[] = [
@@ -335,18 +335,18 @@ export function runInit(cwd: string = process.cwd()): InitStep[] {
 // ==========================================================================
 
 /**
- * Handler for `zhi init` — per-project scaffolding.
+ * Handler for `zhi-cli init` — per-project scaffolding.
  * See docs/id/cli/proposals/commands/init.md for the full design.
  */
 
 
 /**
- * Parsed arguments specific to `zhi init` (migrated to `resolverFlags`).
+ * Parsed arguments specific to `zhi-cli init` (migrated to `resolverFlags`).
  * `--print` is subcommand-local (per print.md §3); anything else
  * (including `--save`) lands in `unknown` → USAGE.
  */
 /**
- * Parsed arguments specific to `zhi init` (migrated to `resolverFlags`).
+ * Parsed arguments specific to `zhi-cli init` (migrated to `resolverFlags`).
  * `--print` is subcommand-local (per print.md §3); anything else
  * (including `--save`) lands in `unknown` → USAGE (2).
  */
@@ -384,9 +384,9 @@ function formatInitText(steps: readonly InitStep[]): string {
   lines.push("-".repeat(40));
   lines.push(`  ${counts.created} created · ${counts.ok} ok · ${counts.error} error`);
   if (counts.error > 0) {
-    lines.push(`zhi init: ${counts.error} error(s), setup incomplete.`);
+    lines.push(`zhi-cli init: ${counts.error} error(s), setup incomplete.`);
   } else {
-    lines.push("zhi init: done.");
+    lines.push("zhi-cli init: done.");
   }
   return lines.join("\n") + "\n";
 }
@@ -413,7 +413,7 @@ export async function handleInit(argv: readonly string[]): Promise<ExitCode> {
   if (parsed.unknown.length > 0) {
     console.error(
       `[zhi init] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi init [--print] [--json]`,
+        `\n  Usage: zhi-cli init [--print] [--json]`,
     );
     return ExitCode.USAGE;
   }
@@ -441,9 +441,9 @@ export async function handleInit(argv: readonly string[]): Promise<ExitCode> {
       `  ${summary.created} created · ${summary.ok} ok · ${summary.error} error`,
     );
     if (summary.error > 0) {
-      console.log(`zhi init: ${summary.error} error(s), setup incomplete.`);
+      console.log(`zhi-cli init: ${summary.error} error(s), setup incomplete.`);
     } else {
-      console.log("zhi init: done.");
+      console.log("zhi-cli init: done.");
     }
   }
 

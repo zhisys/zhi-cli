@@ -1,6 +1,6 @@
-# Desain: `zhi vcs`
+# Desain: `zhi-cli vcs`
 
-> Dokumen ini adalah **desain awal** (draft) untuk subcommand `vcs` pada `@zhisystem/zhi-cli`.
+> Dokumen ini adalah **desain awal** (draft) untuk subcommand `vcs` pada `@zhisystem/zhi`.
 > Status: **PROPOSAL** — belum disetujui, belum diimplementasikan.
 > Bahasa: Indonesia.
 
@@ -17,7 +17,7 @@
    - **Handoff antar-sesi** — folder `handoffs/` perlu disapu saat deploy/commit.
 
 ### Non-Goalan
-- **Bukan VCS independen.** `zhi vcs` tetap memanggil `git` untuk operasi inti (status, diff, commit, log). Tidak ada storage sendiri.
+- **Bukan VCS independen.** `zhi-cli vcs` tetap memanggil `git` untuk operasi inti (status, diff, commit, log). Tidak ada storage sendiri.
 - **Tidak menggantikan `git` CLI.** Ini adalah *wrapper + guard*, bukan pengganti.
 - **Tidak mendukung VCS lain** (Mercurial, Bazaar, SVN) — hanya Git.
 - **Tidak melakukan push/force-push** tanpa eksplisit izin (lihat §6, Aturan Perusak).
@@ -31,9 +31,9 @@
 | 1 | Scope tool | **Wrapper + logic** (bukan helper tipis, bukan VCS independen) |
 | 2 | Pengguna | Developer manusia **dan** agen (output harus machine-parseable) |
 | 3 | Lokasi | Subcommand `zhi-cli`, di `src/vcs/` |
-| 4 | Nama subcommand | `zhi vcs` (netral, bukan `zhi git`) |
+| 4 | Nama subcommand | `zhi-cli vcs` (netral, bukan `zhi-cli git`) |
 | 5 | Test-driven | Ya — setiap fitur di-test dulu sebelum implementasi |
-| 6 | Integrasi changelog | Ya — `zhi vcs` sadar `CHANGELOG_FIXES.md` dan `handoffs/` |
+| 6 | Integrasi changelog | Ya — `zhi-cli vcs` sadar `CHANGELOG_FIXES.md` dan `handoffs/` |
 
 ---
 
@@ -43,7 +43,7 @@
 
 ```
 src/vcs/
-  index.ts          — entry: parse `zhi vcs <command> [args]`, dispatch
+  index.ts          — entry: parse `zhi-cli vcs <command> [args]`, dispatch
   git.ts            — wrapper tipis: panggil git, parse output (JSON saat memungkinkan)
   detect.ts         — deteksi perubahan: status + diff, tahan terhadap CRLF noise
   classify.ts       — klasifikasi perubahan: feat / fix / refactor / chore / docs
@@ -63,7 +63,7 @@ src/vcs/
 ### 3.2 Alur data
 
 ```
-zhi vcs commit
+zhi-cli vcs commit
    │
    ├─ guard.ts        → cek: ada perintah perusak? ada izin? → blokir/lanjut
    ├─ detect.ts       → git status + diff (ignore-cr-at-eol) → daftar file BERUBAH BENARAN
@@ -86,15 +86,15 @@ zhi vcs commit
 
 | Perintah | Fungsi | Output |
 |---|---|---|
-| `zhi vcs status` | Daftar perubahan **benar-benar ada** (sudah disaring CRLF noise) | Teks / JSON |
-| `zhi vcs diff [file…]` | Tampilkan diff yang relevan (abaikan EOL saja) | Patch |
-| `zhi vcs commit [pesan]` | Draft pesan → approve → commit | Draft + hasil commit |
-| `zhi vcs log [-n N]` | Riwayat commit, diformat rapi | Teks / JSON |
-| `zhi vcs changelog <fix-judul>` | Tambah entri ke `CHANGELOG_FIXES.md` | Diff entri |
-| `zhi vcs handoff-sweep` | Cari & tutup/sapau handoff yang cocok dengan commit terakhir | Daftar |
-| `zhi vcs guard-check` | Simpan perintah perusak, cek izin | Pass/Fail |
+| `zhi-cli vcs status` | Daftar perubahan **benar-benar ada** (sudah disaring CRLF noise) | Teks / JSON |
+| `zhi-cli vcs diff [file…]` | Tampilkan diff yang relevan (abaikan EOL saja) | Patch |
+| `zhi-cli vcs commit [pesan]` | Draft pesan → approve → commit | Draft + hasil commit |
+| `zhi-cli vcs log [-n N]` | Riwayat commit, diformat rapi | Teks / JSON |
+| `zhi-cli vcs changelog <fix-judul>` | Tambah entri ke `CHANGELOG_FIXES.md` | Diff entri |
+| `zhi-cli vcs handoff-sweep` | Cari & tutup/sapau handoff yang cocok dengan commit terakhir | Daftar |
+| `zhi-cli vcs guard-check` | Simpan perintah perusak, cek izin | Pass/Fail |
 
-Semua subcommand menerima flag global dari `zhi`:
+Semua subcommand menerima flag global dari `zhi-cli`:
 `--dry-run` · `--force` · `--print` · `--version` · `--help`.
 
 ---
@@ -138,7 +138,7 @@ Gunakan heuristik + hint dari path:
 | Path `package.json` / `tsconfig.json` / `.gitignore` | `chore` |
 | Campuran | `chore` dengan sub-jenis di badan |
 
-Klasifikasi bersifat **saran** — user bisa override via `zhi vcs commit -t fix "judul"`.
+Klasifikasi bersifat **saran** — user bisa override via `zhi-cli vcs commit -t fix "judul"`.
 
 ### 5.3 `message.ts` — Format Pesan
 ```
@@ -199,7 +199,7 @@ menghapus/mematikan container yang menyimpan data
 
 Implementasi:
 - `guard.ts` mengekspos `isDestructive(cmd: string): boolean`.
-- `zhi vcs commit` (dan semua subcommand) memanggil guard sebelum eksekusi.
+- `zhi-cli vcs commit` (dan semua subcommand) memanggil guard sebelum eksekusi.
 - Jika destruktif → hentikan, tampilkan apa yang akan hilang, tawarkan backup, **minta izin eksplisit sekarang**.
 - `--force` **tidak** mem-bypass guard untuk daftar di atas — `--force` hanya untuk guard non-destruktif (safety-check biasa).
 
@@ -209,7 +209,7 @@ Implementasi:
 
 ### 6.1 Teks (default, untuk developer)
 ```
-$ zhi vcs status
+$ zhi-cli vcs status
 
 ● Berubah (4):
   M  src/cli/index.ts            (konten)
@@ -243,7 +243,7 @@ Konten JSON ini adalah **kontrak** yang bisa dibaca agen tanpa parsing teks.
 
 ## 7. Integrasi dengan `zhi-cli`
 
-- Subcommand diregistrasi di `src/cli/index.ts` (dispatch `zhi vcs …` → `src/vcs/index.ts`).
+- Subcommand diregistrasi di `src/cli/index.ts` (dispatch `zhi-cli vcs …` → `src/vcs/index.ts`).
 - Exit code mengikuti `src/constants/shared/exit-codes.ts`:
   - `0` sukses
   - `1` FAIL (commit gagal, dsb.)
@@ -273,12 +273,12 @@ Test runner: gunakan Node built-in `node:test` (Node ≥ 22, tanpa dep baru).
 
 ## 9. Open Questions (belum diputuskan)
 
-1. **Apakah `zhi vcs status` perlu menampilkan branch & remote?** Saat ini hanya perubahan working tree.
-2. **Apakah `zhi vcs commit` boleh multi-branch?** (bisa commit ke branch lain tanpa checkout?) — kemungkinan besar tidak di v1.
+1. **Apakah `zhi-cli vcs status` perlu menampilkan branch & remote?** Saat ini hanya perubahan working tree.
+2. **Apakah `zhi-cli vcs commit` boleh multi-branch?** (bisa commit ke branch lain tanpa checkout?) — kemungkinan besar tidak di v1.
 3. **Format trailer `CHANGELOG: #N`** — apakah nomor diturunkan otomatis dari entri teratas di `CHANGELOG_FIXES.md`?
 4. **Apakah `--normalize-eol` perlu ada di v1**, atau cukup laporkan CRLF-only dan biarkan user memutuskan?
 5. **Bahasa pesan commit** — Indonesia (karena repo ini berbahasa ID) atau Inggris (konvensi umum)? Default usul: **Inggris untuk commit message**, Indonesia untuk output teks developer.
-6. **Apakah `zhi vcs` perlu mode `--json` di semua subcommand**, atau cukup `--print`? (Saat ini pakai `--print`.)
+6. **Apakah `zhi-cli vcs` perlu mode `--json` di semua subcommand**, atau cukup `--print`? (Saat ini pakai `--print`.)
 
 > Keputusan ini akan diisi saat review dokumen ini sebelum implementasi dimulai.
 
@@ -289,11 +289,11 @@ Test runner: gunakan Node built-in `node:test` (Node ≥ 22, tanpa dep baru).
 | Fase | Isi | Deliverable |
 |---|---|---|
 | **F0** | Setup test runner (`node:test`), struktur folder `src/vcs/` | Test skeleton jalan |
-| **F1** | `git.ts` + `detect.ts` + test | `zhi vcs status` bisa menampilkan perubahan bersih dari CRLF |
-| **F2** | `classify.ts` + `message.ts` + test | `zhi vcs commit` bisa draft pesan akurat |
+| **F1** | `git.ts` + `detect.ts` + test | `zhi-cli vcs status` bisa menampilkan perubahan bersih dari CRLF |
+| **F2** | `classify.ts` + `message.ts` + test | `zhi-cli vcs commit` bisa draft pesan akurat |
 | **F3** | `guard.ts` + test | Perintah perusak terblokir |
 | **F4** | `changelog.ts` + `handoff.ts` + test | Integrasi `CHANGELOG_FIXES.md` & `handoffs/` |
-| **F5** | Integrasi ke `src/cli/index.ts`, `--print` JSON, docs | `zhi vcs` siap dipakai developer & agen |
+| **F5** | Integrasi ke `src/cli/index.ts`, `--print` JSON, docs | `zhi-cli vcs` siap dipakai developer & agen |
 
 Setiap fase: **test dulu → implementasi → verifikasi** (sesuai aturan "test-driven" di CLAUDE.md).
 
@@ -301,9 +301,9 @@ Setiap fase: **test dulu → implementasi → verifikasi** (sesuai aturan "test-
 
 ## 11. Definisi Selesai (Definition of Done)
 
-- `zhi vcs status` di repo dengan `core.autocrlf=true` **tidak** menampilkan file hanya-EOL sebagai perubahan konten.
-- `zhi vcs commit` selalu menampilkan draft sebelum eksekusi; commit hanya setelah approve eksplisit.
-- `zhi vcs changelog <…>` menulis entri di bawah anchor `<!-- ENTRI BARU DI BAWAH BARIS INI -->`, tidak menggeser nomor lama, dan memberi sufiks `b` saat bentrok.
+- `zhi-cli vcs status` di repo dengan `core.autocrlf=true` **tidak** menampilkan file hanya-EOL sebagai perubahan konten.
+- `zhi-cli vcs commit` selalu menampilkan draft sebelum eksekusi; commit hanya setelah approve eksplisit.
+- `zhi-cli vcs changelog <…>` menulis entri di bawah anchor `<!-- ENTRI BARU DI BAWAH BARIS INI -->`, tidak menggeser nomor lama, dan memberi sufiks `b` saat bentrok.
 - Perintah perusak (§5.6) tidak bisa dieksekusi tanpa izin eksplisit di pesan yang sama.
 - Semua modul punya test yang lulus sebelum implementasi di-commit.
 - `npm run typecheck` dan `npm run build` (termasuk `postbuild-check.mjs`) hijau.

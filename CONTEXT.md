@@ -1,11 +1,11 @@
-# CONTEXT.md — @zhisystem/zhi-cli
+# CONTEXT.md — @zhisystem/zhi
 
-## Status: Reorganized (2026-12-22)
+## Status: Reorganized (2026-12-22) · Renamed bin `zhi` → `zhi-cli` (2026-12-23)
 
 ## What exists
 | File / Folder | Role |
 |---|---|
-| `package.json` | `@zhisystem/zhi-cli`, ESM, Node ≥ 22, `bin: zhi`, `files: [dist, templates, README, LICENSE]`, scripts: `typecheck` / `build` / `test` |
+| `package.json` | `@zhisystem/zhi`, ESM, Node ≥ 22, `bin: zhi-cli`, `files: [dist, templates, README, LICENSE]`, scripts: `typecheck` / `build` / `test` |
 | `tsconfig.json` | NodeNext/ESM, strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes + verbatimModuleSyntax, rootDir `src` → outDir `dist` |
 | `.gitignore` | `node_modules/`, `dist/`, `.output/`, `.zhi/`, `*.log`, `.env` |
 | `scripts/postbuild-check.mjs` | Verifies `dist/cli/index.js` exists, non-empty, has shebang; no `.cjs`/`.cts` under `dist/` |
@@ -17,21 +17,20 @@
 src/cli/
   index.ts              entry point + dispatch
   commands/             one file per subcommand
-    audit-functions.ts  zhi audit:functions
-    doctor.ts           zhi doctor
-    log.ts              zhi log
-    scan-file.ts        zhi scan:file
+    ts-functions.ts     zhi-cli ts-functions
+    doctor.ts           zhi-cli doctor
+    log.ts              zhi-cli log
+    ts-scan.ts          zhi-cli ts-scan
 
 src/functions/
   shared/               cross-command utilities (≥2 subcommands)
     ensure-zhi-dir.ts   findProjectRoot, ensureZhiDir
     parse-flags.ts      global flag parser
   commands/             single-command domain logic
-    audit-rules.ts      auditFile() — rule engine for audit:functions
-    audit-targets.ts    resolveAuditTargets() — input validation
+    ts-functions.ts     auditFile() — rule engine for ts-functions
     doctor.ts           runDoctorChecks() + all individual checks
     log.ts              appendLog, readLog, clearLog, readLast, readSince
-    scan-file.ts        scanFiles, extractSymbols
+    ts-scan.ts          scanFiles, extractSymbols
   flags/                flag-owned behaviour (must match docs/id/proposals/flags/<name>.md)
     save.ts             saveJsonFile, ensureOutputDir (--save helper)
     folder.ts / limit.ts / print.ts   placeholders (no implementation yet)
@@ -42,7 +41,7 @@ src/constants/
     gitignore-entries.ts
   commands/             single-command constants
     log.ts              LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
-    scan-file.ts        DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER, SCAN_IGNORED_*
+    ts-scan.ts          DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER, SCAN_IGNORED_*
     doctor.ts           placeholder
   flags/                flag config placeholders (folder/limit/print/save)
 
@@ -51,18 +50,17 @@ src/types/
     cli.ts              CliFlags
     gitignore.ts        GitignoreSpec
   commands/             single-command types
-    audit-functions.ts  AuditStatus, AuditDetail, AuditFunctionFinding, …
+    ts-functions.ts     AuditStatus, AuditDetail, AuditFunctionFinding, …
     doctor.ts           DoctorStatus, DoctorCheck, DoctorFlags
     log.ts              LogEntry, LogSubFlags
-    scan-file.ts        ScanOptions, ScanResult, ScannedSymbol*, …
+    ts-scan.ts          ScanOptions, ScanResult, ScannedSymbol*, …
   flags/                flag type placeholders (folder/limit/print/save)
 ```
 
 ## Placement rule (summary — full version: `docs/id/proposals/src-structure.md`)
 - **`shared/`** — module is imported by ≥2 *different* subcommands.
 - **`commands/<name>.ts`** — module belongs to exactly one subcommand;
-  `<name>` must derive from the command (`doctor.ts`, `scan-file.ts`,
-  `audit-rules.ts`/`audit-targets.ts` for `audit:functions`).
+  `<name>` must derive from the command (`doctor.ts`, `ts-scan.ts`).
 - **`flags/<name>.ts`** — module implements behaviour owned by a flag;
   a file is valid **only** if `docs/id/proposals/flags/<name>.md` exists.
 - `shared/` may import types/constants from `commands/`/`flags/`

@@ -1,8 +1,8 @@
 /**
- * Handler for `zhi ts-functions` — function quality audit.
+ * Handler for `zhi-cli ts-functions` — function quality audit.
  * See docs/id/cli/proposals/commands/ts/functions.md for the full design.
  * `--folder` — see §4a (Fix #9).
- * `--fix`    — see §4b (2026-12-23, replaces `zhi ai fix-ts-functions`).
+ * `--fix`    — see §4b (2026-12-23, replaces `zhi-cli ai fix-ts-functions`).
  */
 
 import fs from "node:fs";
@@ -38,7 +38,7 @@ import type {
 import type { ZhiManifest } from "../../types/shared/manifest.js";
 
 /**
- * Parsed arguments specific to `zhi ts-functions` (migrated to `resolverFlags`).
+ * Parsed arguments specific to `zhi-cli ts-functions` (migrated to `resolverFlags`).
  * `--print` and `--save` are subcommand-local (print.md §3 / save.md §3);
  * `--folder` auto-scans a subtree before auditing (§4a, Fix #9);
  * anything else lands in `unknown`.
@@ -229,13 +229,13 @@ function formatAuditText(
   lines.push(`  ${summary.ok} ok · ${summary.warn} warn · ${summary.error} error · ${summary.info} info`);
   if (summary.error > 0) {
     lines.push(
-      `zhi ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
+      `zhi-cli ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
     );
   } else {
     lines.push(
       summary.warn > 0
-        ? `zhi ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
-        : `zhi ts-functions: all ${total} functions passed.`,
+        ? `zhi-cli ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
+        : `zhi-cli ts-functions: all ${total} functions passed.`,
     );
   }
   return lines.join("\n") + "\n";
@@ -250,7 +250,7 @@ function formatAuditText(
 //     - `jsdoc-tags`      → insert `@param`/`@returns` TODO stubs in JSDoc
 //   Stage (b) — LLM pass (one call per file, `.zhi.json` ai block +
 //     `AI_API_KEY` from `.env` via `dotenv`). Skipped (not failed) when
-//     the key or config is absent — same policy as `zhi ai test llm-echo`.
+//     the key or config is absent — same policy as `zhi-cli ai test llm-echo`.
 // Only `warn`/`info` rules are auto-applied; `error` is always skipped.
 // ---------------------------------------------------------------------------
 
@@ -318,7 +318,7 @@ function applyJsdocTagsFix(
       startLine - 1,
       0,
       "/**",
-      ` * ${fnName} (zhi ts-functions --fix, jsdoc-tags)`,
+      ` * ${fnName} (zhi-cli ts-functions --fix, jsdoc-tags)`,
       " * @param TODO — add @param entries",
       " * @returns TODO — add @returns",
       " */",
@@ -330,7 +330,7 @@ function applyJsdocTagsFix(
   lines.splice(
     docEnd,
     0,
-    " * @returns TODO — add return description (zhi ts-functions --fix)",
+    " * @returns TODO — add return description (zhi-cli ts-functions --fix)",
   );
   return lines.join("\n");
 }
@@ -495,7 +495,7 @@ async function runLlmApply(
       ) {
         e.note =
           "no deterministic rewriter; LLM unavailable " +
-          "(run `zhi ai setup` + set AI_API_KEY in .env) — manual";
+          "(run `zhi-cli ai setup` + set AI_API_KEY in .env) — manual";
       }
     }
     return false;
@@ -611,7 +611,7 @@ function fixSaveName(
 function formatFixApplyText(report: FixApplyReport): string {
   const lines: string[] = [];
   lines.push(
-    `[zhi ts-functions --fix] apply report — ${report.applied} applied, ${report.skipped} skipped`,
+    `[zhi-cli ts-functions --fix] apply report — ${report.applied} applied, ${report.skipped} skipped`,
   );
   for (const e of report.edits) {
     const mark = e.status === "applied" ? "[ok] " : "[--] ";
@@ -636,7 +636,7 @@ export async function handleAuditFunctions(
   if (parsed.unknown.length > 0) {
     console.error(
       `[zhi ts-functions] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi ts-functions [--fix] [--print] [--json] [--save] [--folder <dir>] [--file <path>]`,
+        `\n  Usage: zhi-cli ts-functions [--fix] [--print] [--json] [--save] [--folder <dir>] [--file <path>]`,
     );
     return ExitCode.USAGE;
   }
@@ -726,9 +726,9 @@ export async function handleAuditFunctions(
     // No --file and no --folder given: both are required (file.md §2 #10).
     console.error(
       "[zhi ts-functions] --file or --folder is required.\n" +
-        "  Run: zhi ts-functions --file src/functions/commands/foo.ts\n" +
-        "  or:  zhi ts-functions --folder src/functions\n" +
-        "  or:  zhi ts-functions --folder   (default: src)",
+        "  Run: zhi-cli ts-functions --file src/functions/commands/foo.ts\n" +
+        "  or:  zhi-cli ts-functions --folder src/functions\n" +
+        "  or:  zhi-cli ts-functions --folder   (default: src)",
     );
     return ExitCode.USAGE;
   }
@@ -782,13 +782,13 @@ export async function handleAuditFunctions(
     );
     if (summary.error > 0) {
       console.log(
-        `zhi ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
+        `zhi-cli ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
       );
     } else {
       console.log(
         summary.warn > 0
-          ? `zhi ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
-          : `zhi ts-functions: all ${total} functions passed.`,
+          ? `zhi-cli ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
+          : `zhi-cli ts-functions: all ${total} functions passed.`,
       );
     }
   }
@@ -848,13 +848,13 @@ export async function handleAuditFunctions(
     );
     if (summary.error > 0) {
       console.log(
-        `zhi ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
+        `zhi-cli ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
       );
     } else {
       console.log(
         summary.warn > 0
-          ? `zhi ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
-          : `zhi ts-functions: all ${total} functions passed.`,
+          ? `zhi-cli ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
+          : `zhi-cli ts-functions: all ${total} functions passed.`,
       );
     }
     if (flags.fix && fixReport !== undefined) {

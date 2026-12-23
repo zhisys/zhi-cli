@@ -1,5 +1,5 @@
 /**
- * File scanner for `zhi ts-scan` — see docs/id/cli/proposals/commands/ts/scan.md.
+ * File scanner for `zhi-cli ts-scan` — see docs/id/cli/proposals/commands/ts/scan.md.
  *
  * Iterative DFS (no recursion), prunes ignored directories, matches
  * extensions case-insensitively, returns alphabetically-sorted relative
@@ -403,7 +403,7 @@ export function extractSymbols(
 // ==========================================================================
 
 /**
- * Handler for `zhi ts-scan` — see docs/id/cli/proposals/commands/ts/scan.md.
+ * Handler for `zhi-cli ts-scan` — see docs/id/cli/proposals/commands/ts/scan.md.
  * `--folder` — see docs/id/cli/proposals/flags/folder.md.
  * `--root` & `--paths` were removed 2026-12-22 (Fix #23, non-standard
  * flags): both now land in `unknown` → USAGE (2). Detail symbol mode is
@@ -412,7 +412,7 @@ export function extractSymbols(
 
 
 /**
- * Parsed arguments specific to `zhi ts-scan`.
+ * Parsed arguments specific to `zhi-cli ts-scan`.
  * `--ext` was removed on 2026-12-22 (extension set `{ts,tsx,mts}` is
  * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/cli/proposals/commands/ts/scan.md §2
  * decision #2–3); any `--ext` occurrence is an unknown flag → USAGE.
@@ -525,7 +525,7 @@ function mapScanError(message: string): ExitCode {
 }
 
 /**
- * Builds the `.output/` file name for `--save` on `zhi ts-scan`
+ * Builds the `.output/` file name for `--save` on `zhi-cli ts-scan`
  * (docs/id/cli/proposals/flags/save.md §4a):
  *   no `--folder`               → `ts-scan.txt`
  *   `--folder src/functions`   → `ts-scan_src_functions.txt`
@@ -559,7 +559,7 @@ export async function handleScanFile(
   if (parsed.unknown.length > 0) {
     console.error(
       `[zhi ts-scan] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -577,7 +577,7 @@ export async function handleScanFile(
   if (flags.limit !== undefined && (!Number.isInteger(flags.limit) || flags.limit < 1 || Number.isNaN(flags.limit))) {
     console.error(
       `[zhi ts-scan] --limit must be a positive integer, got: ${parsed.values.limit}` +
-        `\n  Usage: zhi ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli ts-scan [--folder <dir>] [--file <path>] [--limit <n>] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }

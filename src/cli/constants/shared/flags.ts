@@ -7,7 +7,7 @@
  *   carries a `comingFlag` reference (proposal doc / changelog fix).
  * - `REMOVED_FLAGS` — flags that existed and were implemented, but
  *   have been deleted from all handlers (Fix #23, 2026-12-22).
- *   Kept here for `zhi health` audit trail only — not parsed by
+ *   Kept here for `zhi-cli health` audit trail only — not parsed by
  *   any handler; do NOT add placeholder modules for these.
  *
  * A flag is "implemented" when its base name appears in at least one
@@ -16,7 +16,7 @@
  * parses it yet.
  *
  * Both lists are consumed by `COMMAND_FLAG_MATRIX` (commands.ts) to
- * declare which flags each subcommand accepts, and by `zhi health --fix`
+ * declare which flags each subcommand accepts, and by `zhi-cli health --fix`
  * (docs/id/cli/proposals/flags/fix.md §4) to auto-create placeholder modules for
  * `COMING_FLAGS` entries.
  */

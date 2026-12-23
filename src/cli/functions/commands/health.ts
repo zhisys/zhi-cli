@@ -1,5 +1,5 @@
 /**
- * Structure-compliance checks for `zhi health` — see
+ * Structure-compliance checks for `zhi-cli health` — see
  * docs/id/cli/proposals/commands/health.md §3.
  *
  * Each check is a small function returning one or more `HealthCheck`
@@ -449,7 +449,7 @@ function checkUnknownSubfolders(ctx: HealthContext): HealthCheck {
 
 /**
  * Splits a list of file base-names into (quarantined, active) where
- * quarantined = names starting with `_` (auto-renamed by `zhi health
+ * quarantined = names starting with `_` (auto-renamed by `zhi-cli health
  * --fix` for rogue modules). Quarantined files produce `warn`, not
  * `error` — they have already been flagged and set aside for manual
  * review.
@@ -485,7 +485,7 @@ function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
       fnViolations.length === 0 && fnPart.quarantined.length === 0
         ? `${fnFiles.length} file(s) in functions/commands/ declared in COMMAND_BASE_NAMES`
         : fnViolations.length === 0
-          ? `quarantined (run zhi health --fix to inspect): ${fnPart.quarantined.join(", ")}`
+          ? `quarantined (run zhi-cli health --fix to inspect): ${fnPart.quarantined.join(", ")}`
           : `not declared in COMMAND_BASE_NAMES: ${fnViolations.join(", ")}`,
     ),
   );
@@ -597,7 +597,7 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
         makeCheck(
           `flag-1to1-${label}`,
           "warn",
-          `quarantined (run zhi health --fix to inspect): ${part.quarantined.join(", ")}`,
+          `quarantined (run zhi-cli health --fix to inspect): ${part.quarantined.join(", ")}`,
         ),
       );
     }
@@ -962,11 +962,11 @@ function checkHygiene(ctx: HealthContext): HealthCheck[] {
 function commandPlaceholder(command: string): string {
   return (
     `/**\n` +
-    ` * Placeholder for \`zhi ${command}\` — reserved module\n` +
+    ` * Placeholder for \`zhi-cli ${command}\` — reserved module\n` +
     ` * (docs/id/cli/proposals/src-structure.md §2: "file placeholder sengaja\n` +
     ` * dipertahankan agar rule 1:1 bisa diverifikasi secara statis").\n` +
     ` *\n` +
-    ` * Filled in when the domain logic for \`zhi ${command}\` is split out\n` +
+    ` * Filled in when the domain logic for \`zhi-cli ${command}\` is split out\n` +
     ` * of its handler. No runtime values until then.\n` +
     ` */\n\n` +
     `export {};\n`
@@ -1239,7 +1239,7 @@ export async function handleHealth(
   if (parsed.unknown.length > 0) {
     console.error(
       `[zhi health] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi health [--fix] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli health [--fix] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }

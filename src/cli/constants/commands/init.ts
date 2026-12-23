@@ -1,9 +1,9 @@
 /**
- * Placeholder for `zhi init` — reserved module
+ * Placeholder for `zhi-cli init` — reserved module
  * (docs/id/cli/proposals/src-structure.md §2: "file placeholder sengaja
  * dipertahankan agar rule 1:1 bisa diverifikasi secara statis").
  *
- * Filled in when the domain logic for `zhi init` is split out
+ * Filled in when the domain logic for `zhi-cli init` is split out
  * of its handler. No runtime values until then.
  */
 

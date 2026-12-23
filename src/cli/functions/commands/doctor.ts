@@ -1,5 +1,5 @@
 /**
- * Diagnostic checks for `zhi doctor` — see docs/id/cli/proposals/commands/doctor.md §3.
+ * Diagnostic checks for `zhi-cli doctor` — see docs/id/cli/proposals/commands/doctor.md §3.
  *
  * Each check is a small function returning one `DoctorCheck`. Checks are
  * isolated so a single failure never blocks the others (§3: additive &
@@ -519,13 +519,13 @@ export function runDoctorChecks(cwd: string = process.cwd()): DoctorCheck[] {
 // ==========================================================================
 
 /**
- * Handler for `zhi doctor` — environment diagnostics.
+ * Handler for `zhi-cli doctor` — environment diagnostics.
  * See docs/id/cli/proposals/commands/doctor.md for the full design.
  */
 
 
 /**
- * Parsed arguments specific to `zhi doctor`.
+ * Parsed arguments specific to `zhi-cli doctor`.
  * `--print` and `--save` are subcommand-local (per print.md §3 / save.md §3);
  * anything else lands in `unknown`.
  */
@@ -557,11 +557,11 @@ function formatDoctorText(checks: readonly DoctorCheck[]): string {
   lines.push("-".repeat(40));
   lines.push(`  ${counts.ok} ok · ${counts.warn} warn · ${counts.error} error · ${counts.skip} skip`);
   if (counts.error > 0) {
-    lines.push(`zhi doctor: ${counts.error} error(s) found, environment is NOT healthy.`);
+    lines.push(`zhi-cli doctor: ${counts.error} error(s) found, environment is NOT healthy.`);
   } else if (counts.warn > 0) {
-    lines.push(`zhi doctor: ${counts.warn} warning(s), environment is usable.`);
+    lines.push(`zhi-cli doctor: ${counts.warn} warning(s), environment is usable.`);
   } else {
-    lines.push("zhi doctor: all checks passed, environment is healthy.");
+    lines.push("zhi-cli doctor: all checks passed, environment is healthy.");
   }
   return lines.join("\n") + "\n";
 }
@@ -596,7 +596,7 @@ export async function handleDoctor(
   if (parsed.unknown.length > 0) {
     console.error(
       `[zhi doctor] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi doctor [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli doctor [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -619,11 +619,11 @@ export async function handleDoctor(
       `  ${summary.ok} ok · ${summary.warn} warn · ${summary.error} error · ${summary.skip} skip`,
     );
     if (summary.error > 0) {
-      console.log(`zhi doctor: ${summary.error} error(s) found, environment is NOT healthy.`);
+      console.log(`zhi-cli doctor: ${summary.error} error(s) found, environment is NOT healthy.`);
     } else if (summary.warn > 0) {
-      console.log(`zhi doctor: ${summary.warn} warning(s), environment is usable.`);
+      console.log(`zhi-cli doctor: ${summary.warn} warning(s), environment is usable.`);
     } else {
-      console.log("zhi doctor: all checks passed, environment is healthy.");
+      console.log("zhi-cli doctor: all checks passed, environment is healthy.");
     }
   }
 

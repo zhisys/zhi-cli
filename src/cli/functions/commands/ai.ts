@@ -1,16 +1,16 @@
 /**
- * `zhi ai` — AI context builder & validation.
+ * `zhi-cli ai` — AI context builder & validation.
  * See docs/id/cli/proposals/commands/ai.md.
  *
  * v1 subcommands:
- *   `zhi ai setup [--folder <dir>] [--print] [--json] [--save]`
+ *   `zhi-cli ai setup [--folder <dir>] [--print] [--json] [--save]`
  *     Prepares the repo for AI consumption:
  *       1. verifies `ts-functions`/`ts-scan` envelopes are parseable
  *       2. verifies `.zhi.json` has an `ai` block and `.env` has `AI_API_KEY`
  *       3. writes `.zhi/ai.json` (state)
  *       4. writes `.output/ai-context.json` (entrypoint snapshot)
  *
- *   `zhi ai test [--print] [--json] [--save]`
+ *   `zhi-cli ai test [--print] [--json] [--save]`
  *     Runs 5 deterministic checks + 1 real LLM call (`llm-echo` via
  *     the `openai` package). The echo check is skipped (not failed) when
  *     `AI_API_KEY` is absent, so key-less CI still passes.
@@ -735,11 +735,11 @@ async function checkLlmEcho(projectRoot: string): Promise<TestCheckOutcome> {
 
   const manifest = readManifest(projectRoot);
   if (manifest?.ai === undefined) {
-    return fail("ai config missing in .zhi.json — run `zhi ai setup` first");
+    return fail("ai config missing in .zhi.json — run `zhi-cli ai setup` first");
   }
   const { baseUrl, model } = manifest.ai;
   if (baseUrl === "" || model === "") {
-    return fail("ai.baseUrl/ai.model empty — run `zhi ai setup` first");
+    return fail("ai.baseUrl/ai.model empty — run `zhi-cli ai setup` first");
   }
 
   try {
@@ -851,16 +851,16 @@ function formatAiTestText(
 // ---------------------------------------------------------------------------
 
 const AI_USAGE_LINES =
-  `  Usage: zhi ai setup [--folder <dir>] [--print] [--json] [--save]` +
-  `\n         zhi ai test [--print] [--json] [--save]`;
+  `  Usage: zhi-cli ai setup [--folder <dir>] [--print] [--json] [--save]` +
+  `\n         zhi-cli ai test [--print] [--json] [--save]`;
 
 export async function aiHandle(argv: readonly string[]): Promise<ExitCode> {
   // A subcommand is the first non-flag argument ("setup" | "test").
-  // `zhi ai` with no subcommand → USAGE (§9 DoD #8).
+  // `zhi-cli ai` with no subcommand → USAGE (§9 DoD #8).
   const subArg = argv.find((a) => a === "setup" || a === "test");
   if (subArg === undefined) {
     console.error(
-      `[zhi ai] missing subcommand: run \`zhi ai setup\` or \`zhi ai test\`.` +
+      `[zhi ai] missing subcommand: run \`zhi-cli ai setup\` or \`zhi-cli ai test\`.` +
         `\n${AI_USAGE_LINES}`,
     );
     return ExitCode.USAGE;

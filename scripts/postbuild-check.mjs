@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Post-build guard for @zhisystem/zhi-cli.
+ * Post-build guard for @zhisystem/zhi.
  *
  * Verifies:
  *  1. dist/cli/index.js exists and is non-empty

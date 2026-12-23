@@ -1,10 +1,10 @@
 /**
- * Handler for `zhi create-flag` — scaffold a new flag.
+ * Handler for `zhi-cli create-flag` — scaffold a new flag.
  * See docs/id/cli/proposals/commands/create/flag.md for the full design.
  *
  * Creates three placeholder modules (functions/constants/types flags/),
  * a minimal proposal doc at `docs/id/cli/proposals/flags/<name>.md` (keeps
- * `zhi health` `flag-1to1-*` green), registers the flag in
+ * `zhi-cli health` `flag-1to1-*` green), registers the flag in
  * IMPLEMENTED_FLAGS (src/constants/shared/flags.ts).
  */
 
@@ -60,7 +60,7 @@ function flagPlaceholder(flag: string, kind: "constants" | "types"): string {
 }
 
 /**
- * Minimal proposal doc so `zhi health` `flag-1to1-*` stays green after
+ * Minimal proposal doc so `zhi-cli health` `flag-1to1-*` stays green after
  * scaffolding (same policy as `create-command`'s command doc stub —
  * docs/id/cli/proposals/commands/create/command.md §6): never overwrite a hand-edited
  * doc.
@@ -247,7 +247,7 @@ function formatCreateFlagText(
   for (const f of updated) lines.push(`  [updated] ${f}`);
   lines.push("-".repeat(40));
   lines.push(`  ${created.length} created · ${skipped.length} skipped · ${updated.length} updated`);
-  lines.push(`zhi create-flag "${name}": done.`);
+  lines.push(`zhi-cli create-flag "${name}": done.`);
   return lines.join("\n") + "\n";
 }
 
@@ -263,7 +263,7 @@ export async function handleCreateFlag(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-flag] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi create-flag <name> [--force] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli create-flag <name> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -272,7 +272,7 @@ export async function handleCreateFlag(
   if (name === undefined) {
     console.error(
       `[zhi create-flag] Missing required argument: <name>\n` +
-        `  Usage: zhi create-flag <name> [--force] [--print] [--json] [--save]`,
+        `  Usage: zhi-cli create-flag <name> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -375,7 +375,7 @@ export async function handleCreateFlag(
     console.log(
       `  ${created.length} created · ${skipped.length} skipped · ${updated.length} updated`,
     );
-    console.log(`zhi create-flag "${name}": done.`);
+    console.log(`zhi-cli create-flag "${name}": done.`);
   }
 
   if (flags.save) {

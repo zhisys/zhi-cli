@@ -1,5 +1,5 @@
 /**
- * Constants for `zhi ts-functions --fix` (docs/id/cli/proposals/commands/ts/functions.md §4b).
+ * Constants for `zhi-cli ts-functions --fix` (docs/id/cli/proposals/commands/ts/functions.md §4b).
  */
 
 /**

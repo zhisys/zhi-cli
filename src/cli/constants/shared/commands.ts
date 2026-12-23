@@ -1,10 +1,10 @@
 import type { FlagBaseName } from "./flags.js";
 
 /**
- * Single source of truth: the base names of every `zhi` subcommand
+ * Single source of truth: the base names of every `zhi-cli` subcommand
  * whose logic lives in (or will live in) a commands/ module.
  *
- * Consumed by `zhi health --fix` (docs/id/cli/proposals/flags/fix.md §4) to
+ * Consumed by `zhi-cli health --fix` (docs/id/cli/proposals/flags/fix.md §4) to
  * auto-create placeholder modules under `src/{functions,constants,
  * types}/commands/`.
  *
@@ -98,8 +98,8 @@ export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
  * (verified against `src/cli/commands/*.ts`, 2026-12-22).
  *
  * This is the single source of truth for
- * `zhi health`'s flag-combination checks (`--only`, `--skip` v2) and
- * for `zhi ts-functions`'s `unknown-flag` detection.
+ * `zhi-cli health`'s flag-combination checks (`--only`, `--skip` v2) and
+ * for `zhi-cli ts-functions`'s `unknown-flag` detection.
  */
 export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
@@ -125,7 +125,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   {
     command: "ts-functions",
     description:
-      "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi ts-scan)",
+      "Audit src/functions/ against zhi conventions (input: .output/scan-file.json from zhi-cli ts-scan)",
     flags: [
       { flag: "folder" },
       { flag: "file" },

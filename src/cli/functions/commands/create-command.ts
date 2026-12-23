@@ -1,11 +1,11 @@
 /**
- * Handler for `zhi create-command` — scaffold a new subcommand.
+ * Handler for `zhi-cli create-command` — scaffold a new subcommand.
  * See docs/id/cli/proposals/commands/create/command.md for the full design.
  *
  * Creates three placeholder modules (functions/constants/types commands/),
  * registers the new name in COMMAND_BASE_NAMES + COMMAND_HANDLER_EXPORTS,
  * adds a COMMAND_FLAG_MATRIX row, and scaffolds any new flags requested
- * on the command line (same behaviour as `zhi create-flag`, flag.md §5).
+ * on the command line (same behaviour as `zhi-cli create-flag`, flag.md §5).
  */
 
 import fs from "node:fs";
@@ -88,7 +88,7 @@ function writeFile(
   const abs = path.join(root, relPath);
   const exists = fs.existsSync(abs);
   if (exists && !force) {
-    // Same skip semantics as `zhi health --fix` (fix.md §7): file
+    // Same skip semantics as `zhi-cli health --fix` (fix.md §7): file
     // existence alone is the skip condition — never overwrite.
     return { status: "skip", detail: `${relPath} already exists` };
   }
@@ -254,7 +254,7 @@ function formatCreateCommandText(
     lines.push("-".repeat(40));
     lines.push(`  ${created.length} created · ${skipped.length} skipped · ${updated.length} updated`);
   }
-  lines.push(`zhi create-command "${name}": done.`);
+  lines.push(`zhi-cli create-command "${name}": done.`);
   return lines.join("\n") + "\n";
 }
 
@@ -270,7 +270,7 @@ export async function handleCreateCommand(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-command] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi create-command <name> [--force] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli create-command <name> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -279,7 +279,7 @@ export async function handleCreateCommand(
   if (name === undefined) {
     console.error(
       `[zhi create-command] Missing required argument: <name>\n` +
-        `  Usage: zhi create-command <name> [--force] [--print] [--json] [--save]`,
+        `  Usage: zhi-cli create-command <name> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -385,7 +385,7 @@ export async function handleCreateCommand(
         `  ${created.length} created · ${skipped.length} skipped · ${updated.length} updated`,
       );
     }
-    console.log(`zhi create-command "${name}": done.`);
+    console.log(`zhi-cli create-command "${name}": done.`);
   }
 
   if (flags.save) {

@@ -18,7 +18,7 @@ import * as aiModule from "../../functions/commands/ai.js";
  * handler exports (resolved by name via `COMMAND_HANDLER_EXPORTS`).
  *
  * Partial, not full `Record<CommandBaseName, unknown>`:
- * `zhi create-command` can add new base names to `COMMAND_BASE_NAMES`
+ * `zhi-cli create-command` can add new base names to `COMMAND_BASE_NAMES`
  * at runtime (writing `commands.ts`), but this static table is built at
  * compile time. A scaffolded command has no entry until the user adds
  * its import and rebuilds — `resolveHandler` returns `undefined` for

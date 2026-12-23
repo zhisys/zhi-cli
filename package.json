@@ -1,5 +1,5 @@
 {
-  "name": "@zhisystem/zhi-cli",
+  "name": "@zhisystem/zhi",
   "version": "1.0.0",
   "description": "Zhi System CLI — strict TypeScript (NodeNext/ESM), no bundler, tsc-only build",
   "type": "module",
@@ -7,7 +7,7 @@
     "node": ">=22"
   },
   "bin": {
-    "zhi": "./dist/cli/index.js"
+    "zhi-cli": "./dist/cli/index.js"
   },
   "main": "./dist/cli/index.js",
   "repository": "https://github.com/zhisys/zhi-cli",

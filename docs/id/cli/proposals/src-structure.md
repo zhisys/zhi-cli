@@ -119,7 +119,7 @@ src/
 | `functions/ensure-zhi-dir.ts` | `functions/shared/` | dipakai oleh `doctor`, `ts-functions`, `ts-scan` → utilitas bersama |
 | `functions/output-dir.ts` | `functions/shared/` | dipakai oleh semua handler yang perlu `saveJsonFile` → utilitas bersama |
 | `functions/scan.ts` | `functions/shared/` | dipakai oleh `ts-functions` & `ts-scan` → logika bersama |
-| `functions/log.ts` | `functions/shared/` | dipakai oleh `zhi log` + dipanggil dari `cli/index.ts` → logika bersama |
+| `functions/log.ts` | `functions/shared/` | dipakai oleh `zhi-cli log` + dipanggil dari `cli/index.ts` → logika bersama |
 | `functions/parse-flags.ts` | `functions/shared/` | parser global flag — dipakai semua subcommand |
 | `functions/audit-rules.ts` | `functions/shared/audit-rules.ts` (Fix #13) | base name bukan 1:1 dengan `cli/commands/` → `shared/` |
 | `functions/audit-targets.ts` | `functions/shared/audit-targets.ts` (Fix #13) | base name bukan 1:1 dengan `cli/commands/` → `shared/` |
@@ -154,7 +154,7 @@ src/
 |---|---|---|
 | `constants/exit-codes.ts` | `constants/shared/` | dipakai oleh semua handler (dispatch, error mapping) → konstanta bersama |
 | `constants/gitignore-entries.ts` | `constants/shared/` | dipakai oleh `constants/commands/ts-scan.ts` untuk filtering → konstanta bersama |
-| `constants/log-limits.ts` | `constants/commands/log.ts` | konstanta batas log yang hanya dipakai `zhi log` → konstanta spesifik log command |
+| `constants/log-limits.ts` | `constants/commands/log.ts` | konstanta batas log yang hanya dipakai `zhi-cli log` → konstanta spesifik log command |
 | `constants/scan.ts` | `constants/commands/ts-scan.ts` | konstanta default yang hanya dipakai oleh `ts-scan` & `ts-functions` handler (keduanya terkait scan) |
 
 ### `src/types/` (semua ke subfolder)
@@ -163,7 +163,7 @@ src/
 |---|---|---|
 | `types/cli.ts` | `types/shared/` | `CliFlags` dipakai oleh `cli/index.ts` (dispatch) → tipe bersama |
 | `types/gitignore.ts` | `types/shared/` | `GitignoreSpec` dipakai oleh `constants/shared/gitignore-entries.ts` → tipe bersama |
-| `types/log.ts` | `types/commands/log.ts` | `LogEntry`/`LogSubFlags` hanya dipakai `zhi log` (functions/commands/log.ts + cli/commands/log.ts) → tipe spesifik log command |
+| `types/log.ts` | `types/commands/log.ts` | `LogEntry`/`LogSubFlags` hanya dipakai `zhi-cli log` (functions/commands/log.ts + cli/commands/log.ts) → tipe spesifik log command |
 | `types/audit.ts` | `types/commands/ts-functions.ts` | tipe spesifik `ts-functions` — tidak dipakai command lain |
 | `types/doctor.ts` | `types/commands/doctor.ts` | tipe spesifik `doctor` — tidak dipakai command lain |
 | `types/scan.ts` | `types/commands/ts-scan.ts` | tipe spesifik `ts-scan` (shared dengan `ts-functions` lewat `constants/commands/ts-scan.ts`) |
