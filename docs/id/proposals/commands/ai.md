@@ -1,12 +1,19 @@
 # Proposal: `zhi ai` — Context Builder & Query Interface untuk AI / LLM
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **PROPOSAL** — belum diimplementasikan (v1: `setup` & `test`;
+> `fix-ts-functions` v1 sudah diimplementasi 2026-12-23, namun
+> **subcommand ini sudah DILIPUT** (2026-12-23) dan digantikan oleh
+> flag `--fix` di `zhi ts-functions` — lihat
+> `docs/id/proposals/commands/ts/functions.md` §4b).
 > Dibuat: 2026-12-22.
 > Menggantikan stub `docs/id/proposals/commands/ai.md` ("Reserved placeholder").
 > Update 2026-12-22: integrasi LLM memakai package `openai` (OpenAI
 > SDK, kompatibel dengan endpoint apa pun via `baseURL`); config
 > `AI_BASE_URL`/`AI_MODEL` di `.zhi.json`, `AI_API_KEY` hanya di
 > `.env` (dibaca via `dotenv`). Lihat §3 (keputusan 8, 13–15) & §11.
+> Update 2026-12-23: subcommand `fix-ts-functions` **dihapus** —
+> fungsinya dipindah ke flag `--fix` di `zhi ts-functions`
+> (`docs/id/proposals/commands/ts/functions.md` §4b).
 > Terkait: `docs/id/proposals/commands/vcs.md` (integrasi agen), `docs/id/proposals/flags/print.md`,
 > `docs/id/proposals/flags/save.md`, `docs/id/proposals/commands/ts/functions.md` §7 (CI hook).
 
@@ -47,7 +54,11 @@ output zhi benar-benar dapat dikonsumsi AI (`test`).
 |---|---|---|
 | `zhi ai setup` | Siapkan/verifikasi lingkungan AI-ready untuk repo: pastikan output JSON `ts-scan`/`ts-functions` (envelope `TsFunctionsJsonOutput`) tersedia & valid, catat ke `.zhi/ai.json` (state AI), dan (bila perlu) generate `.output/ai-context.json` sebagai entrypoint | `AiSetupResult` |
 | `zhi ai test` | Jalankan suite validasi: 5 check deterministik (envelope `--print` 100% `JSON.parse()`-able, `summary` konsisten `reports`, hanya deps `openai`+`dotenv`, aturan `AGENTS.md` §6 ter-maintain, `ai` block bebas secret) **+ 1 call LLM nyata** (`llm-echo` via `openai`; skip bila tak ada `AI_API_KEY`) | `AiTestResult` |
-| `zhi ai fix-ts-functions --{file,folder} [--print] [--json] [--save]` | Konsumsi data audit `ts-functions` (`.output/ts-functions_*`) → **update real code** (rewriter deterministik + LLM untuk sisa temuan) → report `FixApplyReport` (`--print` teks / `--json` compact / `--save` `.output/`) — lihat §8a | `FixApplyReport` |
+
+> **Catatan (2026-12-23):** Subcommand `zhi ai fix-ts-functions` sudah
+> **dihapus** — fungsinya (update real code dari data audit
+> `ts-functions`) kini dimiliki oleh flag `--fix` di
+> `zhi ts-functions` (`docs/id/proposals/commands/ts/functions.md` §4b).
 
 Prinsip: **`zhi ai setup` tidak memanggil LLM apa pun.** Ia menyiapkan
 *lingkungan* yang deterministik (bisa di-pin, di-diff, di-run offline
@@ -279,23 +290,27 @@ ini knowledge dari `docs/id/proposals/commands/ts/functions.md` §3):
 
 ## 8. Arah v2
 
-- **Subcommand `fix-ts-functions` (ditambahkan 2026-12-23)** —
-  `zhi ai fix-ts-functions --{file,folder} ..` mengonsumsi **data audit**
-  `ts-functions` dan **mengupdate real code**: rewriter deterministik
-  (`function-prefix`, `jsdoc-tags`) + 1 call LLM per file untuk sisa
-  temuan (skip bila `AI_API_KEY` absen). Flag `--print`/`--json`/`--save`
-  mengontrol report apply (`FixApplyReport`). Detail §8a.
+- ~~**Subcommand `fix-ts-functions` (ditambahkan 2026-12-23)**~~ —
+  **Dihapus (2026-12-23).** Fungsinya (konsumsi data audit
+  `ts-functions` → update real code) dipindahkan ke **flag `--fix` di
+  `zhi ts-functions`** — lihat
+  `docs/id/proposals/commands/ts/functions.md` §4b.
 - **Subcommand query** — `zhi ai context` (mandiri), `zhi ai summarize`
   (pakai tabel §5), `zhi ai ask "<q>"` (bangun prompt + context
   siap-diumpan ke LLM). Di v1, `setup` sudah men-snapshot `context`
   sebagai entrypoint.
 
-### 8a. `zhi ai fix-ts-functions` — Apply Audit Fixes to Real Code
+### 8a. `zhi ai fix-ts-functions` — Apply Audit Fixes to Real Code (DILIPUT 2026-12-23)
 
-> Status: **TERIMPLEMENTASI** (v1, 2026-12-23) — `handleAiFixTsFunctions()` di
-> `src/functions/commands/ai.ts` + tipe `FixPlan`/`FixApplyReport` di
-> `src/types/commands/ai.ts` + tabel `FIX_PLAN_RULE_ADVICE` di
-> `src/constants/commands/ai.ts`.
+> Status: **DILIPUT** (2026-12-23) — subcommand `fix-ts-functions`
+> **dihapus** dari `zhi ai`. Fungsinya kini dimiliki oleh **flag `--fix`
+> di `zhi ts-functions`** — lihat
+> `docs/id/proposals/commands/ts/functions.md` §4b.
+>
+> **Riwayat (sebelum diliput):** Subcommand ini diimplementasi 2026-12-23
+> (`handleAiFixTsFunctions()` di `src/functions/commands/ai.ts` + tipe
+> `FixPlan`/`FixApplyReport` di `src/types/commands/ai.ts` + tabel
+> `FIX_PLAN_RULE_ADVICE` di `src/constants/commands/ai.ts`).
 > **Perubahan 2026-12-23 (update): subcommand kini *mengupdate real code*,
 > bukan hanya menyiapkan plan.** Pipeline apply 2 tahap —
 > (a) rewriter deterministik (`function-prefix` rename + `jsdoc-tags`

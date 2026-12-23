@@ -15,6 +15,13 @@
 > `ts-scan` kini hanya memakai `--folder` (flag lama dihapus).
 > Update 2026-12-23: **`--file <path>` live** (docs/id/proposals/flags/file.md) —
 > single-file audit target, eksklusif dengan `--folder`.
+> Update 2026-12-23: **`--fix` flag live** (docs/id/proposals/flags/fix.md §2,
+> §4b di dokumen ini) — menggantikan subcommand `zhi ai fix-ts-functions` yang
+> sudah dihapus dari `zhi ai`. `--fix` menjalankan pipeline apply 2 tahap:
+> (a) rewriter deterministik (`function-prefix` rename + `jsdoc-tags` JSDoc
+> insert, tanpa LLM) untuk rule auto-able; (b) 1 call LLM per file untuk sisa
+> temuan `warn` (skip bila `AI_API_KEY` absen). Output: `FixApplyReport`
+> (`--print` teks / `--json` compact / `--save` `.output/`). Detail §4b.
 > Dibuat: 2026-12-21.
 
 ## 1. Ringkasan
@@ -213,7 +220,7 @@ berapa banyak kali function itu dipanggil di seluruh `src/`:
 | 5 | `zhi ts-functions` dukung `--save`? | **Ya, v1** — hasil audit adalah *data* yang bermakna untuk disimpan (mirip `ts-scan` & `doctor`), mengikuti aturan `docs/id/proposals/flags/save.md` → `.output/ts-functions.json` (tanpa `--folder`) atau `.output/ts-functions_<folder_suffix>.json` (dengan `--folder`, aturan `save.md` §4a). |
 | 6 | Exit code `zhi ts-functions`? | **0** bila *tidak ada* temuan `error`. **1 (FAIL)** bila ada minimal 1 temuan `error`. Temuan `warn`/`info`/`ok` saja → exit 0. `--print`/`--save` tidak mengubah exit code (aturan `--print` §2 #4 & `--save` §2 #5). |
 | 7 | Apa yang diaudit? | Daftar aturan di §3 — dikelompokkan: konvensi modul, tipe, I/O, penamaan, konstanta. |
-| 8 | Apakah ada flag `--fix`? | **Tidak di v1** (lihat §7). `ts-functions` hanya mendiagnosis; perbaiki manual. |
+| 8 | Apakah ada flag `--fix`? | **Ya — live sejak 2026-12-23** (§4b). Pipeline apply 2 tahap: (a) rewriter deterministik (`function-prefix` rename + `jsdoc-tags` JSDoc insert) untuk rule auto-able, tanpa LLM; (b) 1 call LLM per file untuk sisa temuan `warn` tanpa rewriter (skip bila `AI_API_KEY` absen — konsisten kebijakan `llm-echo` di `zhi ai test`). `error` tetap di-skip (manual review). Output: `FixApplyReport`. Hanya `warn`/`info` yang di-apply; `error` tak pernah di-rewrite otomatis. |
 | 9 | Data dari mana? | Jalur tunggal (Fix #23): `--folder <dir>` — `scanFiles({ folder: <dir> })` dipanggil in-memory sebelum audit; tidak ada prasyarat file. Tanpa `--folder` → exit 2 (USAGE). **Target v2 (§7):** `ts-scan --folder src/functions --save` (mode detail) menghasilkan `.output/ts-scan_src_functions.json` berisi `ScanFileJsonOutput` — `ts-functions` kelak mengonsumsi file ini sebagai sumber data utama, sehingga tidak perlu grep ulang call-site. |
 | 9a | `--folder <dir>` | **Wajib** sejak Fix #23 (tanpa flag → exit 2 USAGE). Jalankan `scanFiles({ folder: <dir> })` secara internal sebelum audit (lihat §4a). Default `dir` = `src` bila flag diberikan tanpa nilai. Path hasil scan (bersubsidi) langsung digunakan sebagai target audit — tidak perlu `--save` ke `.output/` dulu. Exit code mengikuti audit. |
 | 9b | `--file <path>` | Single-file audit target (docs/id/proposals/flags/file.md). Jalankan `fs.statSync` + `fs.readFileSync` langsung (tanpa `scanFiles`), menghasilkan 0 atau 1 report. Mutually exclusive dengan `--folder` (keduanya → USAGE 2). File tidak ada / bukan file / di luar project root → ENV_GUARD 3. `--save` + `--file` → `.output/ts-functions_<basename>.json`. |
@@ -713,6 +720,145 @@ zhi ts-functions --folder src/functions
 | 5 | Exit code bila scan sukses | Mengikuti aturan §2 #6: `0` bila 0 `error`, `1` bila ada `error`. |
 | 6 | `--folder` + `--print` / `--save` | Boleh digabung. `--print`/`--save` tetap mengontrol output audit (bukan output scan). Scan internal tidak menghasilkan file `.output/ts-scan*.json`. **Dengan `--save`:** nama file di-suffix berdasarkan `--folder` — `--folder src/functions --save` → `.output/ts-functions_src_functions.json` (aturan `save.md` §4a). |
 
+## 4b. Flag `--fix` — Apply Audit Fixes to Real Code (Live 2026-12-23)
+
+> Status: **TERIMPLEMENTASI** (2026-12-23) — `handleTsFunctionsFix()` di
+> `src/functions/commands/ts-functions.ts` + tipe `FixPlan`/`FixApplyReport`
+> di `src/types/commands/ts-functions.ts` + tabel `FIX_PLAN_RULE_ADVICE`
+> di `src/constants/commands/ts-functions.ts`.
+>
+> **Latar belakang:** Subcommand `zhi ai fix-ts-functions` (Fix #37/#38,
+> 2026-12-23) yang mengimplementasi pipeline apply ini sudah **dihapus**
+> (`docs/id/proposals/commands/ai.md` §8a, diliput 2026-12-23). Flag
+> `--fix` di `zhi ts-functions` menggantikan subcommand tersebut secara
+> penuh — sama input, sama pipeline, sama output.
+
+### 4b.1. Sumber Data (Input)
+
+`--fix` **tidak** mengonsumsi file `.output/` yang di-generate oleh
+`ts-functions --save`. Pipeline-nya:
+
+1. Jalankan audit biasa (`--folder` / `--file`) → hasil `TsFunctionsJsonOutput`.
+2. Baca `reports[]` dari hasil audit tersebut (in-memory, bukan dari file).
+3. Pipeline apply 2 tahap dijalankan langsung dari `reports[]` — tidak
+   perlu generate file input dulu.
+
+> **Perubahan vs. `zhi ai fix-ts-functions` (lama):** Subcommand lama
+> memerlukan `.output/ts-functions_*.txt` / `.json` di-generate dulu
+> (via `ts-functions --print --save` / `--json --save`). Flag `--fix`
+> tidak butuh langkah terpisah — audit + apply jalan dalam satu perintah.
+
+```bash
+# Lama (subcommand `zhi ai fix-ts-functions` — sudah dihapus):
+zhi ts-functions --file src/cli/index.ts --json --save   # step 1: generate .json
+zhi ai fix-ts-functions --file src/cli/index.ts            # step 2: apply from .json
+
+# Baru (flag `--fix`):
+zhi ts-functions --file src/cli/index.ts --fix             # satu perintah
+```
+
+### 4b.2. Pipeline Apply (2 Tahap)
+
+| Tahap | Rule yang ditangani | LLM? | Keterangan |
+|---|---|---|---|
+| **(a) Deterministik** | `function-prefix`, `jsdoc-tags` | Tidak | Rewriter: rename deklarasi + semua call-site via `\b…\b` (regex); insert `@param`/`@returns` TODO ke JSDoc (buat blok baru bila tak ada). |
+| **(b) LLM** | Semua `warn` yang **tak** punya rewriter | Ya (1 call per file) | Prompt = temuan audit + source file; respons = source terbaru. **Skip** (bukan fail) bila `AI_API_KEY` absen / config `ai` tak lengkap. |
+| **(skip)** | Semua `error` | — | Tidak di-rewrite; muncul di report `status: "skipped"`, alasan = "manual review required". |
+
+Hanya file yang isinya benar-benar berubah yang di-`writeFileSync`
+(idempotent: re-run tanpa perubahan tak menulis ulang).
+
+### 4b.3. Keputusan Desain
+
+| # | Pertanyaan | Keputusan |
+|---|---|---|
+| 1 | Apakah `--fix` eksklusif dengan `--file`/`--folder`? | **Tidak** — `--fix` digabung dengan `--file` atau `--folder` untuk menentukan cakupan audit. `--fix --file <path>` atau `--fix --folder <dir>` (default `src`). |
+| 2 | Output apply disimpan di mana? | `.output/ts-functions-fix_<suffix>.{json,txt}` — suffix = `--file` basename tanpa ekstensi (`ts-functions-fix_index.json`) atau `--folder` nilai efektif dengan `/`→`_` (`ts-functions-fix_src_cli.json`), konsisten pola naming `save.md` §4a. Ekstensi ikut format flag (Fix #35): `--json` → `.json`; `--print` / tanpa format flag → `.txt`. **Ditulis walau 0 temuan** (fix plan kosong valid; exit `OK`). |
+| 3 | Isi file (shape)? | Envelope `FixApplyReport` — lihat §4b.4. |
+| 4 | `--print`? | Ya — **print saja** report apply (`FixApplyReport` teks P1: `[ok]`/`[--]` per rule + daftar perubahan source, §4b.5), **tanpa** menulis file `.output/`. Konsisten `print.md`. |
+| 5 | `--json`? | Ya — stdout = JSON compact `FixApplyReport` (bukan teks P1); `--json` menang bila digabung `--print --json` (kontrak Fix #35). |
+| 6 | `--save`? | Ya — simpan report di `.output/ts-functions-fix_<suffix>.{txt,json}` (ekstensi ikut format flag, Fix #35). Pesan `[zhi ts-functions --fix] saved <path>` ke stderr. Tanpa `--save` report **tidak** disimpan — update source tetap terjadi. |
+| 7 | Exit code? | `OK` (0) — update source berhasil (termasuk 0 temuan / semua skip). `USAGE` (2) — flag cakupan tak valid. `FAIL` (1) — gagal menulis source / report. |
+| 8 | Tercatat di log? | Ya — auto-append `.zhi/log.json` (mekanisme global). |
+| 9 | Apakah `--fix` bisa digabung `--print`/`--json`/`--save`? | Ya — independen: `--fix` mengupdate source; `--print`/`--json` mengontrol stdout format; `--save` menulis `.output/`. `zhi ts-functions --fix --save` = apply lalu simpan report. |
+
+### 4b.4. Shape `FixApplyReport`
+
+```ts
+/** Hasil apply satu rule pada satu function (§4b). */
+export interface FixApplyResult {
+  readonly file: string;             // path relatif project root (target edit)
+  readonly function: string;         // nama function (unit audit)
+  readonly rule: string;             // slug rule yang di-apply
+  readonly ruleStatus: "warn" | "error" | "info";
+  readonly status: "applied" | "skipped";
+  /** applied: perubahan yang dilakukan; skipped: alasan. */
+  readonly note: string;
+}
+
+/** Output `zhi ts-functions --fix` — stdout `--print`/`--json`, file `--save`. */
+export interface FixApplyReport {
+  readonly command: "ts-functions --fix";
+  readonly generatedAt: string;      // ISO 8601
+  readonly root: string;             // --file / --folder value
+  readonly applied: number;
+  readonly skipped: number;
+  readonly edits: readonly FixApplyResult[];
+  /** Satu line per file yang benar-benar berubah di source. */
+  readonly changes: readonly string[];
+}
+```
+
+### 4b.5. Teks Stdout `--print` (Task AI) & `--save`
+
+`--print` mencetak **saja** report apply teks P1 (tanpa menulis file
+`.output/`):
+
+```
+[zhi ts-functions --fix] apply report — 10 applied, 0 skipped
+[ok] src/cli/index.ts · resolveHandler · function-prefix — renamed resolveHandler → cliResolveHandler (declaration + call sites)
+[ok] src/cli/index.ts · resolveHandler · jsdoc-tags — JSDoc @returns line inserted (TODO marker — LLM pass refines)
+[ok] src/cli/index.ts · main · function-prefix — renamed main → cliMain (declaration + call sites)
+...
+   • src/cli/index.ts updated (8093 → 8725 chars)
+```
+
+**Semantik flag (ringkas):**
+
+| Flag | Stdout | `.output/` | Source diupdate? |
+|---|---|---|---|
+| (tanpa format flag) | — (diam) | — | **ya** |
+| `--print` | teks P1 report apply | — | **ya** |
+| `--json` | JSON compact `FixApplyReport` | — | **ya** |
+| `--save` | — | `.output/ts-functions-fix_<suffix>.txt` (teks P1) | **ya** |
+| `--print --save` | teks P1 | `.output/ts-functions-fix_<suffix>.txt` | **ya** |
+| `--json --save` | JSON compact | `.output/ts-functions-fix_<suffix>.json` | **ya** |
+| `--print --json` | JSON compact (`--json` menang) | — | **ya** |
+
+**Bentuk penggunaan:**
+
+```bash
+zhi ts-functions --fix                                # default folder: src; update source; diam
+zhi ts-functions --fix --file src/cli/index.ts         # update 1 file; diam
+zhi ts-functions --fix --file src/cli/index.ts --print # print report apply saja
+zhi ts-functions --fix --file src/cli/index.ts --json  # JSON FixApplyReport
+zhi ts-functions --fix --folder src/cli --json --save  # → .output/ts-functions-fix_src_cli.json
+```
+
+### 4b.6. Definition of Done (Verifikasi `--fix`)
+
+| # | Kriteria | Verifikasi |
+|---|---|---|
+| 1 | `zhi ts-functions --fix --file src/cli/index.ts` membaca hasil audit, **mengupdate source** (`function-prefix` rename + `jsdoc-tags` insert) dan exit 0 | `src/cli/index.ts` berubah; exit 0 |
+| 2 | `zhi ts-functions --fix --folder src/cli` → update source file subtree | exit 0, `edits[].file` di `src/cli/**` |
+| 3 | `--fix --file` + `--fix --folder` bersamaan → exit 2 (`USAGE`) | pesan `--file and --folder are mutually exclusive` |
+| 4 | `--print` → stdout teks P1 report apply, **tidak** menulis file | stdout berisi `[ok]`/`[--]` per rule + `changes`; `.output/ts-functions-fix_*` tak dibuat |
+| 5 | `--json` → stdout JSON compact `FixApplyReport` 100% parseable; `--print --json` → JSON menang | stdout `JSON.parse()` sukses |
+| 6 | `--save` → simpan report di `.output/` (ekstensi ikut format flag) | file `.output/ts-functions-fix_<suffix>.{txt,json}` dibuat |
+| 7 | 0 temuan → exit 0, tidak ada perubahan source, `applied: 0` | verifikasi file yang semua ok |
+| 8 | `error` tidak pernah di-rewrite otomatis — hanya `warn`/`info` | rule `error` → `status: "skipped"` note "manual review required" |
+| 9 | `tsc --noEmit` + `npm run build` hijau | build output |
+
 ### Dampak Implementasi
 
 | File | Aksi |
@@ -772,8 +918,10 @@ zhi ts-functions --folder src/functions
 - **Tidak memeriksa `src/types/` atau `src/constants/`** — scope hanya
   `src/functions/`. (Audit untuk folder lain = command terpisah, mis.
   `audit:types`, bila diperlukan.)
-- **Tidak ada `--fix`** — hanya mendiagnosis; solusi berupa pesan
-  `details` (mis. "ganti `x: any` dengan `x: unknown` + narrowing").
+- ~~**Tidak ada `--fix`**~~ — **live sejak 2026-12-23** (§4b):
+  `--fix` menjalankan pipeline apply 2 tahap (rewriter deterministik
+  untuk `function-prefix` & `jsdoc-tags` + LLM untuk sisa `warn`).
+  `error` tetap manual review.
 - **Kekuatan regex terbatas** — pola untuk "hardcode konstanta" (aturan
   §3 "Konstanta") hanya mengenali 4 nilai exit code; aturan custom per-project
   (mis. "nama fungsi di `src/functions/` harus diawali `run`/`parse`/`handle`")
@@ -803,9 +951,11 @@ zhi ts-functions --folder src/functions
 - **AST parsing** (pakai `typescript` API yang sudah ada di `devDependencies`):
   `--ast` flag untuk parsing penuh; regex tetap jadi fallback cepat.
 - **Rekursif** — include `src/functions/**/*.ts` (subfolder).
-- **`--fix`** — perbaiki otomatis `warn` tertentu (mis. tambah
-  `@ts-ignore` → `@ts-expect-error`, atau `var` → `let`/`const`)
-  dengan konfirmasi; `error` tetap manual.
+- ~~**`--fix`** — perbaiki otomatis `warn` tertentu~~ — **live sejak
+  2026-12-23** (§4b). Pipeline apply 2 tahap: rewriter deterministik
+  (`function-prefix` rename + `jsdoc-tags` insert) + LLM untuk sisa
+  `warn` tanpa rewriter. `error` tetap manual. (Menggantikan
+  subcommand `zhi ai fix-ts-functions` yang sudah dihapus.)
 - **`--save <path>` custom** (mengikuti `save.md` §7).
 - **Cross-file**: siklus import antar `src/functions/*.ts`, deteksi
   fungsi yang tidak di-export (dead code intra-folder).

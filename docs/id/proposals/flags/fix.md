@@ -1,9 +1,21 @@
-# Proposal: `--fix` — Auto-Repair Structural Warnings in `zhi health`
+# Proposal: `--fix` — Auto-Repair
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** di dua subcommand (2026-12-22/23):
+> - `zhi health --fix` — auto-repair structural warnings (proposal asli,
+>   2026-12-22, Fix #11).
+> - `zhi ts-functions --fix` — pipeline apply 2 tahap untuk temuan audit
+>   `ts-functions`: rewriter deterministik (`function-prefix` rename +
+>   `jsdoc-tags` JSDoc insert, tanpa LLM) + LLM untuk sisa temuan `warn`
+>   (skip bila `AI_API_KEY` absen). Detail di
+>   `docs/id/proposals/commands/ts/functions.md` §4b. **Menggantikan
+>   subcommand `zhi ai fix-ts-functions` yang sudah dihapus**
+>   (`docs/id/proposals/commands/ai.md` §8a, diliput 2026-12-23).
+>
 > Dibuat: 2026-12-22. Diupdate: 2026-12-22 (sinkronisasi nama
 > daftar flag: `FLAG_BASE_NAMES` → `IMPLEMENTED_FLAGS` +
-> `COMING_FLAGS`, sesuai state Fix #11).
+> `COMING_FLAGS`, sesuai state Fix #11). Diupdate: 2026-12-23
+> (`--fix` di `zhi ts-functions` live, menggantikan
+> `zhi ai fix-ts-functions`).
 > Bergantung pada: `zhi health` (Fix #11) dan `src/constants/shared/commands.ts`
 > + `flags.ts` (keduanya sudah berisi — Fix #11, commit `50892b2`).
 

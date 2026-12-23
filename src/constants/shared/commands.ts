@@ -129,6 +129,7 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
     flags: [
       { flag: "folder" },
       { flag: "file" },
+      { flag: "fix" },
       { flag: "print" },
       { flag: "save" },
     ],
