@@ -20,65 +20,11 @@
 import process from "node:process";
 import {
   COMMAND_FLAG_MATRIX,
-  COMMAND_HANDLER_EXPORTS,
 } from "../constants/shared/commands.js";
-import type { CommandBaseName } from "../constants/shared/commands.js";
 import { ExitCode } from "../constants/shared/exit-codes.js";
+import { resolveHandler } from "../functions/shared/handlers.js";
 import { parseFlags } from "../functions/shared/parse-flags.js";
-
-// Static import table: command base name → its module. `cli/` may import
-// `functions/*` (rule §4), but `constants/` may not — so the module→export
-// wiring lives here, resolved by name via COMMAND_HANDLER_EXPORTS.
-// Each command module exports exactly one handler (see run field docs).
-import * as createCommandModule from "../functions/commands/create-command.js";
-import * as createFlagModule from "../functions/commands/create-flag.js";
-import * as doctorModule from "../functions/commands/doctor.js";
-import * as healthModule from "../functions/commands/health.js";
-import * as initModule from "../functions/commands/init.js";
-import * as logModule from "../functions/commands/log.js";
-import * as tsFunctionsModule from "../functions/commands/ts-functions.js";
-import * as tsScanModule from "../functions/commands/ts-scan.js";
-import * as aiModule from "../functions/commands/ai.js";
 import { appendLog } from "../functions/commands/log.js";
-
-type Handler = (a: readonly string[]) => Promise<ExitCode>;
-
-// Partial, not full Record: `zhi create-command` can add new base names to
-// COMMAND_BASE_NAMES at runtime (writing commands.ts), but the static
-// import table here is built at compile time. A scaffolded command has
-// no entry until the user adds its import + rebuilds — `resolveHandler`
-// returns undefined for missing modules → "Unknown command" until then.
-const MODULES: Partial<Record<CommandBaseName, unknown>> = {
-  "create-command": createCommandModule,
-  "create-flag": createFlagModule,
-  doctor: doctorModule,
-  health: healthModule,
-  init: initModule,
-  log: logModule,
-  "ts-functions": tsFunctionsModule,
-  "ts-scan": tsScanModule,
-  ai: aiModule,
-};
-
-/**
- * Resolve a subcommand to its handler: pull the module from the static table,
- * read the handler export name from COMMAND_HANDLER_EXPORTS, and look it up
- * on the module. Returns undefined when the command is unknown.
- */
-function resolveHandler(command: string): Handler | undefined {
-  const exportName = (
-    COMMAND_HANDLER_EXPORTS as Record<string, string>
-  )[command];
-  if (exportName === undefined) {
-    return undefined;
-  }
-  const mod = MODULES[command as CommandBaseName] as
-    | Record<string, unknown>
-    | undefined;
-  if (mod === undefined) return undefined;
-  const handler = mod[exportName] as Handler | undefined;
-  return typeof handler === "function" ? handler : undefined;
-}
 
 // ---------------------------------------------------------------------------
 // Main
