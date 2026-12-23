@@ -1,6 +1,7 @@
 # Proposal: `--name` — Nama Entitas (flag/command) untuk Scaffold
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** (2026-12-24) — `zhi create-command --name` &
+> `zhi create-flag --name`.
 > Dibuat: 2026-12-24.
 > Domain: `create-command` & `create-flag` (scaffold command/flag baru).
 > Terkait: `docs/id/cli/proposals/commands/create/command.md`,

@@ -18,6 +18,7 @@ import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
+import { resolverFlags } from "../shared/resolvers.js";
 import type {
   CreateCommandFlags,
   CreateCommandJsonOutput,
@@ -207,30 +208,24 @@ function updateCommandsTs(root: string, name: string, flags: readonly string[]):
 // Parser
 // ---------------------------------------------------------------------------
 
+/**
+ * Parses `zhi-cli create-command [flags]` via the shared `resolverFlags`
+ * data-driven parser (Fix #39; `--name` is a value flag per `name.md`).
+ *
+ * The old positional-arg form (`zhi create-command <name>`) is no longer
+ * accepted — bare positionals land in `unknown[]` → USAGE (2).
+ * `--name <n>` is required; missing → USAGE at the handler level.
+ */
 export function parseCreateCommandArgs(argv: readonly string[]): CreateCommandFlags {
-  const flags: CreateCommandFlags = {
-    name: undefined,
-    print: false,
-    json: false,
-    save: false,
-    force: false,
-    unknown: [],
+  const parsed = resolverFlags(argv);
+  return {
+    name: parsed.values.name,
+    print: parsed.bool.print,
+    json: parsed.bool.json,
+    save: parsed.bool.save,
+    force: parsed.bool.force,
+    unknown: [...parsed.unknown],
   };
-
-  let positionalSet = false;
-  for (const arg of argv) {
-    if (arg === "--print") { flags.print = true; continue; }
-    if (arg === "--json")  { flags.json = true; continue; }
-    if (arg === "--save")  { flags.save = true; continue; }
-    if (arg === "--force") { flags.force = true; continue; }
-    if (!arg.startsWith("-") && !positionalSet) {
-      flags.name = arg;
-      positionalSet = true;
-      continue;
-    }
-    flags.unknown.push(arg);
-  }
-  return flags;
 }
 
 // ---------------------------------------------------------------------------
@@ -270,23 +265,24 @@ export async function handleCreateCommand(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-command] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi-cli create-command <name> [--force] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli create-command --name <n> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
 
+  // --name required (name.md §2 #3, #5: value-taking, no default → USAGE)
   const name = flags.name;
   if (name === undefined) {
     console.error(
-      `[zhi create-command] Missing required argument: <name>\n` +
-        `  Usage: zhi-cli create-command <name> [--force] [--print] [--json] [--save]`,
+      `[zhi create-command] Missing required flag: --name <n>\n` +
+        `  Usage: zhi-cli create-command --name <n> [--force] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
 
   if (!NAME_RE.test(name)) {
     console.error(
-      `[zhi create-command] Invalid name "${name}" — ` +
+      `[zhi create-command] Invalid --name "${name}" — ` +
         `must match ${NAME_RE.source} (kebab-case, 1–64 chars, starts with a letter)`,
     );
     return ExitCode.USAGE;

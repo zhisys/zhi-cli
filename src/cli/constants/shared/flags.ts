@@ -48,6 +48,7 @@ export const VALUE_FLAGS = [
   "file",
   "folder",
   "limit",
+  "name",
 ] as const;
 
 export type ValueFlag = (typeof VALUE_FLAGS)[number];
