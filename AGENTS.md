@@ -49,11 +49,27 @@ src/types/          — type-only modules, subfolders:
                       shared/    cross-command (cli, gitignore)
                       commands/  single-command (ts-functions, doctor, log, ts-scan)
                       flags/     flag types (folder, limit, print, save — placeholders)
+src/ai/             — domain `zhi-ai` (`@zhisystem/zhi-ai`, CLI terpisah —
+                      BUKAN subcommand `zhi-cli`). Pola layout sama dgn
+                      `src/cli/*`:
+                      functions/commands/{init,test}.ts   (handleAiInit, handleAiTest)
+                      constants/commands/{init,test}.ts
+                      types/commands/{init,test}.ts
+                      Modul `src/ai/*` MENGIMPOR dari `src/cli/*`
+                      (ExitCode, resolverFlags, scanFiles, auditFile,
+                      saveJsonFile/saveTextFile, ZhiManifest, …) —
+                      jangan menduplikasi modul yang sudah ada di `src/cli/*`.
 scripts/            — build guards (postbuild-check.mjs)
 templates/          — copy-only data templates
 .output/            — scratch output dir (gitignored)
 dist/               — tsc output (gitignored)
 ```
+
+**Domain `zhi-ai`** (`src/ai/`, `docs/id/ai/`): CLI terpisah
+(`@zhisystem/zhi-ai`), bentuk `zhi-ai <init|test> [flags]` — 1 argumen
+posisi, **tanpa** subcommand nested. Proposal: `docs/id/ai/proposals/commands/{init,test}.md`.
+Folder domain terdaftar di `DOMAIN_FOLDERS` (`src/cli/functions/commands/health.ts`)
+agar `zhi health` tak menandai `src/ai/` sebagai folder tak dikenal.
 
 **File placement rule** (full mapping & rationale: `docs/id/cli/proposals/src-structure.md`):
 - `shared/` — modules imported by **≥2 different subcommands**.

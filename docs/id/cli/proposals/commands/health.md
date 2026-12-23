@@ -111,7 +111,7 @@ Mengverifikasi struktur target §2 `src-structure.md`:
 | `layout-func` | `src/functions/{shared,commands,flags}/` ada | ketiga ada | salah satu / semua tak ada → `error` (struktur inti) |
 | `layout-const` | `src/constants/{shared,commands,flags}/` ada | ketiga ada | `shared/` tak ada → `error`; `commands/`/`flags/` tak ada → `warn` |
 | `layout-types` | `src/types/{shared,commands,flags}/` ada | ketiga ada | `shared/` tak ada → `error`; `commands/`/`flags/` tak ada → `warn` |
-| `layout-no-unknown` | tidak ada subfolder lain di `functions/`, `constants/`, `types/` | hanya `shared/`+`commands/`+`flags/` | subfolder lain (mis. `core/`, `utils/`) → `error` (struktur §2 tidak mengizinkannya) |
+| `layout-no-unknown` | tidak ada subfolder tak dikenal di `src/` (di luar `functions/`, `constants/`, `types/`, `cli/`) | hanya kategori + `cli/` + domain terdaftar di `DOMAIN_FOLDERS` (`health.ts`) | folder lain (mis. `core/`, `utils/`) → `error` (struktur §2 tidak mengizinkannya). Domain `zhi-ai` terdaftar sebagai `src/ai/` (lihat `DOMAIN_FOLDERS` di `src/cli/functions/commands/health.ts`; proposal `docs/id/ai/proposals/commands/{init,test}.md`) |
 
 ### 3.2 Rule 1:1 di `commands/`
 

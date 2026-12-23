@@ -57,6 +57,29 @@ src/types/
   flags/                flag type placeholders (folder/limit/print/save)
 ```
 
+### `src/ai/` — domain `zhi-ai` (`@zhisystem/zhi-ai`, CLI terpisah)
+
+Domain `zhi-ai` **bukan** subcommand `zhi-cli` — bentuk CLI target
+`zhi-ai <init|test>` (1 argumen posisi, tanpa subcommand nested).
+Layout mengikuti pola `src/cli/*` dan **mengimpor** modul `src/cli/*`,
+bukan menduplikasi (properti `docs/id/ai/proposals/commands/{init,test}.md`):
+
+```
+src/ai/
+  functions/commands/
+    init.ts             handleAiInit, parseAiInitArgs  (zhi-ai init)
+    test.ts             handleAiTest, parseAiTestArgs   (zhi-ai test)
+  constants/commands/
+    init.ts             AI_DEFAULT_FOLDER, AI_API_KEY_ENV, AI_ENVELOPE_VERSION, …
+    test.ts             AI_LLM_ECHO_* (prompt, max_tokens, timeout), AI_TEST_CHECK_NAMES
+  types/commands/
+    init.ts             AiSetupStep, AiSetupResult, AiContextPayload, AiState, …
+    test.ts             re-ekspor tipe test (AiTestCheck, AiTestResult, …)
+```
+
+Folder domain `ai` terdaftar di `DOMAIN_FOLDERS` (`src/cli/functions/commands/health.ts`)
+agar `zhi health` `layout-no-unknown` tak menandai `src/ai/` sebagai folder tak dikenal.
+
 ## Placement rule (summary — full version: `docs/id/proposals/src-structure.md`)
 - **`shared/`** — module is imported by ≥2 *different* subcommands.
 - **`commands/<name>.ts`** — module belongs to exactly one subcommand;
