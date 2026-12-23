@@ -21,7 +21,6 @@ export const COMMAND_BASE_NAMES = [
   "log",
   "ts-functions",
   "ts-scan",
-  "ai",
 ] as const;
 
 export type CommandBaseName = (typeof COMMAND_BASE_NAMES)[number];
@@ -86,7 +85,6 @@ export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
   log: "handleLog",
   "ts-functions": "handleAuditFunctions",
   "ts-scan": "handleScanFile",
-  "ai": "aiHandle",
 };
 
 // ---------------------------------------------------------------------------
@@ -201,13 +199,4 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
       },
     ],
   },
-  {
-    command: "ai",
-    description: "<TODO>",
-    flags: [
-      { flag: "print" },
-      { flag: "save" },
-    ],
-  },
-
 ] as const;

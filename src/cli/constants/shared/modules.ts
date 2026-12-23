@@ -7,7 +7,6 @@ import * as initModule from "../../functions/commands/init.js";
 import * as logModule from "../../functions/commands/log.js";
 import * as tsFunctionsModule from "../../functions/commands/ts-functions.js";
 import * as tsScanModule from "../../functions/commands/ts-scan.js";
-import * as aiModule from "../../functions/commands/ai.js";
 
 /**
  * Static import table: command base name → its module.
@@ -33,5 +32,4 @@ export const MODULES: Partial<Record<CommandBaseName, unknown>> = {
   log: logModule,
   "ts-functions": tsFunctionsModule,
   "ts-scan": tsScanModule,
-  ai: aiModule,
 };

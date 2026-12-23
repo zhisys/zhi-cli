@@ -1,11 +1,15 @@
 # Proposal: `zhi-ai init` — Setup AI-Ready untuk Repo
 
-> Status: **PROPOSAL** — belum diimplementasikan (bagian dari domain `zhi-ai`).
+> Status: **TERIMPLEMENTASI** (domain `zhi-ai`, `src/ai/*`).
 > Domain baru: `zhi-ai` adalah CLI terpisah (`@zhisystem/zhi-ai`), **bukan**
-> subcommand `zhi-cli ai`. Bentuk CLI: `zhi-ai init [--folder <dir>] [--print] [--json] [--save]`
+> subcommand `zhi-cli ai` (subcommand transisi `zhi-cli ai` dihapus
+> 2026-12-24 — `src/cli/*ai*` dipindah ke domain `src/ai/*`).
+> Bentuk CLI: `zhi-ai init [--folder <dir>] [--print] [--json] [--save]`
 > — 1 argumen posisi (`init` | `test`), tanpa subcommand nested.
 > Dibuat: 2026-12-24 (dipecah dari `docs/id/cli/proposals/commands/ai.md`,
-> yang dihapus 2026-12-24 saat `zhi-ai` dipisahkan dari `zhi-cli`).
+> yang dihapus saat `zhi-ai` dipisahkan dari `zhi-cli`).
+> Implementasi: `src/ai/functions/commands/init.ts` (`handleAiInit`),
+> `src/ai/constants/commands/init.ts`, `src/ai/types/commands/init.ts`.
 > Terkait: `docs/id/ai/proposals/commands/test.md` (operasi test),
 > `docs/id/cli/proposals/commands/ts/functions.md` §4b (`--fix` pipeline),
 > `docs/id/cli/proposals/flags/print.md`, `docs/id/cli/proposals/flags/save.md`.

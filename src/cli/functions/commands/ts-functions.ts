@@ -12,9 +12,6 @@ import { config as loadDotenv } from "dotenv";
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import {
-  AI_API_KEY_ENV,
-} from "../../constants/commands/ai.js";
-import {
   FIX_PLAN_RULE_ADVICE,
   FIX_PLAN_UNKNOWN_RULE_ADVICE,
   TS_FIX_PLAN_BASE,
@@ -25,6 +22,7 @@ import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
 import { auditFile } from "../shared/audit-rules.js";
 import { scanFiles } from "./ts-scan.js";
+import { AI_API_KEY_ENV } from "../../../ai/constants/commands/init.js";
 import type {
   AuditFileReport,
   AuditFunctionFinding,
