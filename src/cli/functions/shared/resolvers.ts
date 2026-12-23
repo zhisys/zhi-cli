@@ -77,15 +77,22 @@ const VALUE_FLAG_DEFAULTS: { readonly [flag in ValueFlag]: string | undefined } 
  * `VALUE_FLAGS`) as the single source of truth for which flags exist
  * and whether they take a value.
  *
- * Rules (mirrors `parseAuditFunctionsArgs` in `ts-functions.ts`):
+ * Value-flag forms (both accepted, `=` form takes precedence):
+ * - `--<value>=v`   single-token, `=`-separated — value = everything
+ *                  after the first `=` in the token. Shell strips
+ *                  quotes, so the CLI always sees the bare value.
+ *                  Example: `--name=test`, `--limit=1`, `--folder=src`.
+ * - `--<value> v`   two-token (legacy, still supported) — value = the
+ *                  next token; must not start with `-` and must not be
+ *                  empty, else the flag falls through to the default.
+ * - `--<value>`     bare (no `=`, no next-token value) →
+ *                  `VALUE_FLAG_DEFAULTS[<value>]`
+ *                  (`"src"` for `--folder`; `undefined` otherwise).
+ *
+ * Boolean flags:
  * - `--<bool>`      → `bool[<bool>] = true`
- * - `--<value> v`  → `values[<value>] = v` (value must not start with `-`
- *                    and must not be empty → else the flag lands in
- *                    `unknown`)
- * - `--<value>`    (no value / next token is a flag) →
- *                    `values[<value>] = VALUE_FLAG_DEFAULTS[<value>]`
- *                    (`"src"` for `--folder`; `undefined` otherwise)
- * - anything else  → `unknown` (caller → `USAGE`, exit 2)
+ *
+ * Anything else → `unknown` (caller �� `USAGE`, exit 2).
  */
 export function resolverFlags(args: readonly string[]): ParsedFlags {
   const bool = {} as { [flag in ImplementedFlag]: boolean };
@@ -101,14 +108,33 @@ export function resolverFlags(args: readonly string[]): ParsedFlags {
   let i = 0;
   while (i < args.length) {
     const arg = args[i] as string;
+
+    // ── Single-token `=` form: --flag=value ────────────────────────────
+    // Strip the leading `--` and split on the first `=`.
+    if (arg.startsWith("--")) {
+      const eqIdx = arg.indexOf("=");
+      if (eqIdx !== -1) {
+        const rawName = arg.slice(2, eqIdx); // flag name (between -- and =)
+        const val = arg.slice(eqIdx + 1);    // value (everything after =)
+        if ((VALUE_FLAGS as readonly string[]).includes(rawName)) {
+          const flag = rawName as ValueFlag;
+          // Empty value (`--flag=`) → treat as default, not as empty string.
+          values[flag] = val === "" ? (VALUE_FLAG_DEFAULTS[flag] ?? undefined) : val;
+          i += 1;
+          continue;
+        }
+        // `--unknown=value` → unknown (falls through)
+      }
+    }
+
+    // ── Bare `--flag` form (bool, value, or unknown) ──────────────────
     const name = arg.startsWith("--") ? arg.slice(2) : undefined;
 
     if (name !== undefined && (VALUE_FLAGS as readonly string[]).includes(name)) {
+      // Two-token form: --flag value  (legacy, still supported)
       const flag = name as ValueFlag;
       const next = i + 1 < args.length ? (args[i + 1] as string) : undefined;
       if (next === undefined || next.startsWith("-") || next === "") {
-        // No value (or empty) → default (§4a: `--folder` → "src").
-        // `string | undefined` is assignable under exactOptionalPropertyTypes.
         values[flag] = VALUE_FLAG_DEFAULTS[flag] ?? undefined;
         i += 1;
       } else {
