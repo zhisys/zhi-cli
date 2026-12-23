@@ -1,7 +1,7 @@
 /**
- * Types for `zhi ai` — AI context builder & validation.
+ * Types for `zhi-ai` — AI context builder & validation (domain terpisah).
  * Type-only module: no runtime values.
- * See docs/id/cli/proposals/commands/ai.md §4.
+ * See docs/id/ai/proposals/commands/init.md §4 / test.md §4.
  */
 
 /** Status satu langkah setup (mirip step style `zhi init`). */
@@ -141,5 +141,9 @@ export interface AiTestResult {
   };
 }
 
-/** Subcommand `zhi ai` (docs/id/cli/proposals/commands/ai.md §2). */
-export type AiSubcommand = "setup" | "test";
+/**
+ * Action `zhi-ai` (1 argumen posisi: init | test — docs/id/ai/proposals/commands/init.md §3 #2).
+ * Catatan transisi: selama `zhi-ai` belum berdiri, action ini di-dispatch
+ * oleh `zhi-cli ai <action>`. Bentuk target: `zhi-ai init` / `zhi-ai test`.
+ */
+export type AiAction = "setup" | "test";

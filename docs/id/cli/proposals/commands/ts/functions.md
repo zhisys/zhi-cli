@@ -729,7 +729,7 @@ zhi ts-functions --folder src/functions
 >
 > **Latar belakang:** Subcommand `zhi ai fix-ts-functions` (Fix #37/#38,
 > 2026-12-23) yang mengimplementasi pipeline apply ini sudah **dihapus**
-> (`docs/id/proposals/commands/ai.md` §8a, diliput 2026-12-23). Flag
+> (dome `zhi-ai`, `docs/id/ai/proposals/commands/test.md`; subcommand `zhi-cli ai fix-ts-functions` lama dihapus 2026-12-23 — lihat riwayat `docs/id/cli/proposals/commands/ai.md` sebelum dipecah). Flag
 > `--fix` di `zhi ts-functions` menggantikan subcommand tersebut secara
 > penuh — sama input, sama pipeline, sama output.
 

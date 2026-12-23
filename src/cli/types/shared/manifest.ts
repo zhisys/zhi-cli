@@ -46,7 +46,7 @@ export interface ZhiManagedFile {
 /**
  * Konfigurasi AI per-project — disimpan di `.zhi.json` (bukan rahasia).
  * `AI_API_KEY` sengaja TIDAK ada di sini: key hanya boleh berada di
- * `.env` (gitignored), dibaca via `dotenv` (docs/id/cli/proposals/commands/ai.md §11).
+ * `.env` (gitignored), dibaca via `dotenv` (docs/id/ai/proposals/commands/init.md §6).
  */
 export interface AiConfig {
   /** Endpoint OpenAI-compatible, mis. "https://api.openai.com/v1". */
@@ -68,7 +68,7 @@ export interface ZhiManifest {
   /** Pengaturan sinkronisasi */
   sync: ZhiSyncConfig;
   /**
-   * Konfigurasi AI (`zhi ai`, docs/id/cli/proposals/commands/ai.md §11).
+   * Konfigurasi AI (`zhi-ai init`, docs/id/ai/proposals/commands/init.md §6).
    * Opsi — ditambahkan 2026-12-22; project yang di-init lebih awal
    * (tanpa `ai` block) tetap valid.
    */

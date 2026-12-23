@@ -1,13 +1,17 @@
 /**
- * Constants for `zhi-cli ai` — see docs/id/cli/proposals/commands/ai.md.
+ * Constants for `zhi-ai init` (setup) — see docs/id/ai/proposals/commands/init.md.
+ * (Domain `zhi-ai` terpisah dari `zhi-cli`; file ini tetap di `zhi-cli`
+ * karena operasi init juga dijalankan dari `zhi-cli ai setup` selama
+ * transisi. Setelah `zhi-ai` berdiri sendiri, konstanta ini dipindahkan
+ * ke `src-zhi-ai/constants/commands/ai.ts`.)
  */
 
-/** Default snapshot folder for `zhi-cli ai setup` (same as ts-scan/ts-functions). */
+/** Default snapshot folder for `zhi-ai init` (same as ts-scan/ts-functions). */
 export const AI_DEFAULT_FOLDER: string = "src";
 
 /**
- * Default `ai` block written to `.zhi.json` by `zhi-cli ai setup` when the
- * block is missing (docs/id/cli/proposals/commands/ai.md §3 #13, §11).
+ * Default `ai` block written to `.zhi.json` by `zhi-ai init` when the
+ * block is missing (docs/id/ai/proposals/commands/init.md §3 #12, §6).
  */
 export const AI_DEFAULT_CONFIG = {
   baseUrl: "https://api.openai.com/v1",

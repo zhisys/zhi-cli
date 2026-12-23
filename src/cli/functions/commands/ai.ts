@@ -1,19 +1,27 @@
 /**
- * `zhi-cli ai` — AI context builder & validation.
- * See docs/id/cli/proposals/commands/ai.md.
+ * `zhi-ai` — AI context builder & validation (domain terpisah).
  *
- * v1 subcommands:
- *   `zhi-cli ai setup [--folder <dir>] [--print] [--json] [--save]`
+ * Proposal:
+ *   - init (setup): docs/id/ai/proposals/commands/init.md
+ *   - test:         docs/id/ai/proposals/commands/test.md
+ *
+ * v1 actions:
+ *   `zhi-ai init [--folder <dir>] [--print] [--json] [--save]`
  *     Prepares the repo for AI consumption:
  *       1. verifies `ts-functions`/`ts-scan` envelopes are parseable
  *       2. verifies `.zhi.json` has an `ai` block and `.env` has `AI_API_KEY`
  *       3. writes `.zhi/ai.json` (state)
  *       4. writes `.output/ai-context.json` (entrypoint snapshot)
  *
- *   `zhi-cli ai test [--print] [--json] [--save]`
+ *   `zhi-ai test [--print] [--json] [--save]`
  *     Runs 5 deterministic checks + 1 real LLM call (`llm-echo` via
  *     the `openai` package). The echo check is skipped (not failed) when
  *     `AI_API_KEY` is absent, so key-less CI still passes.
+ *
+ * Catatan transisi: selama `zhi-ai` belum berdiri sebagai package terpisah,
+ * handler ini tetap di-dispatch oleh `zhi-cli ai setup` / `zhi-cli ai test`.
+ * Bentuk CLI target: `zhi-ai <init|test> [flags]` (1 argumen posisi,
+ * tanpa subcommand nested).
  */
 
 import fs from "node:fs";
@@ -193,7 +201,7 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
   // "◇ injected env …" banner so `--print` JSON stays clean). If it does NOT
   // exist, create it with an empty `AI_API_KEY=` placeholder so the user
   // only has to fill in the value — never delete or overwrite an existing
-  // `.env` (docs/id/cli/proposals/commands/ai.md §4.1).
+  // `.env` (docs/id/ai/proposals/commands/init.md §4.1).
   const envPath = path.join(projectRoot, ".env");
   const envExists = fs.existsSync(envPath);
   let envCreated = false;

@@ -9,7 +9,7 @@
 >   (skip bila `AI_API_KEY` absen). Detail di
 >   `docs/id/proposals/commands/ts/functions.md` §4b. **Menggantikan
 >   subcommand `zhi ai fix-ts-functions` yang sudah dihapus**
->   (`docs/id/proposals/commands/ai.md` §8a, diliput 2026-12-23).
+>   (domain `zhi-ai`, `docs/id/ai/proposals/commands/test.md`; subcommand lama `zhi-cli ai fix-ts-functions` dihapus 2026-12-23).
 >
 > Dibuat: 2026-12-22. Diupdate: 2026-12-22 (sinkronisasi nama
 > daftar flag: `FLAG_BASE_NAMES` → `IMPLEMENTED_FLAGS` +
