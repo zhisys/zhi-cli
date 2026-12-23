@@ -47,7 +47,7 @@ function commandFnPlaceholder(name: string): string {
     ` * ${name} — see docs/id/cli/proposals/commands/${name}.md.\n` +
     ` *\n` +
     ` * Reserved placeholder. Implementation currently lives in\n` +
-    ` * src/functions/commands/${name}.ts. Split out into a dedicated\n` +
+    ` * src/cli/functions/commands/${name}.ts. Split out into a dedicated\n` +
     ` * module when this command needs its own behaviour beyond\n` +
     ` * inline handling.\n` +
     ` */\n\n` +
@@ -135,7 +135,7 @@ function findIndent(content: string, start: number, end: number): string {
  * commands.ts, before the closing `] as const;`.
  */
 function updateCommandsTs(root: string, name: string, flags: readonly string[]): string | undefined {
-  const rel = "src/constants/shared/commands.ts";
+  const rel = "src/cli/constants/shared/commands.ts";
   const abs = path.join(root, rel);
   let content: string;
   try {
@@ -316,9 +316,9 @@ export async function handleCreateCommand(
   // 1. Three command placeholders — error if they already exist
   //    without --force (proposal §2 #9: "tanpa --force → exit 1").
   const files: Array<[string, string]> = [
-    ["src/functions/commands/" + name + ".ts", commandFnPlaceholder(name)],
-    ["src/constants/commands/" + name + ".ts", placeholder(name, "constants")],
-    ["src/types/commands/" + name + ".ts",     placeholder(name, "types")],
+    ["src/cli/functions/commands/" + name + ".ts", commandFnPlaceholder(name)],
+    ["src/cli/constants/commands/" + name + ".ts", placeholder(name, "constants")],
+    ["src/cli/types/commands/" + name + ".ts",     placeholder(name, "types")],
   ];
   for (const [rel, content] of files) {
     const abs = path.join(root, rel);

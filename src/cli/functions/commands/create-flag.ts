@@ -41,7 +41,7 @@ function flagFnPlaceholder(flag: string): string {
     ` * ${flag} flag — see docs/id/cli/proposals/flags/${flag}.md.\n` +
     ` *\n` +
     ` * Reserved placeholder. Implementation currently lives in\n` +
-    ` * src/functions/flags/${flag}.ts. Split out into a dedicated\n` +
+    ` * src/cli/functions/flags/${flag}.ts. Split out into a dedicated\n` +
     ` * module when this flag needs its own behaviour beyond inline\n` +
     ` * handling.\n` +
     ` */\n\n` +
@@ -120,7 +120,7 @@ function isFlagRegisteredOnDisk(
   root: string,
   flagName: string,
 ): boolean {
-  const abs = path.join(root, "src", "constants", "shared", "flags.ts");
+  const abs = path.join(root, "src", "cli", "constants", "shared", "flags.ts");
   let content: string;
   try {
     content = fs.readFileSync(abs, "utf8");
@@ -159,7 +159,7 @@ function isFlagRegisteredOnDisk(
  * registered (flag.md §3.2).
  */
 function updateFlagsTs(root: string, flagName: string): string | undefined {
-  const rel = "src/constants/shared/flags.ts";
+  const rel = "src/cli/constants/shared/flags.ts";
   const abs = path.join(root, rel);
   let content: string;
   try {
@@ -328,9 +328,9 @@ export async function handleCreateFlag(
   //    health --fix); with --force it is overridden (flag.md §2 #9:
   //    "--force — override bila file placeholder sudah ada").
   const files: Array<[string, string]> = [
-    ["src/functions/flags/" + name + ".ts",  flagFnPlaceholder(name)],
-    ["src/constants/flags/" + name + ".ts",   flagPlaceholder(name, "constants")],
-    ["src/types/flags/" + name + ".ts",       flagPlaceholder(name, "types")],
+    ["src/cli/functions/flags/" + name + ".ts",  flagFnPlaceholder(name)],
+    ["src/cli/constants/flags/" + name + ".ts",   flagPlaceholder(name, "constants")],
+    ["src/cli/types/flags/" + name + ".ts",       flagPlaceholder(name, "types")],
     ["docs/id/cli/proposals/flags/" + name + ".md",         flagDocPlaceholder(name)],
   ];
   for (const [rel, content] of files) {
