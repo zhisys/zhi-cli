@@ -35,6 +35,7 @@ export const IMPLEMENTED_FLAGS = [
   "save",
   "json",
   "name",
+  "domain",
 ] as const;
 
 /**
