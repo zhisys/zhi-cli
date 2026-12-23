@@ -93,12 +93,15 @@ Status: BERJALAN · Service: docs/id/ai + src/ai/* + src/cli/* · Diperbarui: 20
 - [x] ~~Task 1–3: `src/ai/constants/shared/*` + data-driven dispatch +
       create-{command,flag} domain-aware registry seam~~
       **sudah dikerjakan** (commit `64000b4`, 2026-12-24).
-- [ ] (opional, bila domain `ai` butuh registry sendiri) partisi
-  registry per domain: `flagsRegistryRelPath`/`commandsRegistryRelPath`
-  di `create-{command,flag}` kini menerima param `domain` — tinggal
-  ubah return-nya per domain (domain.md §6 v2 "Partisi registry per
-  domain"). Saat ini semua domain tetap menarget
-  `src/cli/constants/shared/*`.
+- [x] ~~Partisi registry per domain: `create-{command,flag}` kini
+      me-update `src/{domain}/constants/shared/{commands,flags}.ts`
+      sesuai `--domain`~~ **sudah dikerjakan** (commit `207143a`,
+      2026-12-24).
+- [ ] (opional, bila domain baru ditambahkan) extend
+  `commandsRegistryRelPath`/`flagsRegistryRelPath` +
+  `commandBaseNamesArray`/`flagsArrayName` dengan case domain baru —
+  saat ini hanya `cli` & `ai` dikenal; domain tak dikenal →
+  registry update di-skip (scaffold placeholder tetap dibuat).
 - [ ] ~~Commit perubahan inti (hapus `src/cli/*ai*`, update `ts-functions.ts`,
       `commands.ts`, `modules.ts`, `docs/ai/.../{init,test}.md`, handoff)~~
       **sudah dikerjakan** (commit `64000b4`, 2026-12-24).
