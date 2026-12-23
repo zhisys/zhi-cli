@@ -31,6 +31,21 @@ Status: BERJALAN · Service: docs/id/ai + src/ai/* + src/cli/* · Diperbarui: 20
 - `zhi-ai` handler diuji langsung via `dist/ai/...`:
   - `handleAiTest` → 6 check `ok` (llm-echo ok, deepseek-v4-flash), `PASS: 6 passed`, exit 0.
   - `handleAiInit` → 4 step `ok`, exit 0, `.zhi/ai.json` + `.output/ai-context.json` ditulis.
+- **Task 1–3 selesai** (commit `64000b4`, 2026-12-24):
+  - `src/ai/constants/shared/{commands,flags,modules}.ts` dibuat —
+    `AI_COMMAND_BASE_NAMES`, `AI_COMMAND_FLAG_MATRIX`,
+    `AI_COMMAND_HANDLER_EXPORTS`, `AI_MODULES`,
+    `AI_IMPLEMENTED_FLAGS`/`AI_VALUE_FLAGS` (subset domain-scoped;
+    tipe `FlagBaseName` diimport dari `src/cli/*`, tidak diduplikasi).
+  - `create-{command,flag}` registry update kini menerima param
+    `domain` (`flagsRegistryRelPath` / `commandsRegistryRelPath`) —
+    seam untuk partisi registry per domain (domain.md §2 #7), belum
+    terpartisi.
+  - `src/ai/index.ts` di-rewrite: dispatch data-driven via
+    `AI_COMMAND_FLAG_MATRIX` + `AI_MODULES` + `AI_COMMAND_HANDLER_EXPORTS`
+    (mirror `src/cli/index.ts`), tanpa `case` per action; help output
+    digerakkan oleh matrix. Verifikasi: `zhi-ai` / `help` / `help init` /
+    `bogus` (exit 2) / `test` (6 passed) semua benar.
 - **`src/cli/*ai*` DIHAPUS** (2026-12-24): `src/cli/{functions,constants,types}/commands/ai.ts`
   dihapus — domain kini sepenuhnya di `src/ai/*`. `zhi-cli ai` tak lagi bisa
   di-dispatch (`Unknown command: "ai"`).
@@ -75,8 +90,18 @@ Status: BERJALAN · Service: docs/id/ai + src/ai/* + src/cli/* · Diperbarui: 20
       **sudah dikerjakan** (2026-12-24, Fix #41).
 - [ ] ~~Buat entrypoint `src/ai/index.ts` + bin `zhi-ai` di
       `package.json`~~ **sudah dikerjakan** (2026-12-24, Fix #42).
-- [ ] Commit perubahan ini (hapus `src/cli/*ai*`, update `ts-functions.ts`,
-      `commands.ts`, `modules.ts`, `docs/ai/.../{init,test}.md`, handoff).
+- [x] ~~Task 1–3: `src/ai/constants/shared/*` + data-driven dispatch +
+      create-{command,flag} domain-aware registry seam~~
+      **sudah dikerjakan** (commit `64000b4`, 2026-12-24).
+- [ ] (opional, bila domain `ai` butuh registry sendiri) partisi
+  registry per domain: `flagsRegistryRelPath`/`commandsRegistryRelPath`
+  di `create-{command,flag}` kini menerima param `domain` — tinggal
+  ubah return-nya per domain (domain.md §6 v2 "Partisi registry per
+  domain"). Saat ini semua domain tetap menarget
+  `src/cli/constants/shared/*`.
+- [ ] ~~Commit perubahan inti (hapus `src/cli/*ai*`, update `ts-functions.ts`,
+      `commands.ts`, `modules.ts`, `docs/ai/.../{init,test}.md`, handoff)~~
+      **sudah dikerjakan** (commit `64000b4`, 2026-12-24).
 
 ## Jangan lakukan (jebakan yang sudah ditemukan)
 - Jangan edit `CHANGELOG_FIXES.md` — riwayat historis, tidak ditulis ulang.
