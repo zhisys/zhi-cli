@@ -68,8 +68,8 @@ dist/               — tsc output (gitignored)
 **Domain `zhi-ai`** (`src/ai/`, `docs/id/ai/`): CLI terpisah
 (`@zhisystem/zhi-ai`), bentuk `zhi-ai <init|test> [flags]` — 1 argumen
 posisi, **tanpa** subcommand nested. Proposal: `docs/id/ai/proposals/commands/{init,test}.md`.
-Folder domain terdaftar di `DOMAIN_FOLDERS` (`src/cli/functions/commands/health.ts`)
-agar `zhi health` tak menandai `src/ai/` sebagai folder tak dikenal.
+Domain terdaftar di `DOMAINS` (`src/cli/functions/commands/health.ts`: `["cli", "ai"]`)
+agar `zhi health` tak menandai folder domain sebagai tak dikenal.
 
 **File placement rule** (full mapping & rationale: `docs/id/cli/proposals/src-structure.md`):
 - `shared/` — modules imported by **≥2 different subcommands**.

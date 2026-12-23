@@ -54,15 +54,20 @@ const CATEGORIES = ["functions", "constants", "types"] as const;
 
 /**
  * Legitimate top-level domain folders under `src/` besides the three
- * categories and `cli/`.
+ * categories (`functions`, `constants`, `types`).
  *
- * - `ai` — the `zhi-ai` domain (`@zhisystem/zhi-ai`, a separate CLI,
- *   NOT a `zhi-cli` subcommand; `docs/id/ai/proposals/commands/{init,test}.md`).
- *   It follows the same `src/ai/{functions,constants,types}/commands/`
- *   layout as `src/cli/*` and imports shared utilities from `src/cli/*`
- *   rather than duplicating them.
+ * - `cli` — `zhi-cli` (`@zhisystem/zhi`), the main CLI; layout
+ *   `src/cli/{functions,constants,types}/commands/` + `index.ts`.
+ * - `ai`  — `zhi-ai` (`@zhisystem/zhi-ai`), a separate CLI; layout
+ *   `src/ai/{functions,constants,types}/commands/` + `index.ts`.
+ *   NOT a `zhi-cli` subcommand — `docs/id/ai/proposals/commands/{init,test}.md`.
+ *
+ * Exported as `DOMAINS` so that `layout-no-unknown` and
+ * `checkCategoryLayout` iterate over all real domains (not just the
+ * three categories). Adding a new domain folder is an architecture
+ * decision — update this list, not a suppression elsewhere.
  */
-export const DOMAIN_FOLDERS: readonly string[] = ["ai"];
+export const DOMAINS: readonly string[] = ["cli", "ai"];
 
 // ---------------------------------------------------------------------------
 // Context passed to every check (keeps them pure-ish, testable)
@@ -437,9 +442,9 @@ function checkCategoryLayout(
 }
 
 function checkUnknownSubfolders(ctx: HealthContext): HealthCheck {
-  // Allowed: the three categories, `cli/`, and registered domain folders
-  // (e.g. `ai/` — see DOMAIN_FOLDERS above).
-  const allowed = new Set([...CATEGORIES, "cli", ...DOMAIN_FOLDERS]);
+  // Allowed: the three categories + all registered domains
+  // (see DOMAINS above: `cli/`, `ai/`).
+  const allowed = new Set([...CATEGORIES, ...DOMAINS]);
   const extra = ctx.srcEntries.filter(
     (entry) => !allowed.has(entry) && isDir(path.join(ctx.src ?? "", entry)),
   );
@@ -453,7 +458,7 @@ function checkUnknownSubfolders(ctx: HealthContext): HealthCheck {
   return makeCheck(
     "layout-no-unknown",
     "error",
-    `unexpected folders under src/: ${extra.join(", ")} — add a legitimate domain to DOMAIN_FOLDERS in health.ts or move it under a category`,
+    `unexpected folders under src/: ${extra.join(", ")} — add a legitimate domain to DOMAINS in health.ts or move it under a category`,
   );
 }
 

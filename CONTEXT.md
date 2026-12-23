@@ -77,7 +77,7 @@ src/ai/
     test.ts             re-ekspor tipe test (AiTestCheck, AiTestResult, …)
 ```
 
-Folder domain `ai` terdaftar di `DOMAIN_FOLDERS` (`src/cli/functions/commands/health.ts`)
+Domain terdaftar di `DOMAINS` (`src/cli/functions/commands/health.ts`: `["cli", "ai"]`)
 agar `zhi health` `layout-no-unknown` tak menandai `src/ai/` sebagai folder tak dikenal.
 
 ## Placement rule (summary — full version: `docs/id/proposals/src-structure.md`)

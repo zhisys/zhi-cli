@@ -39,12 +39,23 @@ Status: BERJALAN · Service: docs/id/ai + src/ai/* + src/cli/* · Diperbarui: 20
 - `commands.ts`: `"ai"` dihapus dari `COMMAND_BASE_NAMES`, `COMMAND_HANDLER_EXPORTS`,
   dan command matrix — `zhi health` tak lagi mem-warn `cmd-missing-*` untuk `ai`.
 - `modules.ts`: `aiModule` dihapus.
-- `health.ts`: folder domain `ai` terdaftar di `DOMAIN_FOLDERS` →
+- `health.ts`: `DOMAIN_FOLDERS = ["ai"]` → `DOMAINS = ["cli", "ai"]` (Fix #42) →
   `zhi health` `layout-no-unknown` `[ok]`.
 - `AGENTS.md` + `CONTEXT.md` + `docs/id/cli/proposals/commands/health.md` diupdate.
 - `docs/id/ai/proposals/commands/{init,test}.md` status di-update:
   `PROPOSAL` → `TERIMPLEMENTASI` (dengan path implementasi `src/ai/*`).
-- Typecheck + build + postbuild-check: clean.
+- `src/ai/index.ts` (entrypoint `zhi-ai`, Fix #42):
+  - shebang `#!/usr/bin/env node`, dispatch `init`/`test` ke
+    `handleAiInit`/`handleAiTest`.
+  - `package.json`: `bin.zhi-ai = "./dist/ai/index.js"` ditambahkan.
+  - `scripts/postbuild-check.mjs`: `ENTRIES` loop validasi shebang +
+    non-empty untuk `dist/cli/index.js` **dan** `dist/ai/index.js`.
+- Smoke test `node dist/ai/index.js`:
+  - tanpa arg → help, exit 0
+  - `test` → `PASS: 6 passed, 0 failed, 0 skipped`, exit 0
+  - `init` → 4 step `ok`, exit 0
+  - `bogus` → exit 2 USAGE
+- Typecheck + build + postbuild-check (kedua domain): clean.
 
 ## Keputusan penting
 - Domain `zhi-ai` = CLI terpisah (`@zhisystem/zhi-ai`), **bukan** subcommand `zhi-cli`.
@@ -59,11 +70,11 @@ Status: BERJALAN · Service: docs/id/ai + src/ai/* + src/cli/* · Diperbarui: 20
 - `CHANGELOG_FIXES.md` tidak diupdate (riwayat historis, bukan dokumen hidup).
 
 ## Langkah berikutnya
-- [ ] Update `zhi-cli` dispatcher: hapus case `"ai"` dari
-      `COMMAND_BASE_NAMES` + `COMMAND_HANDLER_EXPORTS` + `MODULES` di
-      `src/cli/constants/shared/` — **sudah dikerjakan** (2026-12-24, Fix #41).
-- [ ] (Opsional) Buat entrypoint `src/ai/index.ts` + bin `zhi-ai` di
-      `package.json` — dispatch `init`/`test` ke `handleAiInit`/`handleAiTest`.
+- [ ] ~~Update `zhi-cli` dispatcher: hapus case `"ai"` dari
+      `COMMAND_BASE_NAMES` + `COMMAND_HANDLER_EXPORTS` + `MODULES`~~
+      **sudah dikerjakan** (2026-12-24, Fix #41).
+- [ ] ~~Buat entrypoint `src/ai/index.ts` + bin `zhi-ai` di
+      `package.json`~~ **sudah dikerjakan** (2026-12-24, Fix #42).
 - [ ] Commit perubahan ini (hapus `src/cli/*ai*`, update `ts-functions.ts`,
       `commands.ts`, `modules.ts`, `docs/ai/.../{init,test}.md`, handoff).
 
@@ -72,7 +83,7 @@ Status: BERJALAN · Service: docs/id/ai + src/ai/* + src/cli/* · Diperbarui: 20
 - `src/ai/types/commands/test.ts` hanya re-ekspor tipe dari `./init.js` —
   jangan definisikan ulang `AiTestCheck`/`AiTestResult` di sana (single
   source of truth = `init.ts`).
-- `zhi health` `layout-no-unknown` membaca `DOMAIN_FOLDERS` di `health.ts` —
+- `zhi health` `layout-no-unknown` membaca `DOMAINS` di `health.ts` —
   folder domain baru WAJIB masuk daftar itu, bukan disuppress dengan cara lain.
 - `ts-functions.ts` mengimpor `AI_API_KEY_ENV` dari
   `src/ai/constants/commands/init.js` — jangan kembalikan ke
