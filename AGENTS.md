@@ -55,7 +55,7 @@ templates/          — copy-only data templates
 dist/               — tsc output (gitignored)
 ```
 
-**File placement rule** (full mapping & rationale: `docs/id/proposals/src-structure.md`):
+**File placement rule** (full mapping & rationale: `docs/id/cli/proposals/src-structure.md`):
 - `shared/` — modules imported by **≥2 different subcommands**.
 - `commands/` — modules that belong to **exactly one** subcommand. Base name
   must be **identical** to a file in `cli/commands/` (e.g.
@@ -65,8 +65,8 @@ dist/               — tsc output (gitignored)
   `zhi audit:functions` but are not named `ts-functions`, so they live in
   `shared/` per Fix #13).
 - `flags/` — modules that implement behaviour owned by a **flag**, one file
-  per flag proposal in `docs/id/proposals/flags/<base-name>.md` (e.g. `functions/flags/save.ts`
-  implements `--save`, matching `docs/id/proposals/flags/save.md`). A flag file is valid
+  per flag proposal in `docs/id/cli/proposals/flags/<base-name>.md` (e.g. `functions/flags/save.ts`
+  implements `--save`, matching `docs/id/cli/proposals/flags/save.md`). A flag file is valid
   only if that proposal exists.
 - One-command-only logic must NOT live in `shared/` — move it to the matching
   `commands/`/`flags/` module. `shared/` may import from `commands/`/`flags/`

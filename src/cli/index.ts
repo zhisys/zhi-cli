@@ -20,11 +20,11 @@
 import process from "node:process";
 import {
   COMMAND_FLAG_MATRIX,
-} from "../constants/shared/commands.js";
-import { ExitCode } from "../constants/shared/exit-codes.js";
-import { resolveHandler } from "../functions/shared/resolvers.js";
-import { parseFlags } from "../functions/shared/parse-flags.js";
-import { appendLog } from "../functions/commands/log.js";
+} from "./constants/shared/commands.js";
+import { ExitCode } from "./constants/shared/exit-codes.js";
+import { resolveHandler } from "./functions/shared/resolvers.js";
+import { parseFlags } from "./functions/shared/parse-flags.js";
+import { appendLog } from "./functions/commands/log.js";
 
 // ---------------------------------------------------------------------------
 // Main
@@ -158,7 +158,7 @@ function displayKey(command: string): string {
 main()
   .then((code) => {
     // Best-effort: record this invocation in the per-project history
-    // (docs/id/proposals/commands/log.md). A logging failure must never change the
+    // (docs/id/cli/proposals/commands/log.md). A logging failure must never change the
     // command's own exit code.
     const rawArgs = process.argv.slice(2);
     const command = rawArgs.find((arg) => !arg.startsWith("-")) ?? "";
