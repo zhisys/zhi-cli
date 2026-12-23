@@ -22,7 +22,7 @@ import {
   COMMAND_FLAG_MATRIX,
 } from "../constants/shared/commands.js";
 import { ExitCode } from "../constants/shared/exit-codes.js";
-import { resolveHandler } from "../functions/shared/handlers.js";
+import { resolveHandler } from "../functions/shared/resolvers.js";
 import { parseFlags } from "../functions/shared/parse-flags.js";
 import { appendLog } from "../functions/commands/log.js";
 

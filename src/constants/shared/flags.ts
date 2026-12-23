@@ -33,10 +33,23 @@ export const IMPLEMENTED_FLAGS = [
   "limit",
   "print",
   "save",
-  "since",
   "json",
-  "myflag",
 ] as const;
+
+/**
+ * Implemented flags that take a value (vs. boolean/toggle flags).
+ * Consumed by `resolverFlags()` (`functions/shared/resolvers.ts`) to
+ * decide whether a flag in the argument list consumes the next token
+ * as its value. Boolean flags (all other `IMPLEMENTED_FLAGS` entries)
+ * are simply recorded as `true` when present.
+ */
+export const VALUE_FLAGS = [
+  "file",
+  "folder",
+  "limit",
+] as const;
+
+export type ValueFlag = (typeof VALUE_FLAGS)[number];
 
 /**
  * Flags removed 2026-12-22 (Fix #23) — non-standard `ts-scan` flags:
