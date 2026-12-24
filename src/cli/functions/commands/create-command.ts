@@ -223,10 +223,16 @@ function updateCommandsTs(
 
   // 3. Command↔flag matrix — add a row before the closing `] as const;`.
   if (!content.includes(`command: "${name}"`)) {
+    const entryFor = (f: string): string =>
+      `      {\n` +
+      `        flag: "${f}",\n` +
+      `        description: "<TODO>",\n` +
+      `        required: false,\n` +
+      `      },`;
     const flagsEntries =
       flags.length > 0
-        ? flags.map((f) => `      { flag: "${f}" },`).join("\n")
-        : `      { flag: "print" },\n      { flag: "json" },\n      { flag: "save" },`;
+        ? flags.map(entryFor).join("\n")
+        : [entryFor("print"), entryFor("json"), entryFor("save")].join("\n");
     const row =
       `  {\n` +
       `    command: "${name}",\n` +
