@@ -14,7 +14,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Ubah kedua handler menjadi `argv: readonly string[]`, panggil `parseAiInitArgs` / `parseAiTestArgs` yang sudah ada, kembalikan `ExitCode.USAGE` untuk flag tak dikenal, lalu pakai nilai hasil parse.
   - **If we skip it:** Kedua perintah AI tidak bisa dipakai dari command line.
 
-- [ ] **2. `--version` mencetak help, dan `--version <command>` menjalankan command** — [src/cli/index.ts](E:/zhi/zhi-cli/src/cli/index.ts:38), [src/ai/index.ts](E:/zhi/zhi-cli/src/ai/index.ts:79)
+- [x] **2. `--version` mencetak help, dan `--version <command>` menjalankan command** — [src/cli/index.ts](E:/zhi/zhi-cli/src/cli/index.ts:38), [src/ai/index.ts](E:/zhi/zhi-cli/src/ai/index.ts:79)
   - **What this is:** Dispatcher mencari subcommand dari argumen pertama yang tidak diawali `-`. Flag yang muncul sebelum command dipisahkan lebih dulu.
   - **Problem:** `zhi-cli --version` dan `zhi-ai --version` sama-sama masuk cabang “tanpa subcommand” dan mencetak help global. Cabang `case "version"` tidak pernah tercapai untuk `--version`, dan `globalFlags.command === "version"` tidak pernah dicek.
   - **Fix:** Setelah `parseFlags(globalArgs)`, tangani `globalFlags.command === "version"` dan `"help"` sebelum `switch (subcommand)`. Lakukan hal yang sama di `zhi-ai`.

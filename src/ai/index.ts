@@ -81,6 +81,11 @@ async function main(): Promise<number> {
   if (globalArgs.includes("--help") || globalArgs.includes("-h")) {
     return handleAiHelpCommand(action === undefined ? [] : [action, ...actionArgs]);
   }
+  // Global `--version` / `-v` wins even when an action follows.
+  if (globalArgs.includes("--version") || globalArgs.includes("-v")) {
+    console.log("zhi-ai (development build)");
+    return 0;
+  }
 
   switch (action) {
     case undefined:
@@ -92,7 +97,8 @@ async function main(): Promise<number> {
     case "-h":
       return handleAiHelpCommand([]);
     case "version":
-    case "--version": {
+    case "--version":
+    case "-v": {
       console.log("zhi-ai (development build)");
       return 0;
     }

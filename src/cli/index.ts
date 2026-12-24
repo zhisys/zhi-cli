@@ -52,6 +52,11 @@ async function main(): Promise<ExitCode> {
     );
     return ExitCode.USAGE;
   }
+  // Global `--version` / `-v` wins even when a command follows.
+  if (globalFlags.command === "version") {
+    console.log("zhi-cli (development build)");
+    return ExitCode.OK;
+  }
 
   switch (subcommand) {
     case undefined:
@@ -63,6 +68,7 @@ async function main(): Promise<ExitCode> {
     }
     case "version":
     case "--version":
+    case "-v":
       console.log("zhi-cli (development build)");
       return ExitCode.OK;
     default: {
