@@ -31,6 +31,18 @@ Status: BERJALAN · Service: docs/id/ai + src/ai/* + src/cli/* · Diperbarui: 20
 - `zhi-ai` handler diuji langsung via `dist/ai/...`:
   - `handleAiTest` → 6 check `ok` (llm-echo ok, deepseek-v4-flash), `PASS: 6 passed`, exit 0.
   - `handleAiInit` → 4 step `ok`, exit 0, `.zhi/ai.json` + `.output/ai-context.json` ditulis.
+- **Matrix `ai` disamakan dengan `cli`** (2026-12-24, belum commit):
+  - `src/ai/constants/shared/command-flag-matrix.ts` dibuat —
+    `AI_COMMAND_FLAG_MATRIX` berbentuk `Record<AiCommandBaseName,
+    Omit<CommandFlagCombination, "command">>` (tipe diimport dari
+    `src/cli/constants/shared/commands.ts`); `src/ai/index.ts` help
+    mengikuti bentuk record; `src/ai/constants/shared/flags.ts` pakai
+    tipe `ImplementedFlag`/`ValueFlag` dari `src/cli`.
+  - `create-command` kini meng-update matrix via `updateMatrixRecord`
+    untuk KEDUA domain (`src/{cli,ai}/constants/shared/command-flag-matrix.ts`);
+    template placeholder (`commandFnPlaceholder`/`flagFnPlaceholder`/
+    `placeholder`) + doc memakai `domain` (path `src/${domain}/...`,
+    import `ExitCode` relatif benar untuk `ai`).
 - **Task 1–3 selesai** (commit `64000b4`, 2026-12-24):
   - `src/ai/constants/shared/{commands,flags,modules}.ts` dibuat —
     `AI_COMMAND_BASE_NAMES`, `AI_COMMAND_FLAG_MATRIX`,

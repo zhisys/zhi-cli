@@ -13,7 +13,7 @@
  *   2. Everything *after* the action is handed to its handler untouched
  *      (handlers parse their own args via the shared `resolverFlags`).
  *   3. Handler resolution is data-driven: `AI_COMMAND_FLAG_MATRIX`
- *      (`constants/shared/commands.js`) + `AI_MODULES`
+ *      (`constants/shared/command-flag-matrix.js`) + `AI_MODULES`
  *      (`constants/shared/modules.js`) + `AI_COMMAND_HANDLER_EXPORTS`
  *      — no per-action `case` branches in this file.
  *
@@ -22,11 +22,12 @@
 
 import process from "node:process";
 import { ExitCode } from "../cli/constants/shared/exit-codes.js";
+import type { CommandFlagEntry } from "../cli/constants/shared/commands.js";
 import {
-  AI_COMMAND_FLAG_MATRIX,
   AI_COMMAND_HANDLER_EXPORTS,
   type AiCommandBaseName,
 } from "./constants/shared/commands.js";
+import { AI_COMMAND_FLAG_MATRIX } from "./constants/shared/command-flag-matrix.js";
 import { AI_MODULES } from "./constants/shared/modules.js";
 import type { Handler } from "../cli/functions/shared/resolvers.js";
 
@@ -66,13 +67,10 @@ function resolveAiHandler(action: string): Handler | undefined {
  * (Same shape as `formatFlag` in `src/cli/index.ts`.)
  */
 function formatAiFlag(
-  entry: (typeof AI_COMMAND_FLAG_MATRIX)[number]["flags"][number],
+  flag: string,
+  entry: Omit<CommandFlagEntry, "flag">,
 ): string {
-  if (entry.flag === null) {
-    // Unavailable flag — bullet + note explaining why.
-    return `  – ${entry.note}`;
-  }
-  const label = `--${entry.flag}`;
+  const label = `--${flag}`;
   const tail =
     entry.comingFlag !== undefined
       ? `[coming: ${entry.comingFlag}]`
@@ -95,20 +93,19 @@ function printAiHelp(action?: string): void {
   ];
 
   if (action !== undefined) {
-    const combo = AI_COMMAND_FLAG_MATRIX.find(
-      (c) => c.command === action,
-    );
+    const combo = AI_COMMAND_FLAG_MATRIX[action as AiCommandBaseName];
     if (combo === undefined) {
       console.log(`No help found for action "${action}".`);
       return;
     }
-    lines.push(`zhi-ai ${combo.command} [flags]`);
+    lines.push(`zhi-ai ${action} [flags]`);
     lines.push("");
     lines.push(combo.description);
     lines.push("");
     lines.push("Flags:");
-    for (const entry of combo.flags) {
-      lines.push(formatAiFlag(entry));
+    for (const [flag, entry] of Object.entries(combo.flags)) {
+      if (entry === undefined) continue;
+      lines.push(formatAiFlag(flag, entry));
     }
     console.log(lines.join("\n"));
     return;
@@ -119,9 +116,9 @@ function printAiHelp(action?: string): void {
   lines.push("  (none)        Show this help");
   lines.push("  help          Show this help");
   lines.push("  version       Show version");
-  for (const combo of AI_COMMAND_FLAG_MATRIX) {
+  for (const [name, combo] of Object.entries(AI_COMMAND_FLAG_MATRIX)) {
     lines.push(
-      `  ${combo.command.padEnd(12)} ${combo.description}`,
+      `  ${name.padEnd(12)} ${combo.description}`,
     );
   }
 
@@ -163,7 +160,7 @@ async function main(): Promise<number> {
     default: {
       const handler = resolveAiHandler(action);
       if (handler === undefined) {
-        const known = AI_COMMAND_FLAG_MATRIX.map((c) => c.command).join("|");
+        const known = Object.keys(AI_COMMAND_FLAG_MATRIX).join("|");
         console.error(`[zhi-ai] Unknown action: "${action}"`);
         console.error(`  Usage: zhi-ai <${known}> [flags]`);
         return ExitCode.USAGE;

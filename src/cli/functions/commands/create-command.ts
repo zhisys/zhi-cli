@@ -43,17 +43,21 @@ function toExportName(name: string): string {
 // Placeholder templates
 // ---------------------------------------------------------------------------
 
-function commandFnPlaceholder(name: string): string {
+function commandFnPlaceholder(name: string, domain: string): string {
+  const exitCodePath =
+    domain === "cli"
+      ? `../../constants/shared/exit-codes.js`
+      : `../../../cli/constants/shared/exit-codes.js`;
   return (
     `/**\n` +
-    ` * ${name} — see docs/id/cli/proposals/commands/${name}.md.\n` +
+    ` * ${name} — see docs/id/${domain}/proposals/commands/${name}.md.\n` +
     ` *\n` +
     ` * Reserved placeholder. Implementation currently lives in\n` +
-    ` * src/cli/functions/commands/${name}.ts. Split out into a dedicated\n` +
+    ` * src/${domain}/functions/commands/${name}.ts. Split out into a dedicated\n` +
     ` * module when this command needs its own behaviour beyond\n` +
     ` * inline handling.\n` +
     ` */\n\n` +
-    `import { ExitCode } from "../../constants/shared/exit-codes.js";\n\n` +
+    `import { ExitCode } from "${exitCodePath}";\n\n` +
     `export async function ${toExportName(name)}(\n` +
     `  argv: readonly string[],\n` +
     `): Promise<ExitCode> {\n` +
@@ -62,19 +66,24 @@ function commandFnPlaceholder(name: string): string {
   );
 }
 
-function placeholder(name: string, kind: "constants" | "types"): string {
+function placeholder(
+  name: string,
+  kind: "constants" | "types",
+  domain: string,
+): string {
   return (
     `/**\n` +
     ` * ${kind} module for ${name} — reserved placeholder\n` +
-    ` * (docs/id/cli/proposals/src-structure.md §2).\n` +
+    ` * (docs/id/${domain}/proposals/src-structure.md §2).\n` +
     ` */\n\n` +
     `export {};\n`
   );
 }
 
 
-function commandDocPlaceholder(name: string): string {
-  return `# Proposal: \`zhi ${name}\`\n\n> Status: **PROPOSAL** — belum diimplementasikan.\n`;
+function commandDocPlaceholder(name: string, domain: string): string {
+  const bin = domain === "cli" ? "zhi-cli" : "zhi-ai";
+  return `# Proposal: \`${bin} ${name}\`\n\n> Status: **PROPOSAL** — belum diimplementasikan.\n`;
 }
 
 // ---------------------------------------------------------------------------
@@ -135,10 +144,11 @@ function findIndent(content: string, start: number, end: number): string {
  * Resolves the on-disk commands registry path for a domain.
  *
  * `cli` → `src/cli/constants/shared/commands.ts`
- * (arrays: `COMMAND_BASE_NAMES` / `COMMAND_HANDLER_EXPORTS` / `COMMAND_FLAG_MATRIX`).
+ * (arrays: `COMMAND_BASE_NAMES` / `COMMAND_HANDLER_EXPORTS`).
  * `ai`  → `src/ai/constants/shared/commands.ts`
- * (arrays: `AI_COMMAND_BASE_NAMES` / `AI_COMMAND_HANDLER_EXPORTS` /
- *  `AI_COMMAND_FLAG_MATRIX` — same shapes, only the names differ).
+ * (arrays: `AI_COMMAND_BASE_NAMES` / `AI_COMMAND_HANDLER_EXPORTS` — same
+ *  shapes, only the names differ). The command↔flag matrix is NOT here —
+ *  it lives in `command-flag-matrix.ts` for both domains.
  *
  * Returns `undefined` for a domain with no registry file — the scaffolded
  * placeholder modules are still created; only the registry update is skipped.
@@ -159,6 +169,38 @@ function commandBaseNamesArray(domain: string): string {
   return domain === "ai" ? "AI_COMMAND_BASE_NAMES" : "COMMAND_BASE_NAMES";
 }
 
+/**
+ * Whether `name` already appears in the domain's on-disk command
+ * base-name array (`src/{domain}/constants/shared/commands.ts`).
+ * The on-disk registry is the source of truth (a previous scaffold run
+ * may have edited it without a rebuild), same policy as
+ * `isFlagRegisteredOnDisk` in `create-flag.ts`.
+ */
+function isCommandRegisteredOnDisk(
+  root: string,
+  name: string,
+  domain: string,
+): boolean {
+  const rel = commandsRegistryRelPath(domain);
+  if (rel === undefined) return false;
+  let content: string;
+  try {
+    content = fs.readFileSync(path.join(root, rel), "utf8");
+  } catch {
+    return false;
+  }
+  const baseArr = commandBaseNamesArray(domain);
+  const arrStart = content.indexOf(`export const ${baseArr} = [`);
+  if (arrStart === -1) return false;
+  const arrEnd = content.indexOf("] as const;", arrStart);
+  if (arrEnd === -1) return false;
+  const block = content.slice(arrStart, arrEnd);
+  const entry = JSON.stringify(name);
+  return block
+    .split("\n")
+    .some((line) => line.trim() === `${entry},` || line.trim() === entry);
+}
+
 /** Array-literal name for the domain's handler-export record. */
 function handlerExportsRecord(domain: string): string {
   return domain === "ai"
@@ -172,30 +214,32 @@ function commandFlagMatrixArray(domain: string): string {
 }
 
 /**
- * On-disk path of the domain's command↔flag matrix.
+ * On-disk path of the domain's command↔flag matrix module.
  *
- * `cli` lives in its own module (`command-flag-matrix.ts`, a
- * `Record<CommandBaseName, …>`); `ai` still keeps `AI_COMMAND_FLAG_MATRIX`
- * inside `src/ai/constants/shared/commands.ts` (array of rows).
+ * Both domains keep their matrix in a dedicated `command-flag-matrix.ts`
+ * (a `Record<…BaseName, Omit<CommandFlagCombination, "command">>`):
+ * `src/cli/constants/shared/command-flag-matrix.ts` and
+ * `src/ai/constants/shared/command-flag-matrix.ts`.
  */
 function commandFlagMatrixRelPath(domain: string): string | undefined {
   switch (domain) {
     case "cli":
       return "src/cli/constants/shared/command-flag-matrix.ts";
     case "ai":
-      return "src/ai/constants/shared/commands.ts";
+      return "src/ai/constants/shared/command-flag-matrix.ts";
     default:
       return undefined;
   }
 }
 
-/** Inserts a new command row into the `cli` matrix record module. */
-function updateCliMatrixRecord(
+/** Inserts a new command row into the domain's matrix record module. */
+function updateMatrixRecord(
   root: string,
   name: string,
   flags: readonly string[],
+  domain: string,
 ): string | undefined {
-  const rel = commandFlagMatrixRelPath("cli");
+  const rel = commandFlagMatrixRelPath(domain);
   if (rel === undefined) return undefined;
   const abs = path.join(root, rel);
   let content: string;
@@ -222,11 +266,12 @@ function updateCliMatrixRecord(
     `    },\n` +
     `  },\n`;
 
-  const matrixStart = content.indexOf("export const COMMAND_FLAG_MATRIX");
-  if (matrixStart === -1) throw new Error("COMMAND_FLAG_MATRIX not found");
+  const matrixArr = commandFlagMatrixArray(domain);
+  const matrixStart = content.indexOf(`export const ${matrixArr}`);
+  if (matrixStart === -1) throw new Error(`${matrixArr} not found`);
   const matrixEnd = content.lastIndexOf("};");
   if (matrixEnd === -1 || matrixEnd < matrixStart) {
-    throw new Error("COMMAND_FLAG_MATRIX closing brace not found");
+    throw new Error(`${matrixArr} closing brace not found`);
   }
   content =
     content.slice(0, matrixEnd) +
@@ -254,7 +299,6 @@ function updateCommandsTs(
 
   const baseArr = commandBaseNamesArray(domain);
   const exportsRec = handlerExportsRecord(domain);
-  const matrixArr = commandFlagMatrixArray(domain);
 
   // 1. Base-name array — insert the base name just before the closing
   //    `] as const;`, matching the indentation of the last non-empty element.
@@ -285,40 +329,9 @@ function updateCommandsTs(
       content.slice(recEnd);
   }
 
-  // 3. Command↔flag matrix — the `cli` matrix lives in its own module
-  //    (`command-flag-matrix.ts`, a `Record<CommandBaseName, …>`), so it is
-  //    updated separately. `ai` still uses the array form inside commands.ts.
-  if (domain !== "cli" && !content.includes(`command: "${name}"`)) {
-    const entryFor = (f: string): string =>
-      `      {\n` +
-      `        flag: "${f}",\n` +
-      `        description: "<TODO>",\n` +
-      `      },`;
-    const flagsEntries =
-      flags.length > 0
-        ? flags.map(entryFor).join("\n")
-        : [entryFor("print"), entryFor("json"), entryFor("save")].join("\n");
-    const row =
-      `  {\n` +
-      `    command: "${name}",\n` +
-      `    description: "<TODO>",\n` +
-      `    flags: [\n` +
-      `${flagsEntries}\n` +
-      `    ],\n` +
-      `  },\n`;
-    // Find the matrix's own block, then its last `},` before `] as const;`.
-    const matrixStart = content.indexOf(`export const ${matrixArr}`);
-    if (matrixStart === -1) throw new Error(`${matrixArr} not found`);
-    const matrixEnd = content.indexOf("] as const;", matrixStart);
-    if (matrixEnd === -1) throw new Error(`${matrixArr} closing not found`);
-    const lastRowEnd = content.lastIndexOf("},", matrixEnd);
-    if (lastRowEnd === -1) throw new Error("no existing matrix row found");
-    content =
-      content.slice(0, lastRowEnd + 2) +
-      "\n" +
-      row +
-      content.slice(lastRowEnd + 2);
-  }
+  // 3. Command↔flag matrix — lives in its own module for BOTH domains
+  //    (`command-flag-matrix.ts`, a `Record<…BaseName, …>`), so it is
+  //    updated separately by `updateMatrixRecord`.
 
   fs.writeFileSync(abs, content, "utf8");
   return rel;
@@ -409,14 +422,6 @@ export async function handleCreateCommand(
     return ExitCode.USAGE;
   }
 
-  // Already registered?
-  if ((COMMAND_BASE_NAMES as readonly string[]).includes(name)) {
-    console.error(
-      `[zhi create-command] Command "${name}" is already registered in COMMAND_BASE_NAMES — nothing to scaffold.`,
-    );
-    return ExitCode.FAIL;
-  }
-
   // --domain required (domain.md §2 #2, #3: value-taking, no default → USAGE)
   const domain = flags.domain;
   if (domain === undefined) {
@@ -445,6 +450,21 @@ export async function handleCreateCommand(
     return ExitCode.FAIL;
   }
 
+  // Already registered in the target domain's command base-name list?
+  // Checked on disk (the on-disk registry is the source of truth, same
+  // policy as `create-flag`) plus the compile-time `cli` list.
+  if (
+    (domain === "cli" &&
+      (COMMAND_BASE_NAMES as readonly string[]).includes(name)) ||
+    isCommandRegisteredOnDisk(root, name, domain)
+  ) {
+    const arr = commandBaseNamesArray(domain);
+    console.error(
+      `[zhi create-command] Command "${name}" is already registered in ${arr} — nothing to scaffold.`,
+    );
+    return ExitCode.FAIL;
+  }
+
   const created: string[] = [];
   const skipped: string[] = [];
   const updated: string[] = [];
@@ -452,13 +472,13 @@ export async function handleCreateCommand(
 
   // 1. Three command placeholders — error if they already exist
   //    (proposal §2 #9: an existing target file → exit 1).
-  // Domain path substitution (domain.md §3.2): registry update
-  // (updateCommandsTs) still targets `src/cli/constants/shared/*` for ALL
-  // domains (domain.md §2 #7).
+  // Registry updates target the scaffolded domain's own files:
+  // `src/{domain}/constants/shared/commands.ts` (base names + handler
+  // exports) and `src/{domain}/constants/shared/command-flag-matrix.ts`.
   const files: Array<[string, string]> = [
-    [`src/${domain}/functions/commands/${name}.ts`, commandFnPlaceholder(name)],
-    [`src/${domain}/constants/commands/${name}.ts`, placeholder(name, "constants")],
-    [`src/${domain}/types/commands/${name}.ts`,     placeholder(name, "types")],
+    [`src/${domain}/functions/commands/${name}.ts`, commandFnPlaceholder(name, domain)],
+    [`src/${domain}/constants/commands/${name}.ts`, placeholder(name, "constants", domain)],
+    [`src/${domain}/types/commands/${name}.ts`,     placeholder(name, "types", domain)],
   ];
   for (const [rel, content] of files) {
     const abs = path.join(root, rel);
@@ -479,7 +499,7 @@ export async function handleCreateCommand(
   //    wrote one (never overwrite a hand-edited doc).
   if (error === undefined) {
     const docRel = `docs/id/${domain}/proposals/commands/${name}.md`;
-    const result = writeFile(root, docRel, commandDocPlaceholder(name));
+    const result = writeFile(root, docRel, commandDocPlaceholder(name, domain));
     if (result.status === "error") {
       error = result.detail;
     } else if (result.status === "created") {
@@ -495,9 +515,9 @@ export async function handleCreateCommand(
     if (rel !== undefined) updated.push(rel);
   }
 
-  // 3b. Update the cli command↔flag matrix module (`command-flag-matrix.ts`).
-  if (error === undefined && domain === "cli") {
-    const rel = updateCliMatrixRecord(root, name, []);
+  // 3b. Update the domain's command↔flag matrix module (`command-flag-matrix.ts`).
+  if (error === undefined) {
+    const rel = updateMatrixRecord(root, name, [], domain);
     if (rel !== undefined) updated.push(rel);
   }
 

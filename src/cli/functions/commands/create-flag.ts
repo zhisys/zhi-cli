@@ -36,13 +36,13 @@ const NAME_RE = /^[a-z][a-z0-9-]{0,63}$/;
 // Placeholder templates
 // ---------------------------------------------------------------------------
 
-function flagFnPlaceholder(flag: string): string {
+function flagFnPlaceholder(flag: string, domain: string): string {
   return (
     `/**\n` +
-    ` * ${flag} flag — see docs/id/cli/proposals/flags/${flag}.md.\n` +
+    ` * ${flag} flag — see docs/id/${domain}/proposals/flags/${flag}.md.\n` +
     ` *\n` +
     ` * Reserved placeholder. Implementation currently lives in\n` +
-    ` * src/cli/functions/flags/${flag}.ts. Split out into a dedicated\n` +
+    ` * src/${domain}/functions/flags/${flag}.ts. Split out into a dedicated\n` +
     ` * module when this flag needs its own behaviour beyond inline\n` +
     ` * handling.\n` +
     ` */\n\n` +
@@ -50,11 +50,15 @@ function flagFnPlaceholder(flag: string): string {
   );
 }
 
-function flagPlaceholder(flag: string, kind: "constants" | "types"): string {
+function flagPlaceholder(
+  flag: string,
+  kind: "constants" | "types",
+  domain: string,
+): string {
   return (
     `/**\n` +
     ` * ${kind} module for the ${flag} flag — reserved placeholder\n` +
-    ` * (docs/id/cli/proposals/src-structure.md §2).\n` +
+    ` * (docs/id/${domain}/proposals/src-structure.md §2).\n` +
     ` */\n\n` +
     `export {};\n`
   );
@@ -383,12 +387,16 @@ export async function handleCreateFlag(
   // without a rebuild. Checked BEFORE any file write — a second run of
   // the same command exits 0 without touching anything.
   const registered =
-    (IMPLEMENTED_FLAGS as readonly string[]).includes(name) ||
-    (COMING_FLAGS as readonly { flag: string }[]).some((entry) => entry.flag === name) ||
+    (domain === "cli" &&
+      ((IMPLEMENTED_FLAGS as readonly string[]).includes(name) ||
+        (COMING_FLAGS as readonly { flag: string }[]).some(
+          (entry) => entry.flag === name,
+        ))) ||
     isFlagRegisteredOnDisk(root, name, domain);
   if (registered) {
+    const arr = flagsArrayName(domain);
     console.log(
-      `flag "${name}" is already registered in IMPLEMENTED_FLAGS/COMING_FLAGS — nothing to do`,
+      `flag "${name}" is already registered in ${arr} — nothing to do`,
     );
     return ExitCode.OK;
   }
@@ -400,13 +408,13 @@ export async function handleCreateFlag(
 
   // 1. Three flag placeholders + proposal doc. An existing placeholder
   //    file is SKIPPED (same policy as create-command & health --fix).
-  // Domain path substitution (domain.md §3.2): `cli` → `cli`, `ai` → `ai`.
-  // Registry update (updateFlagsTs) still targets `src/cli/constants/shared/*`
-  // for ALL domains (domain.md §2 #7).
+  // Registry update targets the scaffolded domain's own
+  // `src/{domain}/constants/shared/flags.ts` (`IMPLEMENTED_FLAGS` for
+  // `cli`, `AI_IMPLEMENTED_FLAGS` for `ai`).
   const files: Array<[string, string]> = [
-    [`src/${domain}/functions/flags/${name}.ts`,  flagFnPlaceholder(name)],
-    [`src/${domain}/constants/flags/${name}.ts`,   flagPlaceholder(name, "constants")],
-    [`src/${domain}/types/flags/${name}.ts`,       flagPlaceholder(name, "types")],
+    [`src/${domain}/functions/flags/${name}.ts`,  flagFnPlaceholder(name, domain)],
+    [`src/${domain}/constants/flags/${name}.ts`,   flagPlaceholder(name, "constants", domain)],
+    [`src/${domain}/types/flags/${name}.ts`,       flagPlaceholder(name, "types", domain)],
     [`docs/id/${domain}/proposals/flags/${name}.md`, flagDocPlaceholder(name)],
   ];
   for (const [rel, content] of files) {
