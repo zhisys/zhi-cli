@@ -31,6 +31,7 @@ export const IMPLEMENTED_FLAGS = [
   "json",
   "name",
   "domain",
+  "help",
 ] as const;
 
 export type ImplementedFlag = (typeof IMPLEMENTED_FLAGS)[number];

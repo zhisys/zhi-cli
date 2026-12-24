@@ -15,6 +15,16 @@ Status: BERJALAN · Service: docs/id/ai + src/ai/* + src/cli/* · Diperbarui: 20
   (action posisi, bukan subcommand nested).
 
 ## Status terakhir (terbukti, 2026-12-24)
+- **Help flag modul (Fix #49, 2026-12-24)**: `src/ai/functions/flags/help.ts`
+  (`handleAiHelpCommand` / `handleAiHelpFlag`) mendelegasikan format ke
+  master `src/cli/functions/shared/help.ts` (`generateCommandHelp` /
+  `generateFlagHelp` + `AI_HELP_OPTIONS` di
+  `src/ai/constants/flags/help.ts`). `zhi-ai <action> --help|-h` sekarang
+  mencetak bantuan dan **skip aksi** (handler tidak dipanggil), exit 0.
+  Sebelumnya `zhi-ai init --help` memanggil `handleAiInit` dengan argumen
+  salah. Verifikasi: `--help`/`help init`/`init --help`/`test --help` ok,
+  `.zhi/ai.json` + `.output/ai-context.json` tidak berubah (mtime sama),
+  `bogus --help` → exit 2 USAGE.
 - **Folder `src/ai/` dibuat** dengan pola `src/cli/*`:
   - `functions/commands/{init,test}.ts` — `handleAiInit`, `handleAiTest` + parser
     `parseAi*Args` (via `resolverFlags` dari `src/cli`).

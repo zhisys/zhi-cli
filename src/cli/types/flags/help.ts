@@ -1,10 +1,15 @@
 /**
- * help flag — see docs/id/cli/proposals/flags/help.md.
- *
- * Reserved placeholder. Implementation currently lives in
- * src/cli/index.ts (printHelp). Split out into a dedicated
- * module when this flag needs its own behaviour beyond inline
- * handling.
+ * Types for the `help` flag — see docs/id/cli/proposals/flags/help.md.
+ * Type-only module: no runtime values.
  */
 
-export {};
+/**
+ * Parsed arguments of `zhi-cli help ...`:
+ * - `command` — optional command name (`help ts-scan`)
+ * - `flags` — flag names without leading dashes (`help --folder`,
+ *   `help ts-scan --file`)
+ */
+export interface HelpRequest {
+  readonly command?: string;
+  readonly flags: readonly string[];
+}

@@ -1,11 +1,18 @@
 # Proposal: `--help` / `-h` — Tampilkan Bantuan
 
-> Status: **TERIMPLEMENTASI v1 (global-only)** — `zhi --help`, `zhi -h`,
-> `zhi help`, dan `zhi help <command>` live di `src/cli/index.ts`.
-> `zhi <command> --help` **belum** diimplementasikan di parser subcommand;
-> saat ini menghasilkan "Unknown option" error (exit 2 USAGE).
+> Status: **TERIMPLEMENTASI v2** (2026-12-24, Fix #48–#49) — master
+> generator `src/cli/functions/shared/help.ts`, flag module
+> `src/cli/functions/flags/help.ts` (dipakai `src/ai/functions/flags/help.ts`
+> dengan `AI_HELP_OPTIONS`), dan gate di `src/cli/index.ts` /
+> `src/ai/index.ts`.
 >
-> Dibuat: 2026-12-22.
+> Live: `zhi-cli` / `--help` / `-h` / `help` / `help <command>` /
+> `help --<flag>` / `help <command> --<flag>` / `--help <command>` /
+> `<command> --help` / `<command> -h` — semuanya hanya mencetak bantuan
+> lalu **skip aksi** command (exit 0, handler tidak dijalankan).
+> Sama untuk `zhi-ai` (`init --help`, `help test`, `help --folder`, …).
+>
+> Dibuat: 2026-12-22. Diperbarui: 2026-12-24.
 
 ## 1. Konteks
 

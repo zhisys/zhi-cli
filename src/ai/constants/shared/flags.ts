@@ -34,6 +34,7 @@ export const AI_IMPLEMENTED_FLAGS: readonly ImplementedFlag[] = [
   "json",
   "print",
   "save",
+  "help",
 ];
 
 // ---------------------------------------------------------------------------

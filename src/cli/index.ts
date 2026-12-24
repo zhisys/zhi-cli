@@ -18,15 +18,13 @@
  */
 
 import process from "node:process";
-import {
-  COMMAND_FLAG_MATRIX,
-} from "./constants/shared/command-flag-matrix.js";
-import type { CommandBaseName } from "./constants/shared/commands.js";
-import type { FlagBaseName } from "./constants/shared/flags.js";
-import type { CommandFlagEntry } from "./types/shared/command-flag.js";
 import { ExitCode } from "./constants/shared/exit-codes.js";
 import { resolveHandler } from "./functions/shared/resolvers.js";
 import { parseFlags } from "./functions/shared/parse-flags.js";
+import {
+  handleHelpCommand,
+  handleHelpFlag,
+} from "./functions/flags/help.js";
 import { appendLog } from "./functions/commands/log.js";
 
 // ---------------------------------------------------------------------------
@@ -57,100 +55,34 @@ async function main(): Promise<ExitCode> {
 
   switch (subcommand) {
     case undefined:
-      printHelp();
-      return ExitCode.OK;
+      return handleHelpCommand([]);
     case "help":
     case "--help":
     case "-h": {
-      const sub = subcommand === "help" ? subcommandArgs[0] : undefined;
-      printHelp(sub);
-      return ExitCode.OK;
+      return handleHelpCommand(subcommand === "help" ? subcommandArgs : []);
     }
     case "version":
     case "--version":
       console.log("zhi-cli (development build)");
       return ExitCode.OK;
     default: {
-      if (subcommand === undefined) {
-        printHelp();
-        return ExitCode.OK;
+      // `zhi-cli --help <command>` — global --help before the subcommand.
+      if (globalFlags.command === "help") {
+        return handleHelpCommand([subcommand, ...subcommandArgs]);
       }
       const handler = resolveHandler(subcommand);
       if (handler === undefined) {
         console.error(`[zhi] Unknown command: "${subcommand}"`);
         return ExitCode.USAGE;
       }
+      // `zhi-cli <command> --help` / `zhi-cli <command> -h` — help per
+      // subcommand (help.md v2). Handled before the handler parses args so
+      // `--help` never lands in its `unknown` list.
+      const helpCode = handleHelpFlag(subcommandArgs, subcommand);
+      if (helpCode !== undefined) return helpCode;
       return handler(subcommandArgs);
     }
   }
-}
-
-function formatFlag(
-  flag: string,
-  entry: Omit<CommandFlagEntry<FlagBaseName>, "flag">,
-): string {
-  const label = `--${flag}`;
-  const tail =
-    entry.comingFlag !== undefined
-      ? `[coming: ${entry.comingFlag}]`
-      : entry.note !== undefined
-        ? entry.note
-        : "";
-  return tail ? `  ${label}  ${tail}` : `  ${label}`;
-}
-
-/**
- * Print help. When `command` is given, show only that command's flag
- * details; otherwise list every command (no flags).
- */
-function printHelp(command?: string): void {
-  const lines: string[] = [
-    "zhi-cli — Zhi System CLI",
-    "",
-    "Usage:",
-    "  zhi-cli <command> [options]",
-  ];
-
-  if (command !== undefined) {
-    const combo =
-      COMMAND_FLAG_MATRIX[command as CommandBaseName];
-    if (combo === undefined) {
-      console.log(`No help found for command "${command}".`);
-      return;
-    }
-    lines.push(`zhi-cli ${displayKey(command)} [options]`);
-    lines.push("");
-    lines.push(combo.description);
-    lines.push("");
-    lines.push("Flags:");
-    for (const [flag, entry] of Object.entries(combo.flags)) {
-      if (entry === undefined) continue;
-      lines.push(formatFlag(flag, entry));
-    }
-    console.log(lines.join("\n"));
-    return;
-  }
-
-  lines.push("");
-  lines.push("Commands:");
-  lines.push("  (none)        Show this help");
-  lines.push("  help          Show this help");
-  lines.push("  version       Show version");
-
-  for (const [name, combo] of Object.entries(COMMAND_FLAG_MATRIX)) {
-    lines.push(`  ${displayKey(name).padEnd(16)} ${combo.description}`);
-  }
-
-  console.log(lines.join("\n"));
-}
-
-/**
- * Pass through the subcommand name for help output. Since Fix #18,
- * the CLI subcommand name matches the module base name directly
- * (`ts-scan`, `ts-functions`) — no mapping needed.
- */
-function displayKey(command: string): string {
-  return command;
 }
 
 // ---------------------------------------------------------------------------

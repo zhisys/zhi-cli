@@ -22,8 +22,6 @@
 
 import process from "node:process";
 import { ExitCode } from "../cli/constants/shared/exit-codes.js";
-import type { CommandFlagEntry } from "../cli/types/shared/command-flag.js";
-import type { AiFlagBaseName } from "./constants/shared/flags.js";
 import {
   AI_COMMAND_HANDLER_EXPORTS,
   type AiCommandBaseName,
@@ -31,6 +29,10 @@ import {
 import { AI_COMMAND_FLAG_MATRIX } from "./constants/shared/command-flag-matrix.js";
 import { AI_MODULES } from "./constants/shared/modules.js";
 import type { Handler } from "../cli/functions/shared/resolvers.js";
+import {
+  handleAiHelpCommand,
+  handleAiHelpFlag,
+} from "./functions/flags/help.js";
 
 // ---------------------------------------------------------------------------
 // Handler resolution (data-driven; mirror of `resolveHandler` in
@@ -60,73 +62,6 @@ function resolveAiHandler(action: string): Handler | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// Help (driven by `AI_COMMAND_FLAG_MATRIX`)
-// ---------------------------------------------------------------------------
-
-/**
- * Format one flag entry of `AI_COMMAND_FLAG_MATRIX` for help output.
- * (Same shape as `formatFlag` in `src/cli/index.ts`.)
- */
-function formatAiFlag(
-  flag: string,
-  entry: Omit<CommandFlagEntry<AiFlagBaseName>, "flag">,
-): string {
-  const label = `--${flag}`;
-  const tail =
-    entry.comingFlag !== undefined
-      ? `[coming: ${entry.comingFlag}]`
-      : entry.note !== undefined
-        ? entry.note
-        : "";
-  return tail ? `  ${label}  ${tail}` : `  ${label}`;
-}
-
-/**
- * Print help. When `action` is given, show only that action's flag
- * details (from `AI_COMMAND_FLAG_MATRIX`); otherwise list every action.
- */
-function printAiHelp(action?: string): void {
-  const lines: string[] = [
-    "zhi-ai — Zhi AI Domain CLI (@zhisystem/zhi-ai)",
-    "",
-    "Usage:",
-    "  zhi-ai <action> [flags]",
-  ];
-
-  if (action !== undefined) {
-    const combo = AI_COMMAND_FLAG_MATRIX[action as AiCommandBaseName];
-    if (combo === undefined) {
-      console.log(`No help found for action "${action}".`);
-      return;
-    }
-    lines.push(`zhi-ai ${action} [flags]`);
-    lines.push("");
-    lines.push(combo.description);
-    lines.push("");
-    lines.push("Flags:");
-    for (const [flag, entry] of Object.entries(combo.flags)) {
-      if (entry === undefined) continue;
-      lines.push(formatAiFlag(flag, entry));
-    }
-    console.log(lines.join("\n"));
-    return;
-  }
-
-  lines.push("");
-  lines.push("Actions:");
-  lines.push("  (none)        Show this help");
-  lines.push("  help          Show this help");
-  lines.push("  version       Show version");
-  for (const [name, combo] of Object.entries(AI_COMMAND_FLAG_MATRIX)) {
-    lines.push(
-      `  ${name.padEnd(12)} ${combo.description}`,
-    );
-  }
-
-  console.log(lines.join("\n"));
-}
-
-// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -142,17 +77,13 @@ async function main(): Promise<number> {
 
   switch (action) {
     case undefined:
-      printAiHelp(undefined);
-      return 0;
+      return handleAiHelpCommand([]);
     case "help": {
-      const sub = actionArgs[0] as string | undefined;
-      printAiHelp(sub);
-      return 0;
+      return handleAiHelpCommand(actionArgs);
     }
     case "--help":
     case "-h":
-      printAiHelp(undefined);
-      return 0;
+      return handleAiHelpCommand([]);
     case "version":
     case "--version": {
       console.log("zhi-ai (development build)");
@@ -166,6 +97,9 @@ async function main(): Promise<number> {
         console.error(`  Usage: zhi-ai <${known}> [flags]`);
         return ExitCode.USAGE;
       }
+      // `zhi-ai <action> --help` / `-h` — print usage and skip the action.
+      const helpCode = handleAiHelpFlag(actionArgs, action);
+      if (helpCode !== undefined) return helpCode;
       const code = await handler(actionArgs);
       return code;
     }
