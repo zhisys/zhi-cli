@@ -120,7 +120,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Hapus `zod` dari dependencies, hapus parser tak terpakai, import konstanta gitignore bersama, dan buat `zhi-ai` memakai resolver yang sama.
   - **If we skip it:** Codebase tetap lebih besar dan salinan berulang bisa menyimpang seiring waktu.
 
-- [ ] **19. Dua symbol extractor berbeda pendapat soal arrow dan default export** — [src/cli/functions/commands/ts-scan.ts](E:/zhi/zhi-cli/src/cli/functions/commands/ts-scan.ts:278)
+- [x] **19. Dua symbol extractor berbeda pendapat soal arrow dan default export** — [src/cli/functions/commands/ts-scan.ts](E:/zhi/zhi-cli/src/cli/functions/commands/ts-scan.ts:278)
   - **What this is:** `ts-scan` dan `ts-functions` masing-masing memakai regex sendiri untuk menemukan kode mirip function.
   - **Problem:** `ts-scan` melewatkan arrow satu parameter seperti `const f = x => ...` dan `export default function`, sementara `audit-rules` mencocokkan bentuk arrow. `ts-scan` jadi melaporkan lebih sedikit symbol daripada yang dipahami audit.
   - **Fix:** Ekstrak satu pencari symbol bersama dan pakai di kedua tempat, atau selaraskan pola arrow dan default-export.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 

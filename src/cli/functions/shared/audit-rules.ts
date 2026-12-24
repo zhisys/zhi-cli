@@ -196,7 +196,7 @@ export function extractFunctions(content: string): FunctionScope[] {
   // keep matches on a single line. A newline inside the matched text
   // makes `startLine` off by one — but those lines cannot be the
   // top-level declaration lines the rule targets, so it is safe.
-  const re = /^(?:export\s+)?(?:(async)\s+)?(?:function\s+([A-Za-z_$][\w$]*)\s*\(|const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:(async)\s+)?\([^)\n]*\)\s*=>|const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:(async)\s+)?[A-Za-z_$][\w$]*\s*=>)/gm;
+  const re = /^(?:export\s+(?:default\s+)?)?(?:(async)\s+)?(?:function\s+([A-Za-z_$][\w$]*)\s*\(|const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:(async)\s+)?\([^)\n]*\)\s*=>|const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:(async)\s+)?[A-Za-z_$][\w$]*\s*=>)/gm;
   const out: FunctionScope[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(content)) !== null) {
@@ -238,6 +238,8 @@ function findFunctionEnd(lines: string[], startLine: number): number {
         if (started && depth === 0) return i + 1;
       }
     }
+    // Expression-body arrow (`const f = x => x + 1;`): no block, ends at `;`.
+    if (!started && depth === 0 && text.includes(";")) return i + 1;
   }
   return lines.length; // fall back to EOF when unbalanced
 }

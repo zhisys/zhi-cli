@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { auditFile, extractFunctions } from "../dist/cli/functions/shared/audit-rules.js";
+import { extractSymbols } from "../dist/cli/functions/commands/ts-scan.js";
 import { parseFlags } from "../dist/cli/functions/shared/parse-flags.js";
 import { resolverFlags } from "../dist/cli/functions/shared/resolvers.js";
 import { runInit } from "../dist/cli/functions/commands/init.js";
@@ -83,6 +84,26 @@ test("resolverFlags: explicit empty value is rejected, bare flag keeps default",
   assert.equal(resolverFlags(["--folder"]).values.folder, "src");
   assert.equal(resolverFlags(["--folder", "lib"]).values.folder, "lib");
   assert.equal(resolverFlags(["--folder", "lib"]).unknown.length, 0);
+});
+
+test("extractSymbols agrees with extractFunctions on arrows and default exports", () => {
+  const src = [
+    "export default function main() {",
+    "  return 1;",
+    "}",
+    "export const one = x => x;",
+    "const two = (a) => {",
+    "  return a;",
+    "};",
+  ].join("\n");
+  const functions = extractSymbols(src, "src/x.ts").functions ?? [];
+  const names = (fns) => fns.map((f) => [f.name, f.startLine, f.endLine, !!f.isArrow]);
+  assert.deepEqual(names(functions), [
+    ["main", 1, 3, false],
+    ["one", 4, 4, true],
+    ["two", 5, 7, true],
+  ]);
+  assert.deepEqual(names(extractFunctions(src)), names(functions));
 });
 
 test("runInit: missing gitignore patterns land inside the zhi block", () => {

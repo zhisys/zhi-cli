@@ -297,12 +297,12 @@ export function extractSymbols(
   for (let idx = 0; idx < lines.length; idx++) {
     const line = lines[idx] ?? "";
     const startLine = idx + 1; // 1-based
-    const isExported = line.startsWith("export");
+    const isExported = /^export\b/.test(line);
 
     // --- Function declarations: `function nama(` /
-    //     `export async function nama(` (§4.2 rule a) ---
+    //     `export [default] async function nama(` (§4.2 rule a) ---
     const fnMatch =
-      /^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/.exec(line);
+      /^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*\(/.exec(line);
     if (fnMatch !== null) {
       const endLine = findBlockEnd(lines, startLine);
       functions.push({
@@ -320,7 +320,7 @@ export function extractSymbols(
     //     The annotation group is deliberately omitted: `async` before
     //     `(…)` would otherwise be swallowed as a type annotation.
     const arrowMatch =
-      /^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?\(.*\)\s*=>/.exec(
+      /^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:async\s+)?(?:\(.*\)|[A-Za-z_$][\w$]*)\s*=>/.exec(
         line,
       );
     if (arrowMatch !== null) {
@@ -369,7 +369,7 @@ export function extractSymbols(
     //     The trailing `*?` is lazy so the match stops at the first
     //     unambiguous `=` sign rather than running past it.
     const constMatch =
-      /^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::\s*([A-Za-z_$][\w$<>.&()\[\],:"' ]*?))?\s*=/
+      /^(?:export\s+)?(?:declare\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::\s*([A-Za-z_$][\w$<>.&()\[\],:"' ]*?))?\s*=/
         .exec(line);
     if (constMatch !== null) {
       const name = constMatch[1] as string;
