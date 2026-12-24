@@ -64,7 +64,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Hitung titik sisip dengan hanya menelusuri baris setelah header, simpan index awal tiap baris, atau langsung sisipkan setelah pattern terakhir yang cocok di blok.
   - **If we skip it:** Menjalankan `init` pada `.gitignore` yang sudah ada bisa merusak baris yang tidak terkait.
 
-- [ ] **10. `create-command` meninggalkan file parsial saat gagal** — [src/cli/functions/commands/create-command.ts](E:/zhi/zhi-cli/src/cli/functions/commands/create-command.ts:505)
+- [x] **10. `create-command` meninggalkan file parsial saat gagal** — [src/cli/functions/commands/create-command.ts](E:/zhi/zhi-cli/src/cli/functions/commands/create-command.ts:505)
   - **What this is:** Command menulis tiga file placeholder dalam loop dan berhenti di file pertama yang sudah ada.
   - **Problem:** File yang sudah sempat ditulis tetap tertinggal di disk walaupun command keluar dengan status gagal dan update registry dilewati. Contoh: file constants sudah ada tapi file functions belum — satu file baru dibuat dan dibiarkan yatim.
   - **Fix:** Cek keberadaan semua path target sebelum menulis apa pun. Mulai loop tulis hanya kalau semua path bebas.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 

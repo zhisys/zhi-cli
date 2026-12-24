@@ -502,19 +502,22 @@ export async function handleCreateCommand(
   // `src/{domain}/constants/shared/commands.ts` (base names + handler
   // exports) and `src/{domain}/constants/shared/command-flag-matrix.ts`.
   const files = renderCommandScaffold(name, domain);
-  for (const [rel, content] of files) {
-    const abs = path.join(root, rel);
-    if (fs.existsSync(abs)) {
-      error = `${rel} already exists`;
-      break;
+  // Pre-check every target before writing anything so a failure never
+  // leaves a partial scaffold behind.
+  const existing = files.find(([rel]) => fs.existsSync(path.join(root, rel)));
+  if (existing !== undefined) {
+    error = `${existing[0]} already exists`;
+  }
+  if (error === undefined) {
+    for (const [rel, content] of files) {
+      const result = writeFile(root, rel, content);
+      if (result.status === "error") {
+        if (error === undefined) error = result.detail;
+        break;
+      }
+      if (result.status === "created") created.push(rel);
+      if (result.status === "skip")   skipped.push(rel);
     }
-    const result = writeFile(root, rel, content);
-    if (result.status === "error") {
-      if (error === undefined) error = result.detail;
-      break;
-    }
-    if (result.status === "created") created.push(rel);
-    if (result.status === "skip")   skipped.push(rel);
   }
 
   // 3. Proposal doc for the new command — skip if the user already
