@@ -22,6 +22,12 @@ import {
 import {
   IMPLEMENTED_FLAGS,
 } from "../../constants/shared/flags.js";
+import {
+  AI_COMMAND_BASE_NAMES,
+} from "../../../ai/constants/shared/commands.js";
+import {
+  AI_IMPLEMENTED_FLAGS,
+} from "../../../ai/constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { resolverFlags } from "../shared/resolvers.js";
@@ -67,6 +73,18 @@ const CATEGORIES = ["functions", "constants", "types"] as const;
  */
 export const DOMAINS: readonly string[] = ["cli", "ai"];
 
+/** Command base names per domain (single source of truth per CLI). */
+const DOMAIN_COMMANDS: Readonly<Record<string, readonly string[]>> = {
+  cli: COMMAND_BASE_NAMES,
+  ai: AI_COMMAND_BASE_NAMES,
+};
+
+/** Flag base names per domain. */
+const DOMAIN_FLAGS: Readonly<Record<string, readonly string[]>> = {
+  cli: IMPLEMENTED_FLAGS,
+  ai: AI_IMPLEMENTED_FLAGS,
+};
+
 // ---------------------------------------------------------------------------
 // Context passed to every check (keeps them pure-ish, testable)
 // ---------------------------------------------------------------------------
@@ -78,11 +96,9 @@ export interface HealthContext {
   src: string | undefined;
   /** Direct subentries of `src/` (file or directory names). */
   srcEntries: string[];
-  /** Direct subentries of `src/cli/`, or `[]` when missing. */
-  cliEntries: string[];
-  /** Files inside `src/cli/commands/` (base names without `.ts`), `[]` when missing. */
-  cliCommandFiles: string[];
-  /** Files in `src/<category>/<segment>/` keyed by `category/segment`. */
+  /** Direct subentries of `src/<domain>/` keyed by domain, `[]` when missing. */
+  domainEntries: Readonly<Record<string, string[]>>;
+  /** Files in `src/<domain>/<category>/<segment>/` keyed by `domain/category/segment`. */
   categoryFiles: Readonly<Record<string, string[]>>;
   /** All `.ts`/`.cjs`/`.cts` files under `src/`, relative POSIX paths. */
   srcFiles: string[];
@@ -90,10 +106,10 @@ export interface HealthContext {
   tsCompilerOptions: Record<string, unknown> | undefined;
   /** Parsed `package.json` (or `undefined`). */
   packageJson: Record<string, unknown> | undefined;
-  /** First line of `src/cli/index.ts` (or `undefined` when missing). */
-  cliIndexFirstLine: string | undefined;
-  /** Flag proposal base names found in `docs/id/cli/proposals/flags/`. */
-  flagProposals: string[];
+  /** First line of `src/<domain>/index.ts` keyed by domain (or `undefined`). */
+  domainIndexFirstLine: Readonly<Record<string, string | undefined>>;
+  /** Flag proposal base names per domain, from `docs/id/<domain>/proposals/flags/`. */
+  flagProposalsByDomain: Readonly<Record<string, string[]>>;
   /** Resolved import targets per source file (relative path → absolute). */
   importsByFile: ReadonlyMap<string, string[]>;
 }
@@ -275,28 +291,29 @@ export function buildHealthContext(cwd: string = process.cwd()): HealthContext {
   const src = root !== undefined ? path.join(root, "src") : undefined;
 
   const srcEntries = src !== undefined && isDir(src) ? listDir(src) : [];
-  const cliDir = src !== undefined ? path.join(src, "cli") : undefined;
-  const cliEntries =
-    cliDir !== undefined && isDir(cliDir) ? listDir(cliDir) : [];
-  const cliCommandsDir =
-    cliDir !== undefined ? path.join(cliDir, "commands") : undefined;
-  const cliCommandFiles =
-    cliCommandsDir !== undefined && isDir(cliCommandsDir)
-      ? listDir(cliCommandsDir).filter((f) => f.endsWith(".ts"))
-      : [];
 
-  // Files per category/segment (base names without extension).
+  // Direct entries of each domain folder (src/<domain>/).
+  const domainEntries: Record<string, string[]> = {};
+  for (const domain of DOMAINS) {
+    const domainDir = src !== undefined ? path.join(src, domain) : undefined;
+    domainEntries[domain] =
+      domainDir !== undefined && isDir(domainDir) ? listDir(domainDir) : [];
+  }
+
+  // Files per domain/category/segment (base names without extension).
   const categoryFiles: Record<string, string[]> = {};
   if (src !== undefined) {
-    for (const category of CATEGORIES) {
-      const catDir = path.join(src, category);
-      if (!isDir(catDir)) continue;
-      for (const segment of SEGMENT_FOLDERS) {
-        const segDir = path.join(catDir, segment);
-        if (!isDir(segDir)) continue;
-        categoryFiles[`${category}/${segment}`] = listDir(segDir)
-          .filter((f) => f.endsWith(".ts"))
-          .map(baseName);
+    for (const domain of DOMAINS) {
+      for (const category of CATEGORIES) {
+        const catDir = path.join(src, domain, category);
+        if (!isDir(catDir)) continue;
+        for (const segment of SEGMENT_FOLDERS) {
+          const segDir = path.join(catDir, segment);
+          if (!isDir(segDir)) continue;
+          categoryFiles[`${domain}/${category}/${segment}`] = listDir(segDir)
+            .filter((f) => f.endsWith(".ts"))
+            .map(baseName);
+        }
       }
     }
   }
@@ -335,27 +352,35 @@ export function buildHealthContext(cwd: string = process.cwd()): HealthContext {
     }
   }
 
-  const cliIndexFile = cliDir !== undefined ? path.join(cliDir, "index.ts") : undefined;
-  let cliIndexFirstLine: string | undefined;
-  if (cliIndexFile !== undefined && isFile(cliIndexFile)) {
-    try {
-      cliIndexFirstLine = fs.readFileSync(cliIndexFile, "utf8").split("\n")[0];
-    } catch {
-      cliIndexFirstLine = undefined;
+  // First line of src/<domain>/index.ts (shebang check).
+  const domainIndexFirstLine: Record<string, string | undefined> = {};
+  for (const domain of DOMAINS) {
+    const indexFile = src !== undefined ? path.join(src, domain, "index.ts") : undefined;
+    if (indexFile !== undefined && isFile(indexFile)) {
+      try {
+        domainIndexFirstLine[domain] = fs.readFileSync(indexFile, "utf8").split("\n")[0];
+      } catch {
+        domainIndexFirstLine[domain] = undefined;
+      }
+    } else {
+      domainIndexFirstLine[domain] = undefined;
     }
   }
 
-  // Flag proposals: docs/id/cli/proposals/flags/*.md (base names without .md).
-  const flagProposalsDir =
-    root !== undefined
-      ? path.join(root, "docs", "id", "proposals", "flags")
-      : undefined;
-  const flagProposals =
-    flagProposalsDir !== undefined && isDir(flagProposalsDir)
-      ? listDir(flagProposalsDir)
-          .filter((f) => f.endsWith(".md"))
-          .map((f) => f.replace(/\.md$/, ""))
-      : [];
+  // Flag proposals per domain: docs/id/<domain>/proposals/flags/*.md.
+  const flagProposalsByDomain: Record<string, string[]> = {};
+  for (const domain of DOMAINS) {
+    const dir =
+      root !== undefined
+        ? path.join(root, "docs", "id", domain, "proposals", "flags")
+        : undefined;
+    flagProposalsByDomain[domain] =
+      dir !== undefined && isDir(dir)
+        ? listDir(dir)
+            .filter((f) => f.endsWith(".md"))
+            .map((f) => f.replace(/\.md$/, ""))
+        : [];
+  }
 
   const tsconfig =
     root !== undefined ? readTsConfig(root) : undefined;
@@ -364,16 +389,15 @@ export function buildHealthContext(cwd: string = process.cwd()): HealthContext {
     root,
     src,
     srcEntries,
-    cliEntries,
-    cliCommandFiles: cliCommandFiles.map(baseName),
+    domainEntries,
     categoryFiles,
     srcFiles,
     tsCompilerOptions: (tsconfig?.["compilerOptions"] ?? undefined) as
       | Record<string, unknown>
       | undefined,
     packageJson: readJsonFile(root, "package.json"),
-    cliIndexFirstLine,
-    flagProposals,
+    domainIndexFirstLine,
+    flagProposalsByDomain,
     importsByFile,
   };
 }
@@ -382,36 +406,40 @@ export function buildHealthContext(cwd: string = process.cwd()): HealthContext {
 // Checks — group 3.1: Structure
 // ---------------------------------------------------------------------------
 
-function checkLayoutCli(ctx: HealthContext): HealthCheck {
+function checkLayoutDomain(
+  ctx: HealthContext,
+  domain: string,
+): HealthCheck {
   if (ctx.src === undefined) {
-    return makeCheck("layout-cli", "error", "src/ not found");
+    return makeCheck(`layout-${domain}`, "error", "src/ not found");
   }
-  const cliIndexPresent = ctx.cliEntries.includes("index.ts");
-  const commandsDirPresent = ctx.cliEntries.includes("commands");
-  if (cliIndexPresent) {
+  const entries = ctx.domainEntries[domain] ?? [];
+  if (entries.includes("index.ts")) {
     return makeCheck(
-      "layout-cli",
+      `layout-${domain}`,
       "ok",
-      "cli/index.ts present (handlers live in functions/commands/)",
+      `${domain}/index.ts present (handlers live in functions/commands/)`,
     );
   }
   return makeCheck(
-    "layout-cli",
+    `layout-${domain}`,
     "error",
-    "cli/index.ts missing",
+    `${domain}/index.ts missing`,
   );
 }
 
 function checkCategoryLayout(
   ctx: HealthContext,
+  domain: string,
   category: (typeof CATEGORIES)[number],
   id: string,
 ): HealthCheck {
-  const catDir = ctx.src !== undefined ? path.join(ctx.src, category) : undefined;
+  const catDir =
+    ctx.src !== undefined ? path.join(ctx.src, domain, category) : undefined;
   const present: string[] = [];
   const missing: string[] = [];
   for (const segment of SEGMENT_FOLDERS) {
-    if (ctx.categoryFiles[`${category}/${segment}`] !== undefined) {
+    if (ctx.categoryFiles[`${domain}/${category}/${segment}`] !== undefined) {
       present.push(segment);
     } else {
       missing.push(segment);
@@ -421,21 +449,21 @@ function checkCategoryLayout(
     return makeCheck(
       id,
       "error",
-      `${category}/ missing entirely`,
+      `${domain}/${category}/ missing entirely`,
     );
   }
   if (missing.length === 0) {
     return makeCheck(
       id,
       "ok",
-      `${category}/{${SEGMENT_FOLDERS.join(",")}} present`,
+      `${domain}/${category}/{${SEGMENT_FOLDERS.join(",")}} present`,
     );
   }
   const status: HealthStatus = missing.includes("shared") ? "error" : "warn";
   return makeCheck(
     id,
     status,
-    `${category}/ missing subfolders: ${missing.join(", ")}`,
+    `${domain}/${category}/ missing subfolders: ${missing.join(", ")}`,
   );
 }
 
@@ -487,100 +515,106 @@ function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
   const results: HealthCheck[] = [];
   // Since Fix #19: handlers live in functions/commands/ (no cli/commands/).
   // 1:1 rule: every file base name in {functions,constants,types}/commands/
-  // must be declared in COMMAND_BASE_NAMES (or allow-listed).
-  const declared = new Set<string>(COMMAND_BASE_NAMES);
+  // must be declared in its domain's command list (or allow-listed).
+  for (const domain of DOMAINS) {
+    const commandNames = DOMAIN_COMMANDS[domain] ?? [];
+    const declared = new Set<string>(commandNames);
 
-  const fnFiles = ctx.categoryFiles["functions/commands"] ?? [];
-  const fnPart = partitionQuarantined(fnFiles);
-  const fnViolations = fnPart.active.filter(
-    (name) => !declared.has(name) && !COMMAND_DOMAIN_ALLOWLIST.includes(name),
-  );
-  results.push(
-    makeCheck(
-      "cmd-1to1-fn",
-      fnViolations.length === 0 ? "ok" : "error",
-      fnViolations.length === 0 && fnPart.quarantined.length === 0
-        ? `${fnFiles.length} file(s) in functions/commands/ declared in COMMAND_BASE_NAMES`
-        : fnViolations.length === 0
-          ? `quarantined (run zhi-cli health --fix to inspect): ${fnPart.quarantined.join(", ")}`
-          : `not declared in COMMAND_BASE_NAMES: ${fnViolations.join(", ")}`,
-    ),
-  );
-  if (fnPart.quarantined.length > 0) {
+    const fnFiles = ctx.categoryFiles[`${domain}/functions/commands`] ?? [];
+    const fnPart = partitionQuarantined(fnFiles);
+    const fnViolations = fnPart.active.filter(
+      (name) => !declared.has(name) && !COMMAND_DOMAIN_ALLOWLIST.includes(name),
+    );
     results.push(
       makeCheck(
         "cmd-1to1-fn",
-        "warn",
-        `quarantined: ${fnPart.quarantined.join(", ")}`,
+        fnViolations.length === 0 ? "ok" : "error",
+        `${domain}: ${
+          fnViolations.length === 0 && fnPart.quarantined.length === 0
+            ? `${fnFiles.length} file(s) in functions/commands/ declared`
+            : fnViolations.length === 0
+              ? `quarantined (run zhi-cli health --fix to inspect): ${fnPart.quarantined.join(", ")}`
+              : `not declared: ${fnViolations.join(", ")}`
+        }`,
       ),
     );
-  }
-
-  for (const category of ["constants", "types"] as const) {
-    const files = ctx.categoryFiles[`${category}/commands`] ?? [];
-    const part = partitionQuarantined(files);
-    const violations = part.active.filter((name) => !declared.has(name));
-    const label = category === "constants" ? "const" : "types";
-    results.push(
-      makeCheck(
-        `cmd-1to1-${label}`,
-        violations.length === 0 ? "ok" : "error",
-        violations.length === 0
-          ? `${files.length} file(s) in ${category}/commands/ declared in COMMAND_BASE_NAMES`
-          : `not declared in COMMAND_BASE_NAMES: ${violations.join(", ")}`,
-      ),
-    );
-    if (part.quarantined.length > 0) {
+    if (fnPart.quarantined.length > 0) {
       results.push(
         makeCheck(
-          `cmd-1to1-${label}`,
+          "cmd-1to1-fn",
           "warn",
-          `quarantined: ${part.quarantined.join(", ")}`,
+          `${domain}: quarantined: ${fnPart.quarantined.join(", ")}`,
         ),
       );
     }
-  }
 
-  // cmd-orphan: no more cli/commands/ since Fix #19 — check is retired.
-  // (retained as ok check for clarity)
-  results.push(
-    makeCheck(
-      "cmd-orphan",
-      "ok",
-      "cli/commands/ removed — handlers live in functions/commands/ (Fix #19)",
-    ),
-  );
+    for (const category of ["constants", "types"] as const) {
+      const files = ctx.categoryFiles[`${domain}/${category}/commands`] ?? [];
+      const part = partitionQuarantined(files);
+      const violations = part.active.filter((name) => !declared.has(name));
+      const label = category === "constants" ? "const" : "types";
+      results.push(
+        makeCheck(
+          `cmd-1to1-${label}`,
+          violations.length === 0 ? "ok" : "error",
+          `${domain}: ${
+            violations.length === 0
+              ? `${files.length} file(s) in ${category}/commands/ declared`
+              : `not declared: ${violations.join(", ")}`
+          }`,
+        ),
+      );
+      if (part.quarantined.length > 0) {
+        results.push(
+          makeCheck(
+            `cmd-1to1-${label}`,
+            "warn",
+            `${domain}: quarantined: ${part.quarantined.join(", ")}`,
+          ),
+        );
+      }
+    }
 
-  // cmd-excess: files in functions/commands/ not in COMMAND_BASE_NAMES.
-  const declaredCommands = new Set<string>(COMMAND_BASE_NAMES);
-  const excessFn = fnPart.active.filter((name) => !declaredCommands.has(name));
-  results.push(
-    makeCheck(
-      "cmd-excess",
-      excessFn.length === 0 ? "ok" : "error",
-      excessFn.length === 0
-        ? "all files in functions/commands/ are declared in COMMAND_BASE_NAMES"
-        : `not in COMMAND_BASE_NAMES: ${excessFn.join(", ")} �� add to src/constants/shared/commands.ts or move to shared/`,
-    ),
-  );
-
-  // cmd-missing-*: declared commands without a module in a category.
-  for (const category of ["functions", "constants", "types"] as const) {
-    const files = ctx.categoryFiles[`${category}/commands`] ?? [];
-    const fileSet = new Set(files);
-    const missing = COMMAND_BASE_NAMES.filter((name) => !fileSet.has(name));
-    const suffix = category === "constants" ? "const" : "types";
+    // cmd-orphan: no more cli/commands/ since Fix #19 — check is retired.
+    // (retained as ok check for clarity)
     results.push(
-      ...makeChecks(
-        `cmd-missing-${category === "functions" ? "fn" : suffix}`,
-        missing.length === 0
-          ? [{ status: "ok" as HealthStatus, detail: `every command in COMMAND_BASE_NAMES has ${category}/commands/ module` }]
-          : missing.map((name) => ({
-              status: "warn" as HealthStatus,
-              detail: `${category}/commands/${name}.ts missing (declared in COMMAND_BASE_NAMES)`,
-            })),
+      makeCheck(
+        "cmd-orphan",
+        "ok",
+        `${domain}/commands/ removed — handlers live in functions/commands/ (Fix #19)`,
       ),
     );
+
+    // cmd-excess: files in functions/commands/ not declared for this domain.
+    const excessFn = fnPart.active.filter((name) => !declared.has(name));
+    results.push(
+      makeCheck(
+        "cmd-excess",
+        excessFn.length === 0 ? "ok" : "error",
+        excessFn.length === 0
+          ? `${domain}: all files in functions/commands/ are declared`
+          : `${domain}: not declared: ${excessFn.join(", ")} — add to the domain command list or move to shared/`,
+      ),
+    );
+
+    // cmd-missing-*: declared commands without a module in a category.
+    for (const category of ["functions", "constants", "types"] as const) {
+      const files = ctx.categoryFiles[`${domain}/${category}/commands`] ?? [];
+      const fileSet = new Set(files);
+      const missing = commandNames.filter((name) => !fileSet.has(name));
+      const suffix = category === "constants" ? "const" : "types";
+      results.push(
+        ...makeChecks(
+          `cmd-missing-${category === "functions" ? "fn" : suffix}`,
+          missing.length === 0
+            ? [{ status: "ok" as HealthStatus, detail: `${domain}: every declared command has ${category}/commands/ module` }]
+            : missing.map((name) => ({
+                status: "warn" as HealthStatus,
+                detail: `${domain}/${category}/commands/${name}.ts missing (declared)`,
+              })),
+        ),
+      );
+    }
   }
 
   return results;
@@ -592,110 +626,110 @@ function checkCommand1to1(ctx: HealthContext): HealthCheck[] {
 
 function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
   const results: HealthCheck[] = [];
-  const proposals = new Set(ctx.flagProposals);
 
-  for (const category of CATEGORIES) {
-    const label =
-      category === "functions" ? "fn" : category === "constants" ? "const" : "types";
-    const files = ctx.categoryFiles[`${category}/flags`] ?? [];
-    const part = partitionQuarantined(files);
-    const missing = part.active.filter((name) => !proposals.has(name));
-    results.push(
-      makeCheck(
-        `flag-1to1-${label}`,
-        missing.length === 0 ? "ok" : "error",
-        missing.length === 0
-          ? `${files.length} file(s) in ${category}/flags/ have proposals in docs/id/cli/proposals/flags/`
-          : `no proposal docs/id/cli/proposals/flags/<name>.md: ${missing.join(", ")}`,
-      ),
-    );
-    if (part.quarantined.length > 0) {
+  for (const domain of DOMAINS) {
+    const proposalList = ctx.flagProposalsByDomain[domain] ?? [];
+    const proposals = new Set(proposalList);
+
+    for (const category of CATEGORIES) {
+      const label =
+        category === "functions" ? "fn" : category === "constants" ? "const" : "types";
+      const files = ctx.categoryFiles[`${domain}/${category}/flags`] ?? [];
+      const part = partitionQuarantined(files);
+      const missing = part.active.filter((name) => !proposals.has(name));
       results.push(
         makeCheck(
           `flag-1to1-${label}`,
-          "warn",
-          `quarantined (run zhi-cli health --fix to inspect): ${part.quarantined.join(", ")}`,
+          missing.length === 0 ? "ok" : "error",
+          `${domain}: ${
+            missing.length === 0
+              ? `${files.length} file(s) in ${category}/flags/ have proposals`
+              : `no proposal docs/id/${domain}/proposals/flags/<name>.md: ${missing.join(", ")}`
+          }`,
         ),
       );
+      if (part.quarantined.length > 0) {
+        results.push(
+          makeCheck(
+            `flag-1to1-${label}`,
+            "warn",
+            `${domain}: quarantined (run zhi-cli health --fix to inspect): ${part.quarantined.join(", ")}`,
+          ),
+        );
+      }
     }
-  }
 
-  // Orphan proposals: doc without any module in any category.
-  const allFlagModules = new Set(
-    CATEGORIES.flatMap((category) => ctx.categoryFiles[`${category}/flags`] ?? []),
-  );
-  const orphans = ctx.flagProposals.filter((name) => !allFlagModules.has(name));
-  results.push(
-    ...makeChecks(
-      "flag-orphan-proposal",
-      orphans.length === 0
-        ? [{ status: "ok" as HealthStatus, detail: "every flag proposal has ≥1 module" }]
-        : orphans.map((name) => ({
-            status: "warn" as HealthStatus,
-            detail: `docs/id/cli/proposals/flags/${name}.md has no module in */flags/ yet`,
-          })),
-    ),
-  );
-
-  // flag-excess: files in */flags/ that are neither in the declared lists
-  // nor have a proposal doc.
-  const declaredFlags = new Set<string>([
-    ...IMPLEMENTED_FLAGS,
-  ]);
-  // Proposal-only flags are recognised base names but have no */flags/
-  // module; they must NOT trigger flag-missing-* but DO suppress flag-excess.
-  const knownFlags = new Set([
-    ...declaredFlags,
-    ...ctx.flagProposals,
-  ]);
-  const allFlagFiles = CATEGORIES.flatMap(
-    (category) => ctx.categoryFiles[`${category}/flags`] ?? [],
-  );
-  const allFlagPart = partitionQuarantined(allFlagFiles);
-  const excessFlags = [...new Set(allFlagPart.active)].filter(
-    (name) => !knownFlags.has(name),
-  );
-  const quarantinedExcess = [...new Set(allFlagPart.quarantined)].filter(
-    (name) => !knownFlags.has(name),
-  );
-  results.push(
-    makeCheck(
-      "flag-excess",
-      excessFlags.length === 0 ? "ok" : "error",
-      excessFlags.length === 0
-        ? "all files in */flags/ are declared in shared/flags.ts or have a proposal"
-        : `not declared and no proposal: ${excessFlags.join(", ")} — add to IMPLEMENTED_FLAGS in src/constants/shared/flags.ts or create docs/id/cli/proposals/flags/<name>.md`,
-    ),
-  );
-  if (quarantinedExcess.length > 0) {
-    results.push(
-      makeCheck(
-        "flag-excess",
-        "warn",
-        `quarantined: ${quarantinedExcess.join(", ")} — manually review and delete or register`,
-      ),
+    // Orphan proposals: doc without any module in any category.
+    const allFlagModules = new Set(
+      CATEGORIES.flatMap((category) => ctx.categoryFiles[`${domain}/${category}/flags`] ?? []),
     );
-  }
-
-  // flag-missing-*: declared flags without a module in a specific category.
-  for (const category of CATEGORIES) {
-    const files = ctx.categoryFiles[`${category}/flags`] ?? [];
-    const fileSet = new Set(files);
-    const activePart = partitionQuarantined(files);
-    const activeFileSet = new Set(activePart.active);
-    const missing = [...declaredFlags].filter((name) => !activeFileSet.has(name));
-    const label = category === "functions" ? "fn" : category === "constants" ? "const" : "types";
+    const orphans = proposalList.filter((name) => !allFlagModules.has(name));
     results.push(
       ...makeChecks(
-        `flag-missing-${label}`,
-        missing.length === 0
-          ? [{ status: "ok" as HealthStatus, detail: `every declared flag has ${category}/flags/ module` }]
-          : missing.map((name) => ({
+        "flag-orphan-proposal",
+        orphans.length === 0
+          ? [{ status: "ok" as HealthStatus, detail: `${domain}: every flag proposal has ≥1 module` }]
+          : orphans.map((name) => ({
               status: "warn" as HealthStatus,
-              detail: `${category}/flags/${name}.ts missing (declared in shared/flags.ts)`,
+              detail: `docs/id/${domain}/proposals/flags/${name}.md has no module in */flags/ yet`,
             })),
       ),
     );
+
+    // flag-excess: files in */flags/ that are neither in this domain's
+    // declared list nor have a proposal doc in this domain.
+    const declaredFlags = new Set<string>(DOMAIN_FLAGS[domain] ?? []);
+    const knownFlags = new Set([...declaredFlags, ...proposalList]);
+    const allFlagFiles = CATEGORIES.flatMap(
+      (category) => ctx.categoryFiles[`${domain}/${category}/flags`] ?? [],
+    );
+    const allFlagPart = partitionQuarantined(allFlagFiles);
+    const excessFlags = [...new Set(allFlagPart.active)].filter(
+      (name) => !knownFlags.has(name),
+    );
+    const quarantinedExcess = [...new Set(allFlagPart.quarantined)].filter(
+      (name) => !knownFlags.has(name),
+    );
+    results.push(
+      makeCheck(
+        "flag-excess",
+        excessFlags.length === 0 ? "ok" : "error",
+        excessFlags.length === 0
+          ? `${domain}: all files in */flags/ are declared or have a proposal`
+          : `${domain}: not declared and no proposal: ${excessFlags.join(", ")} — register the flag or create docs/id/${domain}/proposals/flags/<name>.md`,
+      ),
+    );
+    if (quarantinedExcess.length > 0) {
+      results.push(
+        makeCheck(
+          "flag-excess",
+          "warn",
+          `${domain}: quarantined: ${quarantinedExcess.join(", ")} — manually review and delete or register`,
+        ),
+      );
+    }
+
+    // flag-missing-*: flags with a proposal in this domain must have a
+    // module in each category. AI flags parsed via shared CLI code have
+    // no domain-local proposal and are intentionally not duplicated.
+    for (const category of CATEGORIES) {
+      const files = ctx.categoryFiles[`${domain}/${category}/flags`] ?? [];
+      const activePart = partitionQuarantined(files);
+      const activeFileSet = new Set(activePart.active);
+      const missing = proposalList.filter((name) => !activeFileSet.has(name));
+      const label = category === "functions" ? "fn" : category === "constants" ? "const" : "types";
+      results.push(
+        ...makeChecks(
+          `flag-missing-${label}`,
+          missing.length === 0
+            ? [{ status: "ok" as HealthStatus, detail: `${domain}: every flagged proposal has ${category}/flags/ module` }]
+            : missing.map((name) => ({
+                status: "warn" as HealthStatus,
+                detail: `${domain}/${category}/flags/${name}.ts missing (proposal exists)`,
+              })),
+        ),
+      );
+    }
   }
 
   return results;
@@ -754,8 +788,8 @@ function checkImportDependency(
  * exists (or `types/` itself when none does), keeping the total check
  * count stable at 31 (health.md §3.4 / §8 DoD).
  */
-function checkTypesNoRuntime(ctx: HealthContext): HealthCheck[] {
-  const typesDir = ctx.src !== undefined ? path.join(ctx.src, "types") : undefined;
+function checkTypesNoRuntime(ctx: HealthContext, domain: string): HealthCheck[] {
+  const typesDir = ctx.src !== undefined ? path.join(ctx.src, domain, "types") : undefined;
   const subfolders =
     typesDir !== undefined && isDir(typesDir)
       ? listDir(typesDir).filter((entry) =>
@@ -764,60 +798,72 @@ function checkTypesNoRuntime(ctx: HealthContext): HealthCheck[] {
       : [];
   if (subfolders.length === 0) {
     return [
-      checkImportDependency(ctx, "dep-types-no-rt", "types", "functions", "types/* → functions/*"),
+      checkImportDependency(ctx, "dep-types-no-rt", `${domain}/types`, `${domain}/functions`, `${domain}/types/* → functions/*`),
     ];
   }
   return subfolders.map((segment) =>
-    checkImportDependency(ctx, "dep-types-no-rt", `types/${segment}`, "functions", `types/${segment} → functions/*`),
+    checkImportDependency(
+      ctx,
+      "dep-types-no-rt",
+      `${domain}/types/${segment}`,
+      `${domain}/functions`,
+      `${domain}/types/${segment} → functions/*`,
+    ),
   );
 }
 
 function checkDependenceRules(ctx: HealthContext): HealthCheck[] {
-  return [
-    checkImportDependency(
-      ctx,
-      "dep-shared-no-cmd",
-      "functions/shared",
-      "functions/commands",
-      "functions/shared → functions/commands",
-    ),
-    checkImportDependency(
-      ctx,
-      "dep-shared-no-flag",
-      "functions/shared",
-      "functions/flags",
-      "functions/shared → functions/flags",
-    ),
-    // Since Fix #19: handlers moved into functions/commands/, so
-    // functions/commands → functions/flags imports are now legitimate
-    // (e.g. saveJsonFile). This check is retired.
-    makeCheck(
-      "dep-cmd-no-flag-fn",
-      "ok",
-      "functions/commands → functions/flags allowed (handlers merged, Fix #19)",
-    ),
-    checkImportDependency(
-      ctx,
-      "dep-const-no-fn",
-      "constants",
-      "functions",
-      "constants/* → functions/*",
-    ),
-    ...checkTypesNoRuntime(ctx),
-    checkImportDependency(
-      ctx,
-      "dep-types-no-out",
-      "types",
-      "functions",
-      "types/* → functions/*",
-    ),
-    // dep-cli-any is permanently skipped (health.md §3.4).
+  const results: HealthCheck[] = [];
+  for (const domain of DOMAINS) {
+    results.push(
+      checkImportDependency(
+        ctx,
+        "dep-shared-no-cmd",
+        `${domain}/functions/shared`,
+        `${domain}/functions/commands`,
+        `${domain}/functions/shared → functions/commands`,
+      ),
+      checkImportDependency(
+        ctx,
+        "dep-shared-no-flag",
+        `${domain}/functions/shared`,
+        `${domain}/functions/flags`,
+        `${domain}/functions/shared → functions/flags`,
+      ),
+      // Since Fix #19: handlers moved into functions/commands/, so
+      // functions/commands → functions/flags imports are now legitimate
+      // (e.g. saveJsonFile). This check is retired.
+      makeCheck(
+        "dep-cmd-no-flag-fn",
+        "ok",
+        `${domain}: functions/commands → functions/flags allowed (handlers merged, Fix #19)`,
+      ),
+      checkImportDependency(
+        ctx,
+        "dep-const-no-fn",
+        `${domain}/constants`,
+        `${domain}/functions`,
+        `${domain}/constants/* → functions/*`,
+      ),
+      ...checkTypesNoRuntime(ctx, domain),
+      checkImportDependency(
+        ctx,
+        "dep-types-no-out",
+        `${domain}/types`,
+        `${domain}/functions`,
+        `${domain}/types/* → functions/*`,
+      ),
+    );
+  }
+  // dep-cli-any is permanently skipped (health.md §3.4).
+  results.push(
     makeCheck(
       "dep-cli-any",
       "skip",
       "not checked (cli/ may import anything)",
     ),
-  ];
+  );
+  return results;
 }
 
 // ---------------------------------------------------------------------------
@@ -933,19 +979,22 @@ function checkHygiene(ctx: HealthContext): HealthCheck[] {
     ),
   );
 
-  // Shebang on cli/index.ts.
-  if (ctx.cliIndexFirstLine === "#!/usr/bin/env node") {
-    results.push(makeCheck("hyg-shebang", "ok", "cli/index.ts shebang correct"));
-  } else {
-    results.push(
-      makeCheck(
-        "hyg-shebang",
-        "warn",
-        ctx.cliIndexFirstLine === undefined
-          ? "cli/index.ts not found — shebang missing"
-          : "cli/index.ts first line is not `#!/usr/bin/env node` (postbuild-check will fail)",
-      ),
-    );
+  // Shebang on each domain's index.ts.
+  for (const domain of DOMAINS) {
+    const firstLine = ctx.domainIndexFirstLine[domain];
+    if (firstLine === "#!/usr/bin/env node") {
+      results.push(makeCheck("hyg-shebang", "ok", `${domain}/index.ts shebang correct`));
+    } else {
+      results.push(
+        makeCheck(
+          "hyg-shebang",
+          "warn",
+          firstLine === undefined
+            ? `${domain}/index.ts not found — shebang missing`
+            : `${domain}/index.ts first line is not \`#!/usr/bin/env node\` (postbuild-check will fail)`,
+        ),
+      );
+    }
   }
 
   // No .cjs / .cts under src/ (AGENTS.md: no automatic .cjs/.cts conversion).
@@ -974,14 +1023,15 @@ function checkHygiene(ctx: HealthContext): HealthCheck[] {
  * (fix.md §3). Deterministic: no timestamp, so re-runs are byte-identic
  * (decision #7).
  */
-function commandPlaceholder(command: string): string {
+function commandPlaceholder(domain: string, command: string): string {
+  const bin = domain === "ai" ? "zhi-ai" : "zhi-cli";
   return (
     `/**\n` +
-    ` * Placeholder for \`zhi-cli ${command}\` — reserved module\n` +
+    ` * Placeholder for \`${bin} ${command}\` — reserved module\n` +
     ` * (docs/id/cli/proposals/src-structure.md §2: "file placeholder sengaja\n` +
     ` * dipertahankan agar rule 1:1 bisa diverifikasi secara statis").\n` +
     ` *\n` +
-    ` * Filled in when the domain logic for \`zhi-cli ${command}\` is split out\n` +
+    ` * Filled in when the domain logic for \`${bin} ${command}\` is split out\n` +
     ` * of its handler. No runtime values until then.\n` +
     ` */\n\n` +
     `export {};\n`
@@ -992,10 +1042,10 @@ function commandPlaceholder(command: string): string {
  * JSDoc placeholder written by `--fix` for a missing flag module
  * (fix.md §3).
  */
-function flagPlaceholder(flag: string): string {
+function flagPlaceholder(domain: string, flag: string): string {
   return (
     `/**\n` +
-    ` * Placeholder for the \`--${flag}\` flag (docs/id/cli/proposals/flags/${flag}.md).\n` +
+    ` * Placeholder for the \`--${flag}\` flag (docs/id/${domain}/proposals/flags/${flag}.md).\n` +
     ` * Reserved until the flag's behaviour is implemented.\n` +
     ` */\n\n` +
     `export {};\n`
@@ -1046,13 +1096,14 @@ function writePlaceholder(
  */
 function quarantineRogueFiles(
   root: string,
+  domain: string,
   category: "functions" | "constants" | "types",
   subfolder: "commands" | "flags",
   knownNames: Set<string>,
 ): HealthCheck[] {
   const results: HealthCheck[] = [];
-  const dirAbs = path.join(root, "src", category, subfolder);
-  const dirRel = `src/${category}/${subfolder}`;
+  const dirAbs = path.join(root, "src", domain, category, subfolder);
+  const dirRel = `src/${domain}/${category}/${subfolder}`;
   if (!fs.existsSync(dirAbs)) return results;
   for (const entry of listDir(dirAbs)) {
     if (!entry.endsWith(".ts")) continue;
@@ -1115,77 +1166,87 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
   }
   const results: HealthCheck[] = [];
 
-  // Build the set of known/declared flag names for quarantine logic.
-  const flagProposalsDir = path.join(root, "docs", "id", "proposals", "flags");
-  const proposalNames = new Set(
-    listDir(flagProposalsDir)
-      .filter((f) => f.endsWith(".md"))
-      .map((f) => f.replace(/\.md$/, "")),
-  );
-  const declaredFlags = new Set<string>([
-    ...IMPLEMENTED_FLAGS,
-  ]);
-  const knownFlags = new Set([...declaredFlags, ...proposalNames]);
-
-  // Phase 1: quarantine rogue files in commands/ and flags/ across
-  // all three categories.
-  for (const category of ["functions", "constants", "types"] as const) {
-    results.push(
-      ...quarantineRogueFiles(
-        root,
-        category,
-        "commands",
-        new Set<string>(COMMAND_BASE_NAMES),
-      ),
-      ...quarantineRogueFiles(root, category, "flags", knownFlags),
+  for (const domain of DOMAINS) {
+    const commandNames = DOMAIN_COMMANDS[domain] ?? [];
+    const declaredFlags = new Set<string>(DOMAIN_FLAGS[domain] ?? []);
+    const proposalNames = new Set(
+      listDir(path.join(root, "docs", "id", domain, "proposals", "flags"))
+        .filter((f) => f.endsWith(".md"))
+        .map((f) => f.replace(/\.md$/, "")),
     );
-  }
+    const knownFlags = new Set([...declaredFlags, ...proposalNames]);
 
-  // Command modules: 3 categories × COMMAND_BASE_NAMES.
-  for (const name of COMMAND_BASE_NAMES) {
+    // Phase 1: quarantine rogue files in commands/ and flags/ across
+    // all three categories.
     for (const category of ["functions", "constants", "types"] as const) {
-      const relDir = `src/${category}/commands`;
-      const filePath = path.join(root, relDir, `${name}.ts`);
-      if (fs.existsSync(filePath)) {
-        results.push(
-          makeCheck(
-            "fix",
-            "skip",
-            `${relDir}/${name}.ts already exists`,
-          ),
-        );
-        continue;
-      }
       results.push(
-        writePlaceholder(root, relDir, name, commandPlaceholder(name)),
+        ...quarantineRogueFiles(
+          root,
+          domain,
+          category,
+          "commands",
+          new Set<string>(commandNames),
+        ),
+        ...quarantineRogueFiles(root, domain, category, "flags", knownFlags),
       );
     }
-  }
 
-  // Phase 2 — Flag modules: 3 categories × IMPLEMENTED_FLAGS that have a
-  // proposal doc in docs/id/cli/proposals/flags/. Flags without a proposal
-  // must NOT get new modules — creating them would introduce flag-1to1-*
-  // violations instead of resolving them.
-  const flagNames: readonly string[] = [
-    ...IMPLEMENTED_FLAGS.filter((name) => proposalNames.has(name)),
-  ];
-  for (const name of flagNames) {
-    for (const category of ["functions", "constants", "types"] as const) {
-      const relDir = `src/${category}/flags`;
-      const filePath = path.join(root, relDir, `${name}.ts`);
-      if (fs.existsSync(filePath)) {
+    // Command modules: 3 categories × the domain's command list.
+    for (const name of commandNames) {
+      for (const category of ["functions", "constants", "types"] as const) {
+        const relDir = `src/${domain}/${category}/commands`;
+        const filePath = path.join(root, relDir, `${name}.ts`);
+        if (fs.existsSync(filePath)) {
+          results.push(
+            makeCheck(
+              "fix",
+              "skip",
+              `${relDir}/${name}.ts already exists`,
+            ),
+          );
+          continue;
+        }
         results.push(
-          makeCheck(
-            "fix",
-            "skip",
-            `${relDir}/${name}.ts already exists`,
+          writePlaceholder(
+            root,
+            relDir,
+            name,
+            commandPlaceholder(domain, name),
           ),
         );
-        continue;
       }
-      results.push(
-        writePlaceholder(root, relDir, name, flagPlaceholder(name)),
-      );
+    }
+
+    // Phase 2 — Flag modules: 3 categories × declared flags that have a
+    // proposal doc in docs/id/<domain>/proposals/flags/. Flags without a
+    // domain proposal must NOT get new modules — creating them would
+    // introduce flag-1to1-* violations instead of resolving them.
+    const flagNames = [...declaredFlags].filter((name) =>
+      proposalNames.has(name),
+    );
+    for (const name of flagNames) {
+      for (const category of ["functions", "constants", "types"] as const) {
+        const relDir = `src/${domain}/${category}/flags`;
+        const filePath = path.join(root, relDir, `${name}.ts`);
+        if (fs.existsSync(filePath)) {
+          results.push(
+            makeCheck(
+              "fix",
+              "skip",
+              `${relDir}/${name}.ts already exists`,
+            ),
+          );
+          continue;
+        }
+        results.push(
+          writePlaceholder(
+            root,
+            relDir,
+            name,
+            flagPlaceholder(domain, name),
+          ),
+        );
+      }
     }
   }
 
@@ -1206,11 +1267,13 @@ export function runHealthChecks(cwd: string = process.cwd()): HealthCheck[] {
   const ctx = buildHealthContext(cwd);
 
   const checks: HealthCheck[] = [
-    // 3.1 Structure (5)
-    checkLayoutCli(ctx),
-    checkCategoryLayout(ctx, "functions", "layout-func"),
-    checkCategoryLayout(ctx, "constants", "layout-const"),
-    checkCategoryLayout(ctx, "types", "layout-types"),
+    // 3.1 Structure — per domain
+    ...DOMAINS.map((domain) => checkLayoutDomain(ctx, domain)),
+    ...DOMAINS.flatMap((domain) => [
+      checkCategoryLayout(ctx, domain, "functions", "layout-func"),
+      checkCategoryLayout(ctx, domain, "constants", "layout-const"),
+      checkCategoryLayout(ctx, domain, "types", "layout-types"),
+    ]),
     checkUnknownSubfolders(ctx),
     // 3.2 Command 1:1 (4 — cmd-orphan may expand)
     ...checkCommand1to1(ctx),

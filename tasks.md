@@ -20,7 +20,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Setelah `parseFlags(globalArgs)`, tangani `globalFlags.command === "version"` dan `"help"` sebelum `switch (subcommand)`. Lakukan hal yang sama di `zhi-ai`.
   - **If we skip it:** Pelaporan versi rusak, dan `zhi-cli --version log` akan menjalankan `log`, bukan menampilkan versi.
 
-- [ ] **3. `zhi-cli doctor --health` melaporkan 57 error/warning palsu setelah pemindahan folder** — [src/cli/functions/flags/health.ts](E:/zhi/zhi-cli/src/cli/functions/flags/health.ts:273)
+- [x] **3. `zhi-cli doctor --health` melaporkan 57 error/warning palsu setelah pemindahan folder** — [src/cli/functions/flags/health.ts](E:/zhi/zhi-cli/src/cli/functions/flags/health.ts:273)
   - **What this is:** Health check memverifikasi layout project dan pemetaan satu-ke-satu antara command, flag, dan file.
   - **Problem:** Pemeriksaan masih mencari `src/functions`, `src/constants`, dan `src/types`. Project sekarang memakai `src/cli/...` dan `src/ai/...`, sehingga `runHealthChecks` menghasilkan 87 check: 29 ok, 3 error (`layout-func`, `layout-const`, `layout-types` “missing entirely”), dan 54 warning file command/flag hilang. Path proposal juga salah (`docs/id/proposals/flags`, seharusnya `docs/id/cli/proposals/flags` dan `docs/id/ai/proposals/flags`), jadi `runFix` tidak membuat apa pun.
   - **Fix:** Loop `DOMAINS`, kunci context dengan `${domain}/${category}/${segment}`, lalu perbarui semua check dan `runFix` agar memakai path serta folder proposal per domain.
