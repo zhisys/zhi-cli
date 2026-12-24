@@ -58,7 +58,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Cocokkan dengan pola seperti `/^\*?\s*@(param|returns)\b/`, hentikan pencarian ke atas di baris pertama yang bukan kosong dan bukan bagian komentar, lalu periksa seluruh signature untuk `: void`.
   - **If we skip it:** Rule menghasilkan warning palsu pada kode bersih, sehingga user terbiasa mengabaikan output-nya.
 
-- [ ] **9. Update `.gitignore` menyisipkan pattern di offset yang salah** — [src/cli/functions/commands/init.ts](E:/zhi/zhi-cli/src/cli/functions/commands/init.ts:227)
+- [x] **9. Update `.gitignore` menyisipkan pattern di offset yang salah** — [src/cli/functions/commands/init.ts](E:/zhi/zhi-cli/src/cli/functions/commands/init.ts:227)
   - **What this is:** `insertIndexForBlock` mencari akhir blok zhi agar pattern yang hilang bisa disisipkan sebelum baris milik user.
   - **Problem:** Kode mengatur `offset = lineStart`, lalu loop atas semua baris dari index 0 dan menambahkan panjang barisnya lagi. Header sebelum blok dan semua baris sebelumnya terhitung dua kali. Reproduksi dengan file 5 baris: function mengembalikan index 19 alih-alih akhir blok yang sebenarnya, sehingga bisa membelah baris user.
   - **Fix:** Hitung titik sisip dengan hanya menelusuri baris setelah header, simpan index awal tiap baris, atau langsung sisipkan setelah pattern terakhir yang cocok di blok.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 

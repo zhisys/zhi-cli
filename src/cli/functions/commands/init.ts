@@ -225,32 +225,19 @@ function initGitignore(root: string): InitStep {
  * stopping at the first user line.
  */
 function insertIndexForBlock(content: string, marker: string): number {
-  const start = content.indexOf(marker);
-  if (start === -1) return 0;
-  const lineStart = content.indexOf("\n", start) === -1 ? content.length : content.indexOf("\n", start) + 1;
-  // Scan line by line from the start of the header's next line.
-  let cursor = lineStart;
   const lines = content.split("\n");
-  let offset = lineStart;
-  for (const line of lines) {
-    const lineLen = line.length + 1; // +1 for the newline
-    const trimmed = line.trim();
-    if (trimmed === GITIGNORE_BLOCK_HEADER) {
-      offset += lineLen;
-      continue; // skip header, look at next line
-    }
-    if (ALL_GITIGNORE_PATTERNS.includes(trimmed) || trimmed === "") {
-      // Part of the zhi block (or blank separator inside it) — keep going
-      offset += lineLen;
-      continue;
-    }
-    // First non-zhi, non-blank line after the header region: user content.
-    // Insert here.
-    return offset;
+  const headerIndex = lines.findIndex((line) => line.trim() === marker);
+  if (headerIndex === -1) return 0;
+
+  // Walk past the patterns/blank lines that belong to the zhi block,
+  // stopping at the first user line; insert there.
+  let end = headerIndex + 1;
+  while (end < lines.length) {
+    const trimmed = (lines[end] ?? "").trim();
+    if (trimmed !== "" && !ALL_GITIGNORE_PATTERNS.includes(trimmed)) break;
+    end++;
   }
-  // Header was the last thing in the file (or no lines followed it):
-  // insert at the very end.
-  return content.length;
+  return lines.slice(0, end).join("\n").length + 1;
 }
 
 // ---------------------------------------------------------------------------
