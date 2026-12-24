@@ -5,8 +5,6 @@
 
 /** Parsed top-level flags and positional command. */
 export interface CliFlags {
-  dryRun: boolean;
-  force: boolean;
   command: string | undefined;
   unknown: string[];
 }

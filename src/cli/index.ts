@@ -6,8 +6,8 @@
  *   zhi [command] [options]
  *
  * Options:
- *   --dry-run   Show what would be done without executing
- *   --force     Override safety guards (use with caution)
+ *   --version, -v   Print the CLI version
+ *   --help, -h      Print help (optionally for a command)
  *
  * Dispatch strategy:
  *   1. Find the first positional arg (the subcommand name, if any).
@@ -48,7 +48,7 @@ async function main(): Promise<ExitCode> {
   if (globalFlags.unknown.length > 0) {
     console.error(
       `[zhi] Unknown option(s): ${globalFlags.unknown.join(", ")}` +
-        `\n  Usage: zhi-cli [command] [--dry-run] [--force]`,
+        `\n  Usage: zhi-cli [command] [options]`,
     );
     return ExitCode.USAGE;
   }

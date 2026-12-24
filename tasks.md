@@ -32,7 +32,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Hapus blok output pertama dan cetak sekali di akhir. Pilih satu payload untuk `--fix` (`--json` cukup mengeluarkan `FixApplyReport`).
   - **If we skip it:** Script atau langkah CI yang mem-parse output akan menerima data ganda atau tidak valid.
 
-- [ ] **5. Flag global `--dry-run` dan `--force` diiklankan tapi diabaikan diam-diam** — [src/cli/functions/shared/parse-flags.ts](E:/zhi/zhi-cli/src/cli/functions/shared/parse-flags.ts:16), [src/cli/index.ts](E:/zhi/zhi-cli/src/cli/index.ts:9)
+- [x] **5. Flag global `--dry-run` dan `--force` diiklankan tapi diabaikan diam-diam** — [src/cli/functions/shared/parse-flags.ts](E:/zhi/zhi-cli/src/cli/functions/shared/parse-flags.ts:16), [src/cli/index.ts](E:/zhi/zhi-cli/src/cli/index.ts:9)
   - **What this is:** Parser top-level menerima dua switch global dan teks help entry point mendokumentasikannya. Tidak ada handler yang menerima atau memeriksanya.
   - **Problem:** `zhi-cli --dry-run init` tetap menjalankan `init` dan menulis file. `--force` hanya bekerja sebelum subcommand; kalau sesudahnya, misalnya `doctor --force`, ia menjadi opsi tak dikenal.
   - **Fix:** Hapus keduanya dari `GLOBAL_FLAGS` dan teks help sampai benar-benar diteruskan ke handler, atau teruskan nilai hasil parse ke handler dan hormati di command yang menulis.
@@ -137,4 +137,5 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
