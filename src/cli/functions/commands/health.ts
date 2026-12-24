@@ -1,6 +1,6 @@
 /**
- * Structure-compliance checks for `zhi-cli health` — see
- * docs/id/cli/proposals/commands/health.md §3.
+ * Structure-compliance checks for `zhi doctor --health` — see
+ * docs/id/cli/proposals/flags/health.md §3.
  *
  * Each check is a small function returning one or more `HealthCheck`
  * entries. Checks are isolated so a single failure never blocks the

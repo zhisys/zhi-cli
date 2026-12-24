@@ -27,7 +27,7 @@ satu — cukup satu invocation, struktur langsung lengkap.
 
 > **Catatan:** `zhi-cli create-command` dan `zhi-cli create-flag` adalah proposal
 > scaffold command/flag baru di luar struktur per-command yang sudah
-> terdokumentasi (`docs/id/proposals/commands/doctor.md`, `docs/id/proposals/commands/health.md`,
+> terdokumentasi (`docs/id/proposals/commands/doctor.md`, `docs/id/proposals/flags/health.md`,
 > `docs/id/proposals/commands/init.md`, `docs/id/proposals/commands/log.md`,
 > `docs/id/proposals/commands/vcs.md`). Proposal ini tidak mengubah proposal yang
 > sudah ada; ia hanya menyediakan cara cepat untuk menambah command/flag

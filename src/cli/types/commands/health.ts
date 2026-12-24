@@ -1,8 +1,8 @@
 /**
- * Types for `zhi health` — static structure verification of `src/`
+ * Types for `zhi doctor --health` — static structure verification of `src/`
  * against `docs/id/cli/proposals/src-structure.md`.
  * Type-only module: no runtime values.
- * See docs/id/cli/proposals/commands/health.md §5.
+ * See docs/id/cli/proposals/flags/health.md §5.
  */
 
 /**
