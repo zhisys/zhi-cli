@@ -603,27 +603,32 @@ const jsdocTags: Rule = {
     if (scope === undefined) return [];
     const lines = slice;
     const issues: string[] = [];
-    // Find the JSDoc block above the declaration line (file-absolute).
-    let j = scope.startLine - 2; // line before the declaration (0-based)
+    // Find the JSDoc block directly above the declaration. Blank lines are
+    // allowed; the first non-blank line must close a `/** ... */` block, or
+    // there is no attached doc (stops at unrelated code/comments).
+    let j = scope.startLine - 2;
+    while (j >= 0 && (lines[j] ?? "").trim() === "") j--;
     const block: string[] = [];
-    while (j >= 0) {
-      const t = (lines[j] ?? "").trim();
-      if (t.endsWith("*/")) {
-        let k = j;
-        while (k >= 0 && !(lines[k] ?? "").includes("/**")) k--;
+    if (j >= 0 && (lines[j] ?? "").trim().endsWith("*/")) {
+      let k = j;
+      while (k >= 0 && !(lines[k] ?? "").includes("/**")) k--;
+      if (k >= 0) {
         for (let p = k; p <= j; p++) block.push((lines[p] ?? "").trim());
-        break;
       }
-      j--;
     }
-    const hasParam = block.some((l) => l.startsWith("@param"));
-    const hasReturns = block.some((l) => l.startsWith("@returns"));
+    const hasParam = block.some((l) => /^\*?\s*@param\b/.test(l));
+    const hasReturns = block.some((l) => /^\*?\s*@returns\b/.test(l));
     const takesParams = /\(\s*\w/.test(
       (lines[scope.startLine - 1] ?? "") + " " + (lines[scope.startLine] ?? ""),
     );
-    const returnsVoid =
-      (lines[scope.startLine - 1] ?? "").includes(": void") ||
-      (lines[scope.startLine] ?? "").includes(": void");
+    // Signature spans from the declaration to the opening `{` / `=>`.
+    const signatureLines: string[] = [];
+    for (let i = scope.startLine - 1; i < lines.length; i++) {
+      const lineText = lines[i] ?? "";
+      signatureLines.push(lineText);
+      if (/[{(]|=>/.test(lineText)) break;
+    }
+    const returnsVoid = /:\s*void\b/.test(signatureLines.join(" "));
 
     if (takesParams && !hasParam) issues.push("missing @param");
     if (!returnsVoid && !hasReturns) issues.push("missing @returns");
@@ -771,7 +776,10 @@ export function auditFile(
         }
         continue;
       }
-      for (const h of rule.check(rel, name, fn, slice)) {
+      // jsdoc-tags looks at the JSDoc block above the declaration, so it
+      // needs the file lines, not the function slice.
+      const ruleInput = rule.slug === "jsdoc-tags" ? fileLines : slice;
+      for (const h of rule.check(rel, name, fn, ruleInput)) {
         // `line` from function-scoped rules is slice-relative; make it
         // file-absolute (line 0 = not line-specific, keep as 0).
         hits.push({ ...h, line: h.line === 0 ? 0 : sliceStart + h.line });

@@ -52,7 +52,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
 
 ## Should fix
 
-- [ ] **8. Rule JSDoc menandai function yang terdokumentasi benar dan bisa meminjam komentar function sebelumnya** — [src/cli/functions/shared/audit-rules.ts](E:/zhi/zhi-cli/src/cli/functions/shared/audit-rules.ts:599)
+- [x] **8. Rule JSDoc menandai function yang terdokumentasi benar dan bisa meminjam komentar function sebelumnya** — [src/cli/functions/shared/audit-rules.ts](E:/zhi/zhi-cli/src/cli/functions/shared/audit-rules.ts:599)
   - **What this is:** Blok JSDoc adalah komentar `/** ... */` di atas function. Rule ini memeriksa bahwa function yang diekspor punya blok tersebut dengan `@param` dan `@returns` yang cocok.
   - **Problem:** Baris di-trim lalu dicek dengan `startsWith("@param")`, padahal baris JSDoc asli berbentuk `* @returns`. Terverifikasi: `add(a)` yang terdokumentasi benar tetap mendapat “missing @returns”. Pencarian ke atas juga terus berjalan sampai menemukan `*/` apa pun, sehingga komentar function sebelumnya bisa ditempelkan ke function berikutnya. `returnsVoid` hanya memeriksa baris deklarasi.
   - **Fix:** Cocokkan dengan pola seperti `/^\*?\s*@(param|returns)\b/`, hentikan pencarian ke atas di baris pertama yang bukan kosong dan bukan bagian komentar, lalu periksa seluruh signature untuk `: void`.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 
