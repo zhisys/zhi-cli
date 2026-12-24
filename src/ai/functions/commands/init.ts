@@ -320,11 +320,17 @@ async function runAiSetupStep(
  * (init.md §2: 4 deterministic steps; exit 0/1/2/3 per init.md §3 #8).
  */
 export async function handleAiInit(
-  folder: string | undefined,
-  print: boolean,
-  json: boolean,
-  save: boolean,
+  argv: readonly string[],
 ): Promise<ExitCode> {
+  const parsed = parseAiInitArgs(argv);
+  if (parsed.unknown.length > 0) {
+    console.error(
+      `[zhi-ai init] Unknown option(s): ${parsed.unknown.join(", ")}` +
+        `\n  Usage: zhi-ai init [--folder <dir>] [--print] [--json] [--save]`,
+    );
+    return ExitCode.USAGE;
+  }
+  const { folder, print, json, save } = parsed;
   const root = findProjectRoot(process.cwd());
   if (root === undefined) {
     console.error("[zhi-ai] no project root found");

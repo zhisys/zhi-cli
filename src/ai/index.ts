@@ -74,6 +74,13 @@ async function main(): Promise<number> {
     actionIndex === -1 ? undefined : (rawArgs[actionIndex] as string);
   const actionArgs =
     actionIndex === -1 ? [] : rawArgs.slice(actionIndex + 1);
+  const globalArgs =
+    actionIndex === -1 ? rawArgs : rawArgs.slice(0, actionIndex);
+
+  // `zhi-ai --help <action>` — global help before the action.
+  if (globalArgs.includes("--help") || globalArgs.includes("-h")) {
+    return handleAiHelpCommand(action === undefined ? [] : [action, ...actionArgs]);
+  }
 
   switch (action) {
     case undefined:

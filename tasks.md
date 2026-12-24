@@ -8,7 +8,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
 
 ## Must fix
 
-- [ ] **1. `zhi-ai init` dan `zhi-ai test` gagal di setiap run** — [src/ai/index.ts](E:/zhi/zhi-cli/src/ai/index.ts:103), [src/ai/functions/commands/init.ts](E:/zhi/zhi-cli/src/ai/functions/commands/init.ts:322)
+- [x] **1. `zhi-ai init` dan `zhi-ai test` gagal di setiap run** — [src/ai/index.ts](E:/zhi/zhi-cli/src/ai/index.ts:103), [src/ai/functions/commands/init.ts](E:/zhi/zhi-cli/src/ai/functions/commands/init.ts:322)
   - **What this is:** Dispatch CLI mengharapkan handler menerima satu argumen berupa array argumen mentah. Kedua handler AI justru menerima beberapa nilai skalar (`folder`, `print`, `json`, dst.).
   - **Problem:** Parser argumen yang diekspor tidak pernah dipanggil. `zhi-ai init` mengirim `[]` sebagai `folder`, lalu scan file crash dengan `TypeError: The "paths[0]" argument must be of type string`. Flag `--folder`, `--print`, `--json`, dan `--save` diabaikan semua.
   - **Fix:** Ubah kedua handler menjadi `argv: readonly string[]`, panggil `parseAiInitArgs` / `parseAiTestArgs` yang sudah ada, kembalikan `ExitCode.USAGE` untuk flag tak dikenal, lalu pakai nilai hasil parse.

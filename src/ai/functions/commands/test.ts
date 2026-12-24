@@ -381,10 +381,17 @@ async function checkAiLlmEcho(projectRoot: string): Promise<TestCheckOutcome> {
  * (test.md §2; exit 0 all pass/skip, 1 any fail, 2 bad args).
  */
 export async function handleAiTest(
-  print: boolean,
-  json: boolean,
-  save: boolean,
+  argv: readonly string[],
 ): Promise<ExitCode> {
+  const parsed = parseAiTestArgs(argv);
+  if (parsed.unknown.length > 0) {
+    console.error(
+      `[zhi-ai test] Unknown option(s): ${parsed.unknown.join(", ")}` +
+        `\n  Usage: zhi-ai test [--print] [--json] [--save]`,
+    );
+    return ExitCode.USAGE;
+  }
+  const { print, json, save } = parsed;
   const projectRoot = findProjectRoot(process.cwd());
   if (projectRoot === undefined) {
     console.error("[zhi-ai] no project root found");
