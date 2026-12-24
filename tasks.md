@@ -108,7 +108,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Buat `scanFiles` mengembalikan total count bersama list yang sudah dipotong agar `ts-scan` cukup scan sekali. Di command AI, pakai lagi hasil scan pertama alih-alih scan ulang.
   - **If we skip it:** Run lebih lambat di project besar dan lebih banyak kerja berulang dari yang perlu.
 
-- [ ] **17. `--folder ""` diam-diam kembali ke `src`** — [src/cli/functions/shared/resolvers.ts](E:/zhi/zhi-cli/src/cli/functions/shared/resolvers.ts)
+- [x] **17. `--folder ""` diam-diam kembali ke `src`** — [src/cli/functions/shared/resolvers.ts](E:/zhi/zhi-cli/src/cli/functions/shared/resolvers.ts)
   - **What this is:** Resolver flag bersama menganggap string kosong sebagai “tidak diberikan” dan memakai nilai default.
   - **Problem:** User atau script yang mengirim `--folder ""` mengharapkan error, dan komentar `ts-scan` menyebut kosong adalah usage error. Kenyataannya ia memindai `src`, yang bisa menyentuh jauh lebih banyak file dari yang dimaksud.
   - **Fix:** Tolak nilai kosong eksplisit dengan `ExitCode.USAGE` di resolver, atau perbarui komentar dan dokumentasi bahwa kosong berarti default.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 

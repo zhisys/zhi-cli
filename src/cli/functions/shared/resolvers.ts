@@ -85,7 +85,7 @@ const VALUE_FLAG_DEFAULTS: { readonly [flag in ValueFlag]: string | undefined } 
  *                  Example: `--name=test`, `--limit=1`, `--folder=src`.
  * - `--<value> v`   two-token (legacy, still supported) — value = the
  *                  next token; must not start with `-` and must not be
- *                  empty, else the flag falls through to the default.
+ *                  empty (explicit empty is `unknown` → USAGE).
  * - `--<value>`     bare (no `=`, no next-token value) →
  *                  `VALUE_FLAG_DEFAULTS[<value>]`
  *                  (`"src"` for `--folder`; `undefined` otherwise).
@@ -120,8 +120,13 @@ export function resolverFlags(args: readonly string[]): ParsedFlags {
         const val = arg.slice(eqIdx + 1);    // value (everything after =)
         if ((VALUE_FLAGS as readonly string[]).includes(rawName)) {
           const flag = rawName as ValueFlag;
-          // Empty value (`--flag=`) → treat as default, not as empty string.
-          values[flag] = val === "" ? (VALUE_FLAG_DEFAULTS[flag] ?? undefined) : val;
+          if (val === "") {
+            // Explicit empty value (`--folder=""`) is a usage error, not a default.
+            unknown.push(arg);
+            i += 1;
+            continue;
+          }
+          values[flag] = val;
           i += 1;
           continue;
         }
@@ -136,9 +141,13 @@ export function resolverFlags(args: readonly string[]): ParsedFlags {
       // Two-token form: --flag value  (legacy, still supported)
       const flag = name as ValueFlag;
       const next = i + 1 < args.length ? (args[i + 1] as string) : undefined;
-      if (next === undefined || next.startsWith("-") || next === "") {
+      if (next === undefined || next.startsWith("-")) {
         values[flag] = VALUE_FLAG_DEFAULTS[flag] ?? undefined;
         i += 1;
+      } else if (next === "") {
+        // Explicit empty value (`--folder ""`) is a usage error, not a default.
+        unknown.push(arg, next);
+        i += 2;
       } else {
         values[flag] = next;
         i += 2;

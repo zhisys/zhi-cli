@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { auditFile, extractFunctions } from "../dist/cli/functions/shared/audit-rules.js";
 import { parseFlags } from "../dist/cli/functions/shared/parse-flags.js";
+import { resolverFlags } from "../dist/cli/functions/shared/resolvers.js";
 import { runInit } from "../dist/cli/functions/commands/init.js";
 
 test("extractFunctions: adjacent one-line functions stay separate", () => {
@@ -74,6 +75,14 @@ test("parseFlags: version/help, unknown flags, first positional", () => {
   assert.equal(parseFlags(["-h"]).command, "help");
   assert.equal(parseFlags(["log", "--limit", "2"]).command, "log");
   assert.deepEqual(parseFlags(["--dry-run"]).unknown, ["--dry-run"]);
+});
+
+test("resolverFlags: explicit empty value is rejected, bare flag keeps default", () => {
+  assert.deepEqual(resolverFlags(["--folder", ""]).unknown, ["--folder", ""]);
+  assert.deepEqual(resolverFlags(["--folder="]).unknown, ["--folder="]);
+  assert.equal(resolverFlags(["--folder"]).values.folder, "src");
+  assert.equal(resolverFlags(["--folder", "lib"]).values.folder, "lib");
+  assert.equal(resolverFlags(["--folder", "lib"]).unknown.length, 0);
 });
 
 test("runInit: missing gitignore patterns land inside the zhi block", () => {
