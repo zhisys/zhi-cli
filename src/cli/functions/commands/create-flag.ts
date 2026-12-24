@@ -14,7 +14,6 @@ import path from "node:path";
 import {
   COMING_FLAGS,
   IMPLEMENTED_FLAGS,
-  REMOVED_FLAGS,
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
@@ -83,21 +82,17 @@ function writeFile(
   root: string,
   relPath: string,
   content: string,
-  force: boolean,
 ): { status: "created" | "skip" | "error"; detail: string } {
   const abs = path.join(root, relPath);
   const exists = fs.existsSync(abs);
-  if (exists && !force) {
-    // File existence alone is the skip condition — never overwrite
-    // without --force.
+  if (exists) {
+    // File existence alone is the skip condition — never overwrite.
     return { status: "skip", detail: `${relPath} already exists` };
   }
   try {
     const dir = path.dirname(abs);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(abs, content, "utf8");
-    // With --force over an existing file, the write is an intentional
-    // override → report as "created" (flag.md §2 #9: --force overrides).
     return { status: "created", detail: relPath };
   } catch (err) {
     return {
@@ -295,7 +290,6 @@ export function parseCreateFlagArgs(argv: readonly string[]): CreateFlagFlags {
     print: parsed.bool.print,
     json: parsed.bool.json,
     save: parsed.bool.save,
-    force: parsed.bool.force,
     unknown: [...parsed.unknown],
   };
 }
@@ -333,7 +327,7 @@ export async function handleCreateFlag(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-flag] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi-cli create-flag --name <n> [--force] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli create-flag --name <n> [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -343,7 +337,7 @@ export async function handleCreateFlag(
   if (name === undefined) {
     console.error(
       `[zhi create-flag] Missing required flag: --name <n>\n` +
-        `  Usage: zhi-cli create-flag --name <n> [--force] [--print] [--json] [--save]`,
+        `  Usage: zhi-cli create-flag --name <n> [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -352,14 +346,6 @@ export async function handleCreateFlag(
     console.error(
       `[zhi create-flag] Invalid --name "${name}" — ` +
         `must match ${NAME_RE.source} (kebab-case, 1–64 chars, starts with a letter)`,
-    );
-    return ExitCode.USAGE;
-  }
-
-  // Flag already removed? (flag.md §5: REMOVED_FLAGS → exit 2)
-  if ((REMOVED_FLAGS as readonly string[]).includes(name)) {
-    console.error(
-      `[zhi create-flag] Flag "--${name}" is in REMOVED_FLAGS — do not reuse.`,
     );
     return ExitCode.USAGE;
   }
@@ -385,14 +371,12 @@ export async function handleCreateFlag(
   // Idempotency check (flag.md §2 #2 / §5): the on-disk registry is the
   // source of truth, because a previous run may have edited flags.ts
   // without a rebuild. Checked BEFORE any file write — a second run of
-  // the same command exits 0 without touching anything. With --force the
-  // check is skipped so placeholder files are re-written (flag.md §2 #9:
-  // "--force — override bila file placeholder sudah ada", DoD #6).
+  // the same command exits 0 without touching anything.
   const registered =
     (IMPLEMENTED_FLAGS as readonly string[]).includes(name) ||
     (COMING_FLAGS as readonly { flag: string }[]).some((entry) => entry.flag === name) ||
     isFlagRegisteredOnDisk(root, name, domain);
-  if (registered && !flags.force) {
+  if (registered) {
     console.log(
       `flag "${name}" is already registered in IMPLEMENTED_FLAGS/COMING_FLAGS — nothing to do`,
     );
@@ -404,10 +388,8 @@ export async function handleCreateFlag(
   const updated: string[] = [];
   let error: string | undefined;
 
-  // 1. Three flag placeholders + proposal doc. Without --force, an existing
-  //    placeholder file is SKIPPED (same policy as create-command &
-  //    health --fix); with --force it is overridden (flag.md §2 #9:
-  //    "--force — override bila file placeholder sudah ada").
+  // 1. Three flag placeholders + proposal doc. An existing placeholder
+  //    file is SKIPPED (same policy as create-command & health --fix).
   // Domain path substitution (domain.md §3.2): `cli` → `cli`, `ai` → `ai`.
   // Registry update (updateFlagsTs) still targets `src/cli/constants/shared/*`
   // for ALL domains (domain.md §2 #7).
@@ -418,7 +400,7 @@ export async function handleCreateFlag(
     [`docs/id/${domain}/proposals/flags/${name}.md`, flagDocPlaceholder(name)],
   ];
   for (const [rel, content] of files) {
-    const result = writeFile(root, rel, content, flags.force);
+    const result = writeFile(root, rel, content);
     if (result.status === "error") {
       if (error === undefined) error = result.detail;
       break;

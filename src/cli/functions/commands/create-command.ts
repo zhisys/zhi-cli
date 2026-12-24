@@ -85,11 +85,10 @@ function writeFile(
   root: string,
   relPath: string,
   content: string,
-  force: boolean,
 ): { status: "created" | "skip" | "error"; detail: string } {
   const abs = path.join(root, relPath);
   const exists = fs.existsSync(abs);
-  if (exists && !force) {
+  if (exists) {
     // Same skip semantics as `zhi-cli health --fix` (fix.md §7): file
     // existence alone is the skip condition — never overwrite.
     return { status: "skip", detail: `${relPath} already exists` };
@@ -98,7 +97,7 @@ function writeFile(
     const dir = path.dirname(abs);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(abs, content, "utf8");
-    return { status: exists ? "skip" : "created", detail: relPath };
+    return { status: "created", detail: relPath };
   } catch (err) {
     return {
       status: "error",
@@ -172,6 +171,71 @@ function commandFlagMatrixArray(domain: string): string {
   return domain === "ai" ? "AI_COMMAND_FLAG_MATRIX" : "COMMAND_FLAG_MATRIX";
 }
 
+/**
+ * On-disk path of the domain's command↔flag matrix.
+ *
+ * `cli` lives in its own module (`command-flag-matrix.ts`, a
+ * `Record<CommandBaseName, …>`); `ai` still keeps `AI_COMMAND_FLAG_MATRIX`
+ * inside `src/ai/constants/shared/commands.ts` (array of rows).
+ */
+function commandFlagMatrixRelPath(domain: string): string | undefined {
+  switch (domain) {
+    case "cli":
+      return "src/cli/constants/shared/command-flag-matrix.ts";
+    case "ai":
+      return "src/ai/constants/shared/commands.ts";
+    default:
+      return undefined;
+  }
+}
+
+/** Inserts a new command row into the `cli` matrix record module. */
+function updateCliMatrixRecord(
+  root: string,
+  name: string,
+  flags: readonly string[],
+): string | undefined {
+  const rel = commandFlagMatrixRelPath("cli");
+  if (rel === undefined) return undefined;
+  const abs = path.join(root, rel);
+  let content: string;
+  try {
+    content = fs.readFileSync(abs, "utf8");
+  } catch {
+    return undefined;
+  }
+  if (content.includes(`"${name}": {`)) return undefined;
+
+  const entryFor = (f: string): string =>
+    `      ${JSON.stringify(f)}: {\n` +
+    `        description: "<TODO>",\n` +
+    `      },`;
+  const flagKeys =
+    flags.length > 0
+      ? flags
+      : ["print", "json", "save"];
+  const row =
+    `  ${JSON.stringify(name)}: {\n` +
+    `    description: "<TODO>",\n` +
+    `    flags: {\n` +
+    `${flagKeys.map(entryFor).join("\n")}\n` +
+    `    },\n` +
+    `  },\n`;
+
+  const matrixStart = content.indexOf("export const COMMAND_FLAG_MATRIX");
+  if (matrixStart === -1) throw new Error("COMMAND_FLAG_MATRIX not found");
+  const matrixEnd = content.lastIndexOf("};");
+  if (matrixEnd === -1 || matrixEnd < matrixStart) {
+    throw new Error("COMMAND_FLAG_MATRIX closing brace not found");
+  }
+  content =
+    content.slice(0, matrixEnd) +
+    row +
+    content.slice(matrixEnd);
+  fs.writeFileSync(abs, content, "utf8");
+  return rel;
+}
+
 function updateCommandsTs(
   root: string,
   name: string,
@@ -221,13 +285,14 @@ function updateCommandsTs(
       content.slice(recEnd);
   }
 
-  // 3. Command↔flag matrix — add a row before the closing `] as const;`.
-  if (!content.includes(`command: "${name}"`)) {
+  // 3. Command↔flag matrix — the `cli` matrix lives in its own module
+  //    (`command-flag-matrix.ts`, a `Record<CommandBaseName, …>`), so it is
+  //    updated separately. `ai` still uses the array form inside commands.ts.
+  if (domain !== "cli" && !content.includes(`command: "${name}"`)) {
     const entryFor = (f: string): string =>
       `      {\n` +
       `        flag: "${f}",\n` +
       `        description: "<TODO>",\n` +
-      `        required: false,\n` +
       `      },`;
     const flagsEntries =
       flags.length > 0
@@ -280,7 +345,6 @@ export function parseCreateCommandArgs(argv: readonly string[]): CreateCommandFl
     print: parsed.bool.print,
     json: parsed.bool.json,
     save: parsed.bool.save,
-    force: parsed.bool.force,
     unknown: [...parsed.unknown],
   };
 }
@@ -322,7 +386,7 @@ export async function handleCreateCommand(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-command] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi-cli create-command --name <n> [--force] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli create-command --name <n> [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -332,7 +396,7 @@ export async function handleCreateCommand(
   if (name === undefined) {
     console.error(
       `[zhi create-command] Missing required flag: --name <n>\n` +
-        `  Usage: zhi-cli create-command --name <n> [--force] [--print] [--json] [--save]`,
+        `  Usage: zhi-cli create-command --name <n> [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -377,7 +441,7 @@ export async function handleCreateCommand(
   let error: string | undefined;
 
   // 1. Three command placeholders — error if they already exist
-  //    without --force (proposal §2 #9: "tanpa --force → exit 1").
+  //    (proposal §2 #9: an existing target file → exit 1).
   // Domain path substitution (domain.md §3.2): registry update
   // (updateCommandsTs) still targets `src/cli/constants/shared/*` for ALL
   // domains (domain.md §2 #7).
@@ -388,11 +452,11 @@ export async function handleCreateCommand(
   ];
   for (const [rel, content] of files) {
     const abs = path.join(root, rel);
-    if (fs.existsSync(abs) && !flags.force) {
-      error = `${rel} already exists (use --force to override)`;
+    if (fs.existsSync(abs)) {
+      error = `${rel} already exists`;
       break;
     }
-    const result = writeFile(root, rel, content, flags.force);
+    const result = writeFile(root, rel, content);
     if (result.status === "error") {
       if (error === undefined) error = result.detail;
       break;
@@ -405,7 +469,7 @@ export async function handleCreateCommand(
   //    wrote one (never overwrite a hand-edited doc).
   if (error === undefined) {
     const docRel = `docs/id/${domain}/proposals/commands/${name}.md`;
-    const result = writeFile(root, docRel, commandDocPlaceholder(name), flags.force);
+    const result = writeFile(root, docRel, commandDocPlaceholder(name));
     if (result.status === "error") {
       error = result.detail;
     } else if (result.status === "created") {
@@ -418,6 +482,12 @@ export async function handleCreateCommand(
   // 3. Update shared/commands.ts
   if (error === undefined) {
     const rel = updateCommandsTs(root, name, [], domain);
+    if (rel !== undefined) updated.push(rel);
+  }
+
+  // 3b. Update the cli command↔flag matrix module (`command-flag-matrix.ts`).
+  if (error === undefined && domain === "cli") {
+    const rel = updateCliMatrixRecord(root, name, []);
     if (rel !== undefined) updated.push(rel);
   }
 

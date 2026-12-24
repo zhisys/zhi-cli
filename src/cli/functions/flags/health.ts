@@ -22,7 +22,6 @@ import {
 import {
   COMING_FLAGS,
   IMPLEMENTED_FLAGS,
-  REMOVED_FLAGS,
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
@@ -645,11 +644,10 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
     ...IMPLEMENTED_FLAGS,
     ...COMING_FLAGS.map((entry) => entry.flag),
   ]);
-  // REMOVED_FLAGS are recognised base names but have no */flags/ module;
-  // they must NOT trigger flag-missing-* but DO suppress flag-excess.
+  // Proposal-only flags are recognised base names but have no */flags/
+  // module; they must NOT trigger flag-missing-* but DO suppress flag-excess.
   const knownFlags = new Set([
     ...declaredFlags,
-    ...REMOVED_FLAGS,
     ...ctx.flagProposals,
   ]);
   const allFlagFiles = CATEGORIES.flatMap(
@@ -1130,7 +1128,7 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
     ...IMPLEMENTED_FLAGS,
     ...COMING_FLAGS.map((entry) => entry.flag),
   ]);
-  const knownFlags = new Set([...declaredFlags, ...REMOVED_FLAGS, ...proposalNames]);
+  const knownFlags = new Set([...declaredFlags, ...proposalNames]);
 
   // Phase 1: quarantine rogue files in commands/ and flags/ across
   // all three categories.
@@ -1169,10 +1167,8 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
 
   // Phase 2 — Flag modules: 3 categories × (COMING_FLAGS + IMPLEMENTED_FLAGS
   // that have a proposal doc in docs/id/cli/proposals/flags/). Flags without a proposal
-  // (e.g. ext, force, since) must NOT get new modules —
-  // creating them would introduce flag-1to1-* violations instead of
-  // resolving them. REMOVED_FLAGS (paths, root) are excluded entirely:
-  // no module is expected for them (Fix #23, 2026-12-22).
+  // must NOT get new modules — creating them would introduce flag-1to1-*
+  // violations instead of resolving them.
   const flagNames: readonly string[] = [
     ...COMING_FLAGS.map((entry) => entry.flag),
     ...IMPLEMENTED_FLAGS.filter((name) => proposalNames.has(name)),

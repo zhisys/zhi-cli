@@ -14,7 +14,6 @@ export interface CreateFlagFlags {
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */
   json: boolean;
   save: boolean;
-  force: boolean;
   unknown: string[];
 }
 

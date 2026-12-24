@@ -20,6 +20,10 @@
 import process from "node:process";
 import {
   COMMAND_FLAG_MATRIX,
+} from "./constants/shared/command-flag-matrix.js";
+import type {
+  CommandBaseName,
+  CommandFlagEntry,
 } from "./constants/shared/commands.js";
 import { ExitCode } from "./constants/shared/exit-codes.js";
 import { resolveHandler } from "./functions/shared/resolvers.js";
@@ -82,12 +86,11 @@ async function main(): Promise<ExitCode> {
   }
 }
 
-function formatFlag(entry: (typeof COMMAND_FLAG_MATRIX)[number]["flags"][number]): string {
-  if (entry.flag === null) {
-    // Unavailable flag — bullet + note explaining why.
-    return `  – ${entry.note}`;
-  }
-  const label = `--${entry.flag}`;
+function formatFlag(
+  flag: string,
+  entry: Omit<CommandFlagEntry, "flag">,
+): string {
+  const label = `--${flag}`;
   const tail =
     entry.comingFlag !== undefined
       ? `[coming: ${entry.comingFlag}]`
@@ -110,20 +113,20 @@ function printHelp(command?: string): void {
   ];
 
   if (command !== undefined) {
-    const combo = COMMAND_FLAG_MATRIX.find(
-      (c) => c.command === command || displayKey(c.command) === command,
-    );
+    const combo =
+      COMMAND_FLAG_MATRIX[command as CommandBaseName];
     if (combo === undefined) {
       console.log(`No help found for command "${command}".`);
       return;
     }
-    lines.push(`zhi-cli ${displayKey(combo.command)} [options]`);
+    lines.push(`zhi-cli ${displayKey(command)} [options]`);
     lines.push("");
     lines.push(combo.description);
     lines.push("");
     lines.push("Flags:");
-    for (const entry of combo.flags) {
-      lines.push(formatFlag(entry));
+    for (const [flag, entry] of Object.entries(combo.flags)) {
+      if (entry === undefined) continue;
+      lines.push(formatFlag(flag, entry));
     }
     console.log(lines.join("\n"));
     return;
@@ -135,8 +138,8 @@ function printHelp(command?: string): void {
   lines.push("  help          Show this help");
   lines.push("  version       Show version");
 
-  for (const combo of COMMAND_FLAG_MATRIX) {
-    lines.push(`  ${displayKey(combo.command).padEnd(16)} ${combo.description}`);
+  for (const [name, combo] of Object.entries(COMMAND_FLAG_MATRIX)) {
+    lines.push(`  ${displayKey(name).padEnd(16)} ${combo.description}`);
   }
 
   console.log(lines.join("\n"));
