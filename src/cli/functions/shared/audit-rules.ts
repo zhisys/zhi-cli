@@ -225,7 +225,7 @@ export function extractFunctions(content: string): FunctionScope[] {
 function findFunctionEnd(lines: string[], startLine: number): number {
   let depth = 0;
   let started = false;
-  for (let i = startLine; i < lines.length; i++) {
+  for (let i = startLine - 1; i < lines.length; i++) {
     const text = (lines[i] ?? "").replace(/\/\/.*$/, "");
     for (const c of text) {
       if (c === "{") {

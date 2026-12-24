@@ -38,7 +38,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Hapus keduanya dari `GLOBAL_FLAGS` dan teks help sampai benar-benar diteruskan ke handler, atau teruskan nilai hasil parse ke handler dan hormati di command yang menulis.
   - **If we skip it:** Switch pengaman yang tidak melakukan apa-apa lebih buruk daripada tidak ada switch, karena user mengira tidak akan ada penulisan.
 
-- [ ] **6. Rentang baris function mulai satu baris terlalu lambat** — [src/cli/functions/shared/audit-rules.ts](E:/zhi/zhi-cli/src/cli/functions/shared/audit-rules.ts:225)
+- [x] **6. Rentang baris function mulai satu baris terlalu lambat** — [src/cli/functions/shared/audit-rules.ts](E:/zhi/zhi-cli/src/cli/functions/shared/audit-rules.ts:225)
   - **What this is:** `findFunctionEnd` menelusuri baris untuk mencari kurung kurawal penutup function.
   - **Problem:** Loop-nya mulai dari `i = startLine` alih-alih `startLine - 1`. `startLine` berbasis 1, jadi baris deklarasi terlewat. Terverifikasi: dua function satu baris di baris 1–2 sama-sama berakhir di baris 3, dan function yang mulai di baris 3 berakhir di baris 4. Pemeriksaan per function jadi ikut memasukkan function berikutnya atau melewatkan baris penutup.
   - **Fix:** Ubah loop menjadi `for (let i = startLine - 1; i < lines.length; i++)` dan tambahkan assertion kecil dengan dua function satu baris yang berdampingan.
@@ -137,5 +137,6 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
