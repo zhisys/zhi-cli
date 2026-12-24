@@ -24,6 +24,8 @@ import type {
   AuditFileReport,
   AuditStatus,
 } from "../../types/commands/ts-functions.js";
+import { COMMAND_HANDLER_EXPORTS } from "../../constants/shared/command-handler-exports.js";
+import { AI_COMMAND_HANDLER_EXPORTS } from "../../../ai/constants/shared/commands.js";
 
 // ---------------------------------------------------------------------------
 // Plumb
@@ -448,44 +450,36 @@ const functionCamelCase: Rule = {
 /**
  * Penamaan (per-function): folder-based function name prefix (§3a).
  *
- * Functions in `src/cli/**` must start with `cli`; functions in
- * `src/functions/commands/<base>.ts` with the camelCase base name;
- * functions in `src/functions/flags/<flag>.ts` with the flag name.
+ * Functions in `src/<domain>/**` must start with the domain prefix
+ * (`cli` / `ai`); functions in `src/<domain>/functions/commands/<base>.ts`
+ * with the camelCase base name; functions in
+ * `src/<domain>/functions/flags/<flag>.ts` with the flag name.
  * Exception: the dispatch handler `handle<Command>` registered in
- * `COMMAND_HANDLER_EXPORTS` (constants/shared/command-handler-exports.ts).
+ * `COMMAND_HANDLER_EXPORTS` / `AI_COMMAND_HANDLER_EXPORTS`.
  *
  * Violation is a **warn** (naming convention, not a hard AGENTS.md
  * rule) — it does not affect the exit code. Files outside the three
  * governed folders are not evaluated (the rule simply does not apply).
  */
-const knownCommandNames = [
-  "create-command",
-  "create-flag",
-  "doctor",
-  "health",
-  "init",
-  "log",
-  "ts-functions",
-  "ts-scan",
-];
-const KNOWN_HANDLERS = new Set(knownCommandNames.map((n) => {
-  const camel = n.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
-  return `handle${camel}`;
-}));
+const KNOWN_HANDLERS = new Set<string>([
+  ...Object.values(COMMAND_HANDLER_EXPORTS),
+  ...Object.values(AI_COMMAND_HANDLER_EXPORTS),
+]);
 
 /**
  * Required prefix for a file, derived from its project-relative path.
  * `undefined` = the §3a prefix rule does not apply to this file.
  */
 function requiredPrefix(rel: string): string | undefined {
-  if (rel.startsWith("src/cli/") || rel === "src/cli.ts") return "cli";
-  const m = rel.match(/^src\/functions\/(commands|flags)\/([a-z0-9-]+)\.ts$/);
-  if (m === null) return undefined;
-  const kind = m[1];
-  const base = m[2];
-  if (kind === undefined || base === undefined) return undefined;
-  if (kind === "flags") return base;
-  return base.replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+  const m = rel.match(
+    /^src\/(?:cli|ai)\/functions\/(commands|flags)\/([a-z0-9-]+)\.ts$/,
+  );
+  if (m !== null && m[1] !== undefined && m[2] !== undefined) {
+    if (m[1] === "flags") return m[2];
+    return m[2].replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+  }
+  const domain = rel.match(/^src\/(cli|ai)\//);
+  return domain === null ? undefined : domain[1];
 }
 
 const functionPrefix: Rule = {
@@ -527,15 +521,18 @@ const functionPrefix: Rule = {
  */
 function constTypesTarget(rel: string): string {
   // Suggest the matching destination under src/functions/:
-  //   src/constants/commands/foo.ts → src/functions/commands/foo.ts
-  //   src/types/flags/bar.ts        → src/functions/flags/bar.ts
-  //   src/constants/foo.ts          → src/functions/shared/foo.ts
-  const m = rel.match(/^src\/(?:constants|types)\/(commands|flags|shared)\/([^/]+\.ts)$/);
+  //   src/cli/constants/commands/foo.ts → src/cli/functions/commands/foo.ts
+  //   src/ai/types/flags/bar.ts         → src/ai/functions/flags/bar.ts
+  //   src/cli/constants/foo.ts          → src/cli/functions/shared/foo.ts
+  const m = rel.match(
+    /^src\/(cli|ai)\/(?:constants|types)\/(commands|flags|shared)\/([^/]+\.ts)$/,
+  );
   if (m !== null) {
-    return `src/functions/${m[1]}/${m[2]}`;
+    return `src/${m[1]}/functions/${m[2]}/${m[3]}`;
   }
   const base = rel.split("/").pop() ?? rel;
-  return `src/functions/shared/${base}`;
+  const domain = rel.match(/^src\/(cli|ai)\//)?.[1] ?? "cli";
+  return `src/${domain}/functions/shared/${base}`;
 }
 
 const fnInConstTypes: Rule = {
@@ -543,8 +540,8 @@ const fnInConstTypes: Rule = {
   scope: "function",
   check(rel, _name, scope) {
     if (scope === undefined) return [];
-    const inConst = rel.startsWith("src/constants/");
-    const inTypes = rel.startsWith("src/types/");
+    const inConst = /^src\/(?:cli|ai)\/constants\//.test(rel);
+    const inTypes = /^src\/(?:cli|ai)\/types\//.test(rel);
     if (!inConst && !inTypes) return [];
     const folder = inConst ? "constants" : "types";
     const target = constTypesTarget(rel);

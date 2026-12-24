@@ -254,23 +254,24 @@ function formatAuditText(
 
 /**
  * Rename suggestion per §3a folder-prefix rules:
- *   `src/cli/**`                → `cli*`
- *   `src/functions/commands/<b>.ts` → `<camelBase>*`
- *   `src/functions/flags/<b>.ts`    → `<base>*`
+ *   `src/<domain>/**`                    → `<domain>*`
+ *   `src/<domain>/functions/commands/<b>.ts` → `<camelBase>*`
+ *   `src/<domain>/functions/flags/<b>.ts`    → `<base>*`
  * Other folders → `undefined` (prefix rule does not apply).
  */
 function renameSuggestion(rel: string, name: string): string | undefined {
   let prefix: string | undefined;
-  if (rel.startsWith("src/cli/") || rel === "src/cli.ts") {
-    prefix = "cli";
+  const m = rel.match(
+    /^src\/(?:cli|ai)\/functions\/(commands|flags)\/([a-z0-9-]+)\.ts$/,
+  );
+  if (m !== null && m[1] !== undefined && m[2] !== undefined) {
+    prefix =
+      m[1] === "flags"
+        ? m[2]
+        : m[2].replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
   } else {
-    const m = rel.match(/^src\/functions\/(commands|flags)\/([a-z0-9-]+)\.ts$/);
-    if (m !== null && m[1] !== undefined && m[2] !== undefined) {
-      prefix =
-        m[1] === "flags"
-          ? m[2]
-          : m[2].replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
-    }
+    const domain = rel.match(/^src\/(cli|ai)\//);
+    if (domain !== null) prefix = domain[1];
   }
   if (prefix === undefined || name.startsWith(prefix)) return undefined;
   const rest = name.charAt(0).toUpperCase() + name.slice(1);

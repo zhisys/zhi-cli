@@ -94,7 +94,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Lindungi entry point dengan cek `import.meta.url` agar `main()` hanya jalan saat dipanggil langsung, arahkan `types` ke file deklarasi hasil generate, lalu tambahkan file yang hilang atau hapus dari `files`.
   - **If we skip it:** Package tidak bisa dipakai sebagai library, dan package yang dipublikasikan membawa metadata yang salah.
 
-- [ ] **15. Rule audit masih mengasumsikan layout `src/functions` lama** — [src/cli/functions/shared/audit-rules.ts](E:/zhi/zhi-cli/src/cli/functions/shared/audit-rules.ts:471)
+- [x] **15. Rule audit masih mengasumsikan layout `src/functions` lama** — [src/cli/functions/shared/audit-rules.ts](E:/zhi/zhi-cli/src/cli/functions/shared/audit-rules.ts:471)
   - **What this is:** Rule penamaan mewajibkan prefix berdasarkan folder, dan pengecualian handler berupa daftar hardcode delapan nama command.
   - **Problem:** `requiredPrefix` mencocokkan `src/functions/...` dan `src/cli.ts`, jadi tidak mengatur `src/cli/functions/...` dengan benar. `KNOWN_HANDLERS` sudah basi dan menduplikasi `COMMAND_BASE_NAMES`. `ts-functions` punya path lama yang sama di `renameSuggestion`, sehingga saran rename menunjuk file yang sudah tidak ada.
   - **Fix:** Perbarui pola path ke `src/<domain>/functions/...`, ambil nama handler dari `COMMAND_BASE_NAMES`, dan perbarui `renameSuggestion` dalam perubahan yang sama.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 
