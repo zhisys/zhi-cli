@@ -759,38 +759,6 @@ export async function handleAuditFunctions(
     reports,
   };
 
-  // v3 (Fix #35): `--print` = LLM-focused text (P1); `--json` = compact JSON.
-  // Combined `--print --json` → JSON wins (explicit format flag).
-  if (flags.json) {
-    console.log(JSON.stringify(output));
-  } else if (flags.print) {
-    process.stdout.write(formatAuditText(reports, summary));
-  } else {
-    // Text: one line per function (§1 Granularitas), grouped by file.
-    for (const r of reports) {
-      for (let i = 0; i < r.functions.length; i++) {
-        const f = r.functions[i] as AuditFunctionFinding;
-        console.log(formatFindingLine(r, f, i === 0));
-      }
-    }
-    console.log("-".repeat(40));
-    const total = countFunctions(reports);
-    console.log(
-      `  ${summary.ok} ok · ${summary.warn} warn · ${summary.error} error · ${summary.info} info`,
-    );
-    if (summary.error > 0) {
-      console.log(
-        `zhi-cli ts-functions: ${summary.error} violation(s) found in ${total} functions across ${reports.length} files.`,
-      );
-    } else {
-      console.log(
-        summary.warn > 0
-          ? `zhi-cli ts-functions: no errors, ${summary.warn} warning(s) in ${total} functions across ${reports.length} files.`
-          : `zhi-cli ts-functions: all ${total} functions passed.`,
-      );
-    }
-  }
-
   // `--fix` pipeline (§4b): apply deterministic rewriters + LLM pass,
   // then write back only the files that actually changed.
   let fixReport: FixApplyReport | undefined;

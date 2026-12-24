@@ -26,7 +26,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Loop `DOMAINS`, kunci context dengan `${domain}/${category}/${segment}`, lalu perbarui semua check dan `runFix` agar memakai path serta folder proposal per domain.
   - **If we skip it:** Perintah health memberi gambaran repo yang menyesatkan, dan `--fix` tidak bisa membuat placeholder flag.
 
-- [ ] **4. `zhi-cli ts-functions` mencetak hasil dua kali** — [src/cli/functions/commands/ts-functions.ts](E:/zhi/zhi-cli/src/cli/functions/commands/ts-functions.ts:765)
+- [x] **4. `zhi-cli ts-functions` mencetak hasil dua kali** — [src/cli/functions/commands/ts-functions.ts](E:/zhi/zhi-cli/src/cli/functions/commands/ts-functions.ts:765)
   - **What this is:** Handler menulis output audit sebelum pipeline `--fix` opsional, lalu menulis report lagi setelahnya.
   - **Problem:** `zhi-cli ts-functions --file src/cli/functions/commands/log.ts --json` menghasilkan dua dokumen JSON terpisah (sekitar 7,7 KB untuk satu file). Mode teks menduplikasi setiap finding dan summary. Dengan `--fix --json`, output berisi satu JSON audit lalu satu JSON fix, sehingga keseluruhannya bukan JSON valid.
   - **Fix:** Hapus blok output pertama dan cetak sekali di akhir. Pilih satu payload untuk `--fix` (`--json` cukup mengeluarkan `FixApplyReport`).
@@ -137,3 +137,4 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
