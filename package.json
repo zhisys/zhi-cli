@@ -27,7 +27,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "tsc && node scripts/postbuild-check.mjs",
-    "test": "echo \"no tests yet\" && exit 0"
+    "test": "npm run build && node --test \"test/*.test.mjs\""
   },
   "keywords": [],
   "author": "",
@@ -42,3 +42,6 @@
     "zod": "^4.0.0"
   }
 }
+
+
+

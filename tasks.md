@@ -76,7 +76,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Pakai lagi `subcommandIndex` yang sudah dihitung dan simpan `rawArgs.slice(subcommandIndex + 1)` dalam urutan asli.
   - **If we skip it:** Riwayat command sulit di-replay atau diperiksa, dan nilai flag terlihat menempel ke flag yang salah.
 
-- [ ] **12. Tidak ada test sama sekali, dan `npm test` selalu lulus** — [package.json](E:/zhi/zhi-cli/package.json:32)
+- [x] **12. Tidak ada test sama sekali, dan `npm test` selalu lulus** — [package.json](E:/zhi/zhi-cli/package.json:32)
   - **What this is:** Script test mencetak “no tests yet” lalu keluar 0. Repo bergantung pada regex, aturan path, parser flag, dan penulisan ulang file.
   - **Problem:** Bug di `extractFunctions`, `parseFlags`, `insertIndexForBlock`, atau rule audit bisa lolos tanpa pemeriksaan. Error pada finding 6 dan 8 adalah jenis masalah yang bisa ditangkap satu assertion.
   - **Fix:** Tambahkan satu file kecil memakai `node:test` dan `node:assert` bawaan Node yang mencakup helper murni: rentang function, pencocokan JSDoc, parsing flag, dan penyisipan `.gitignore`. Tidak perlu dependency baru.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 
