@@ -36,6 +36,7 @@ import { saveJsonFile } from "../../../cli/functions/flags/save.js";
 import { resolverFlags } from "../../../cli/functions/shared/resolvers.js";
 import { runHealthChecks } from "../../../cli/functions/flags/health.js";
 import { auditFile } from "../../../cli/functions/shared/audit-rules.js";
+import { initGitignore } from "../../../cli/functions/commands/init.js";
 import { extractSymbols, scanFiles } from "../../../cli/functions/commands/ts-scan.js";
 import { DEFAULT_SCAN_EXTS } from "../../../cli/constants/commands/ts-scan.js";
 import type {
@@ -211,6 +212,19 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
     }
   }
 
+  // `.env` holds the API key — make sure Git ignores it before the user
+  // can stage it (the same managed block `zhi-cli init` writes).
+  let gitignoreNote = "";
+  if (envCreated) {
+    const step = initGitignore(projectRoot);
+    gitignoreNote =
+      step.status === "error"
+        ? ` — WARNING: could not update .gitignore: ${step.detail}`
+        : step.status === "ok"
+          ? ""
+          : " — added .gitignore protection";
+  }
+
   // Only checks whether AI_API_KEY is present (value never printed).
   const apiKeyPresent =
     process.env[AI_API_KEY_ENV] !== undefined && process.env[AI_API_KEY_ENV] !== "";
@@ -271,7 +285,7 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
       message = [
         "added default ai config to .zhi.json",
         apiKeyMessage,
-      ].join("; ");
+      ].join("; ") + gitignoreNote;
       ok = apiKeyPresent; // config now present; only the key can still fail
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
@@ -279,7 +293,7 @@ function verifyAiConfig(projectRoot: string): AiConfigCheckResult {
       ok = false;
     }
   } else {
-    message = apiKeyMessage;
+    message = apiKeyMessage + gitignoreNote;
     if (!apiKeyPresent) ok = false;
   }
 

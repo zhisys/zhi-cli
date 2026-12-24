@@ -82,7 +82,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Tambahkan satu file kecil memakai `node:test` dan `node:assert` bawaan Node yang mencakup helper murni: rentang function, pencocokan JSDoc, parsing flag, dan penyisipan `.gitignore`. Tidak perlu dependency baru.
   - **If we skip it:** Setiap perubahan parser atau rewriter di masa depan hanya diverifikasi lewat run manual.
 
-- [ ] **13. `zhi-ai init` membuat `.env` tanpa memastikan Git mengabaikannya** — [src/ai/functions/commands/init.ts](E:/zhi/zhi-cli/src/ai/functions/commands/init.ts:195)
+- [x] **13. `zhi-ai init` membuat `.env` tanpa memastikan Git mengabaikannya** — [src/ai/functions/commands/init.ts](E:/zhi/zhi-cli/src/ai/functions/commands/init.ts:195)
   - **What this is:** `verifyAiConfig` membuat `.env` berisi `AI_API_KEY=` kosong saat file belum ada.
   - **Problem:** Hanya `zhi-cli init` yang menambahkan `.env` ke `.gitignore`. User yang menjalankan `zhi-ai init`, mengisi key, lalu menjalankan `git add .` bisa meng-commit secret.
   - **Fix:** Pakai lagi update blok gitignore yang sudah ada di `init`, atau minimal cetak peringatan jelas saat `.env` dibuat dan belum di-ignore.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 

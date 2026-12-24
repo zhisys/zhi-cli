@@ -142,7 +142,7 @@ function buildZhiBlock(missing: readonly string[]): string {
   return lines.join("\n") + "\n";
 }
 
-function initGitignore(root: string): InitStep {
+export function initGitignore(root: string): InitStep {
   const gitignorePath = path.join(root, ".gitignore");
 
   let existing: string | undefined;
