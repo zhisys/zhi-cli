@@ -23,7 +23,7 @@ export interface CreateCommandResult {
 export interface CreateCommandFlags {
   /** The kebab-case command name to scaffold. */
   name: string | undefined;
-  /** Domain to scaffold into (`cli` default, `ai`). See domain.md §2 #2. */
+  /** Domain to scaffold into (required; `cli` | `ai`). See domain.md §2 #2. */
   domain: string | undefined;
   print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */

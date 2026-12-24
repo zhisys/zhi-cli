@@ -65,7 +65,7 @@ export const COMMAND_FLAG_MATRIX: Record<
         description: "Base name of the new command (kebab-case)",
       },
       domain: {
-        description: "Target domain (cli | ai); default cli",
+        description: "Target domain (cli | ai); required",
       },
     },
   },
@@ -107,7 +107,7 @@ export const COMMAND_FLAG_MATRIX: Record<
         description: "Base name of the new flag (kebab-case)",
       },
       domain: {
-        description: "Target domain (cli | ai); default cli",
+        description: "Target domain (cli | ai); required",
       },
     },
   },

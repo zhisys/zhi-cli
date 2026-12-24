@@ -327,7 +327,7 @@ export async function handleCreateFlag(
   if (flags.unknown.length > 0) {
     console.error(
       `[zhi create-flag] Unknown option(s): ${flags.unknown.join(", ")}` +
-        `\n  Usage: zhi-cli create-flag --name <n> [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli create-flag --name <n> --domain <d> [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -337,7 +337,7 @@ export async function handleCreateFlag(
   if (name === undefined) {
     console.error(
       `[zhi create-flag] Missing required flag: --name <n>\n` +
-        `  Usage: zhi-cli create-flag --name <n> [--print] [--json] [--save]`,
+        `  Usage: zhi-cli create-flag --name <n> --domain <d> [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -350,8 +350,18 @@ export async function handleCreateFlag(
     return ExitCode.USAGE;
   }
 
-  // --domain: membership against DOMAINS (domain.md §2 #8). Default "cli".
-  const domain = flags.domain ?? "cli";
+  // --domain required (domain.md §2 #2, #3: value-taking, no default → USAGE)
+  const domain = flags.domain;
+  if (domain === undefined) {
+    console.error(
+      `[zhi create-flag] Missing required flag: --domain <d>\n` +
+        `  Usage: zhi-cli create-flag --name <n> --domain <d> [--print] [--json] [--save]\n` +
+        `  Valid domains: ${DOMAINS.join(", ")}`,
+    );
+    return ExitCode.USAGE;
+  }
+
+  // --domain: membership against DOMAINS (domain.md §2 #8).
   if (!(DOMAINS as readonly string[]).includes(domain)) {
     console.error(
       `[zhi create-flag] Invalid --domain "${domain}" — ` +
