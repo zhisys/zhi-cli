@@ -14,15 +14,13 @@
   "repository": "https://github.com/zhisys/zhi-cli",
   "exports": {
     ".": {
-      "types": "./dist/cli/index.js",
+      "types": "./dist/cli/index.d.ts",
       "import": "./dist/cli/index.js"
     }
   },
   "files": [
     "dist",
-    "templates",
-    "README.md",
-    "LICENSE"
+    "templates"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",

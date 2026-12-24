@@ -26,6 +26,7 @@ import {
   handleHelpFlag,
 } from "./functions/flags/help.js";
 import { appendLog } from "./functions/commands/log.js";
+import { isDirectRun } from "./functions/shared/is-main.js";
 
 // ---------------------------------------------------------------------------
 // Main
@@ -95,30 +96,32 @@ async function main(): Promise<ExitCode> {
 // Entry
 // ---------------------------------------------------------------------------
 
-main()
-  .then((code) => {
-    // Best-effort: record this invocation in the per-project history
-    // (docs/id/cli/proposals/commands/log.md). A logging failure must never change the
-    // command's own exit code.
-    const rawArgs = process.argv.slice(2);
-    const subcommandIndex = rawArgs.findIndex((arg) => !arg.startsWith("-"));
-    const command = subcommandIndex === -1 ? "" : (rawArgs[subcommandIndex] ?? "");
-    const args = subcommandIndex === -1 ? [] : rawArgs.slice(subcommandIndex + 1);
-    try {
-      appendLog({
-        cmd: command,
-        args,
-        ts: new Date().toISOString(),
-        exit: code,
-      });
-    } catch (err) {
-      console.error(
-        `[zhi] could not record command history (ignored): ${String(err)}`,
-      );
-    }
-    process.exitCode = code;
-  })
-  .catch((err: unknown) => {
-    console.error(`[zhi] Unexpected error:`, err);
-    process.exitCode = ExitCode.FAIL;
-  });
+if (isDirectRun(import.meta.url)) {
+  main()
+    .then((code) => {
+      // Best-effort: record this invocation in the per-project history
+      // (docs/id/cli/proposals/commands/log.md). A logging failure must never change the
+      // command's own exit code.
+      const rawArgs = process.argv.slice(2);
+      const subcommandIndex = rawArgs.findIndex((arg) => !arg.startsWith("-"));
+      const command = subcommandIndex === -1 ? "" : (rawArgs[subcommandIndex] ?? "");
+      const args = subcommandIndex === -1 ? [] : rawArgs.slice(subcommandIndex + 1);
+      try {
+        appendLog({
+          cmd: command,
+          args,
+          ts: new Date().toISOString(),
+          exit: code,
+        });
+      } catch (err) {
+        console.error(
+          `[zhi] could not record command history (ignored): ${String(err)}`,
+        );
+      }
+      process.exitCode = code;
+    })
+    .catch((err: unknown) => {
+      console.error(`[zhi] Unexpected error:`, err);
+      process.exitCode = ExitCode.FAIL;
+    });
+}

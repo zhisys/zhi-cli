@@ -33,6 +33,7 @@ import {
   handleAiHelpCommand,
   handleAiHelpFlag,
 } from "./functions/flags/help.js";
+import { isDirectRun } from "../cli/functions/shared/is-main.js";
 
 // ---------------------------------------------------------------------------
 // Handler resolution (data-driven; mirror of `resolveHandler` in
@@ -119,11 +120,13 @@ async function main(): Promise<number> {
   }
 }
 
-main()
-  .then((code) => {
-    process.exitCode = code;
-  })
-  .catch((err: unknown) => {
-    console.error("[zhi-ai] Unexpected error:", err);
-    process.exitCode = ExitCode.FAIL;
-  });
+if (isDirectRun(import.meta.url)) {
+  main()
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((err: unknown) => {
+      console.error("[zhi-ai] Unexpected error:", err);
+      process.exitCode = ExitCode.FAIL;
+    });
+}

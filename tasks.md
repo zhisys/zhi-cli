@@ -88,7 +88,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Pakai lagi update blok gitignore yang sudah ada di `init`, atau minimal cetak peringatan jelas saat `.env` dibuat dan belum di-ignore.
   - **If we skip it:** User bisa tanpa sengaja mem-push API key mereka.
 
-- [ ] **14. Import package menjalankan CLI** — [package.json](E:/zhi/zhi-cli/package.json:17), [src/cli/index.ts](E:/zhi/zhi-cli/src/cli/index.ts:86)
+- [x] **14. Import package menjalankan CLI** — [package.json](E:/zhi/zhi-cli/package.json:17), [src/cli/index.ts](E:/zhi/zhi-cli/src/cli/index.ts:86)
   - **What this is:** `main`, `exports`, dan `types` package semuanya menunjuk ke `dist/cli/index.js`, yang menjalankan `main()` di top level.
   - **Problem:** `import "@zhisystem/zhi"` apa pun akan mengeksekusi CLI dan bisa keluar dari proses. Field `types` menunjuk file JavaScript, bukan deklarasi `.d.ts`. `files` juga mendaftar `README.md` dan `LICENSE`, padahal keduanya tidak ada.
   - **Fix:** Lindungi entry point dengan cek `import.meta.url` agar `main()` hanya jalan saat dipanggil langsung, arahkan `types` ke file deklarasi hasil generate, lalu tambahkan file yang hilang atau hapus dari `files`.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 
