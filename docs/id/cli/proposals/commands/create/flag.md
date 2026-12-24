@@ -9,8 +9,10 @@
 `zhi-cli create-flag <nama>` membuat seluruh kerangka flag baru dalam satu
 perintah: file placeholder di tiga kategori (`functions/flags/`,
 `constants/flags/`, `types/flags/`), update `IMPLEMENTED_FLAGS` di
-`src/constants/shared/flags.ts`, dan update `COMMAND_FLAG_MATRIX` di
-`src/constants/shared/commands.ts`.
+`src/<domain>/constants/shared/flags.ts`. Matriks command↔flag
+(`src/<domain>/constants/shared/command-flag-matrix.ts`) **tidak** disentuh
+oleh `create-flag` (Fix #46) — baris command beserta daftar flag-nya
+ditambahkan saat command di-scaffold lewat `create-command`.
 
 **Argument wajib:** nama flag (kebab-case, tanpa `--`), mis. `verbose`,
 `dry-run`.
@@ -35,7 +37,7 @@ perintah: file placeholder di tiga kategori (`functions/flags/`,
 | 7 | `--print`? | **Ya** — JSON: `{ flag, created: string[], updated: string[], skipped: boolean }`. |
 | 8 | `--save`? | **Ya** — hasil di-save ke `.output/create-flag.json`. |
 | 9 | `--force`? | **Ya** — override bila file placeholder sudah ada (tanpa → exit 1). |
-| 10 | Apakah update `COMMAND_FLAG_MATRIX`? | Opsional — flag baru hanya masuk ke matriks bila user memberikan `--command <name>` (lihat §4). Tanpa `--command` → hanya scaffold file + `flags.ts`. |
+| 10 | Apakah update `COMMAND_FLAG_MATRIX`? | **Tidak pernah** — baris command beserta flag yang diterimanya dimiliki `create-command`; `create-flag` hanya scaffold file + update `flags.ts` (Fix #46). |
 | 11 | Apakah buat proposal doc? | **Tidak** v1 — user tulis manual di `docs/id/proposals/flags/<name>.md` bila diperlukan. |
 
 ## 3. File yang Dibuat & Diperbarui
@@ -77,6 +79,10 @@ export const IMPLEMENTED_FLAGS = [
 > `zhi-cli health --fix` setelah proposal doc dibuat.
 
 ### 3.3 `src/constants/shared/commands.ts` (diperbarui, hanya dengan `--command`)
+
+> **Tidak berlaku lagi (Fix #46)** — `create-flag` tidak mengupdate
+> `command-flag-matrix.ts`; matriks diisi oleh `create-command`. Bagian ini
+> dipertahankan sebagai riwayat desain v1.
 
 Bila user menjalankan `zhi-cli create-flag <name> --command <cmd>`:
 
@@ -145,5 +151,5 @@ zhi-cli create-flag <name> [--command <cmd>] [--force] [--print] [--save]
 | Unit scaffold | Command (3 file `*/commands/` + `commands.ts`) | Flag (3 file `*/flags/` + `flags.ts`) |
 | Cek eksisting | `COMMAND_BASE_NAMES` | `IMPLEMENTED_FLAGS` + `COMING_FLAGS` |
 | Flag opsional di CLI | Setiap flag harus sudah di `IMPLEMENTED_FLAGS` | Flag baru dibuat via `create-flag` |
-| Update `commands.ts` | Selalu (tambah baris matriks) | Hanya dengan `--command <cmd>` |
+| Update `command-flag-matrix.ts` | Selalu (tambah baris command baru) | Tidak pernah (Fix #46) |
 | Update `flags.ts` | Hanya bila flag baru | Selalu (tambah ke `IMPLEMENTED_FLAGS`) |
