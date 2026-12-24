@@ -8,9 +8,9 @@
  * read-only; the module never writes or creates anything.
  *
  * Placement note (docs/id/cli/proposals/src-structure.md §4): this module lives in
- * `functions/commands/` and must NOT import from `functions/flags/`
- * (e.g. `save.ts`) — `--save` I/O is performed by the handler in
- * `cli/`, not by this module.
+ * `functions/flags/` because it implements the `--health` flag
+ * (docs/id/cli/proposals/flags/health.md). The `--save` I/O helpers
+ * live beside it (`./print.ts`, `./save.ts`).
  */
 
 import fs from "node:fs";
@@ -27,9 +27,9 @@ import {
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { resolverFlags } from "../shared/resolvers.js";
-import { saveTextFile } from "../flags/print.js";
-import { saveJsonFile } from "../flags/save.js";
-import type { HealthCheck, HealthFlags, HealthStatus } from "../../types/commands/health.js";
+import { saveTextFile } from "./print.js";
+import { saveJsonFile } from "./save.js";
+import type { HealthCheck, HealthFlags, HealthStatus } from "../../types/flags/health.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -1257,8 +1257,8 @@ export async function handleHealth(
 
   if (parsed.unknown.length > 0) {
     console.error(
-      `[zhi health] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi-cli health [--fix] [--print] [--json] [--save]`,
+      `[zhi doctor --health] Unknown option(s): ${parsed.unknown.join(", ")}` +
+        `\n  Usage: zhi-cli doctor --health [--fix] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
@@ -1299,13 +1299,13 @@ export async function handleHealth(
         ? saveJsonFile("health.json", checks)
         : saveTextFile("health.txt", formatHealthText(checks));
       if (saved === undefined) {
-        console.error("[zhi health] no project root found; nothing saved to .output/");
+        console.error("[zhi doctor --health] no project root found; nothing saved to .output/");
       } else {
-        console.error(`[zhi health] saved ${saved} (${checks.length} checks)`);
+        console.error(`[zhi doctor --health] saved ${saved} (${checks.length} checks)`);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[zhi health] could not save to .output/: ${msg}`);
+      console.error(`[zhi doctor --health] could not save to .output/: ${msg}`);
     }
   }
 

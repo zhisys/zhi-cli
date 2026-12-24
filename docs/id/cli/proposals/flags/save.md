@@ -82,7 +82,7 @@ perilaku semua command tidak berubah.
 | `zhi ts-scan --paths` _(dihapus, Fix #23)_ | _file `ts-scan-paths.json` tak ada lagi_ | _removed 2026-12-22 (Fix #23): `--paths` tak ada; detail symbol satu-satunya output mode_ |
 | `zhi doctor` | `.output/doctor.json` | `DoctorCheck[]` (sesuai `src/types/commands/doctor.ts`) |
 | `zhi ts-functions` | `.output/ts-functions.json` | `AuditFileReport[]` (sesuai `src/types/commands/ts-functions.ts`) |
-| `zhi health` | `.output/health.json` | `HealthCheck[]` (sesuai `src/types/commands/health.ts`) |
+| `zhi doctor --health` | `.output/health.json` | `HealthCheck[]` (sesuai `src/types/flags/health.ts`) |
 
 **Dengan `--folder` (§4a):** nama file di-*suffix* berdasarkan nilai
 `--folder` yang efektif (default `src` bila flag tanpa nilai). Aturan

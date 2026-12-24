@@ -22,7 +22,7 @@ export interface HealthCheck {
   detail: string;
 }
 
-/** Parsed arguments for the `zhi health` subcommand. */
+/** Parsed arguments for the `zhi doctor --health` flag. */
 export interface HealthFlags {
   readonly print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */

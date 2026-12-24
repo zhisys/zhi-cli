@@ -87,7 +87,7 @@ tanpa eksekusi `tsc` — pola sama dengan `ts-functions` v1
 | 7 | Apakah ada flag selektif (`--only`, `--skip`)? | **Tidak di v1** — semua aturan dijalankan sekaligus. Masuk v2 (§7). |
 | 8 | Apakah `--health` perlu `--fix`? | **Ya, v1 (coming flag)** — `--fix` otomatis membuat file placeholder di `src/{functions,constants,types}/commands/` berdasarkan `COMMAND_BASE_NAMES` (`src/constants/shared/commands.ts`), dan di `src/{functions,constants,types}/flags/` berdasarkan `COMING_FLAGS` (`src/constants/shared/flags.ts` — flag yang masih proposal, modul placeholder-nya dibuat). File yang sudah berisi logika nyata tidak di-*overwrite* (`[skip]`). Idempoten; exit code tidak berubah. Detail: `docs/id/cli/proposals/flags/fix.md`. `error` tetap manual (memerlukan keputusan arsitektur). |
 | 9 | Apakah rule 1:1 commands punya pengecualian? | **Tidak** — `COMMAND_DOMAIN_ALLOWLIST = []` (kosong). `audit-rules.ts` & `audit-targets.ts` (domain `ts-functions`) sudah dipindah ke `functions/shared/` (Fix #13) karena bukan 1:1 nama dengan `cli/commands/` — sesuai rule `src-structure.md` §5.2: modul bukan command → masuk `shared/`. |
-| 10 | Allow-list di mana? | Hardcoded di `src/cli/functions/commands/health.ts` sebagai `const COMMAND_DOMAIN_ALLOWLIST: readonly string[] = []` (kosong sejak Fix #13) — keputusan arsitektur, bukan deteksi otomatis. Mekanisme tetap ada untuk exception di masa depan. |
+| 10 | Allow-list di mana? | Hardcoded di `src/cli/functions/flags/health.ts` sebagai `const COMMAND_DOMAIN_ALLOWLIST: readonly string[] = []` (kosong sejak Fix #13) — keputusan arsitektur, bukan deteksi otomatis. Mekanisme tetap ada untuk exception di masa depan. |
 | 11 | Apakah `zhi doctor --health` perlu `skip` di exit code? | **Tidak di v1** — `skip` hanya untuk cek yang tak relevan di lingkungan ini (mis. folder `templates/` tak ada di `src/`). Exit code tetap 0/1/2 (USAGE) sesuai `AGENTS.md` table. |
 
 ## 3. Daftar Cek (6 Kelompok)
@@ -112,7 +112,7 @@ Mengverifikasi struktur target §2 `src-structure.md`:
 | `layout-func` | `src/functions/{shared,commands,flags}/` ada | ketiga ada | salah satu / semua tak ada → `error` (struktur inti) |
 | `layout-const` | `src/constants/{shared,commands,flags}/` ada | ketiga ada | `shared/` tak ada → `error`; `commands/`/`flags/` tak ada → `warn` |
 | `layout-types` | `src/types/{shared,commands,flags}/` ada | ketiga ada | `shared/` tak ada → `error`; `commands/`/`flags/` tak ada → `warn` |
-| `layout-no-unknown` | tidak ada subfolder tak dikenal di `src/` (di luar `functions/`, `constants/`, `types/`, `cli/`, `ai/`) | hanya kategori + domain terdaftar di `DOMAINS` (`health.ts`: `["cli", "ai"]`) | folder lain (mis. `core/`, `utils/`) → `error` (struktur §2 tidak mengizinkannya). Domain `zhi-ai` terdaftar sebagai `src/ai/` (lihat `DOMAINS` di `src/cli/functions/commands/health.ts`; proposal `docs/id/ai/proposals/commands/{init,test}.md`) |
+| `layout-no-unknown` | tidak ada subfolder tak dikenal di `src/` (di luar `functions/`, `constants/`, `types/`, `cli/`, `ai/`) | hanya kategori + domain terdaftar di `DOMAINS` (`flags/health.ts`: `["cli", "ai"]`) | folder lain (mis. `core/`, `utils/`) → `error` (struktur §2 tidak mengizinkannya). Domain `zhi-ai` terdaftar sebagai `src/ai/` (lihat `DOMAINS` di `src/cli/functions/flags/health.ts`; proposal `docs/id/ai/proposals/commands/{init,test}.md`) |
 
 ### 3.2 Rule 1:1 di `commands/`
 
@@ -137,7 +137,7 @@ hanya sah bila base name-nya **persis sama** dengan file di
 > ke `functions/shared/` karena base name-nya tidak 1:1 dengan
 > `cli/commands/ts-functions.ts` (sesuai `src-structure.md` §5.2:
 > modul bukan command → masuk `shared/`). Mekanisme allow-list tetap
-> di-hardcode di `functions/commands/health.ts` untuk exception di
+> di-hardcode di `functions/flags/health.ts` untuk exception di
 > masa depan (keputusan arsitektur, bukan konfigurasi runtime).
 
 ### 3.3 Rule 1:1 di `flags/`
@@ -332,14 +332,14 @@ stderr.
 
 | File | Aksi |
 |---|---|
-| `src/cli/functions/commands/health.ts` | Modul domain `--health`: `runHealthChecks(root)` + `runFix(root)` + `COMMAND_DOMAIN_ALLOWLIST` + `DOMAINS` (§3.2). I/O terbatas `node:fs` read-only (pola sama dengan `doctor.ts`). Tetap bernama `health.ts` karena mengimplementasikan flag `--health` (`docs/id/cli/proposals/flags/health.md`) — rule 1:1 `flags/` terpenuhi (ada proposal `flags/health.md`). |
+| `src/cli/functions/flags/health.ts` | Modul domain `--health`: `runHealthChecks(root)` + `runFix(root)` + `COMMAND_DOMAIN_ALLOWLIST` + `DOMAINS` (§3.2). I/O terbatas `node:fs` read-only (pola sama dengan `doctor.ts`). Tetap bernama `health.ts` karena mengimplementasikan flag `--health` (`docs/id/cli/proposals/flags/health.md`) — rule 1:1 `flags/` terpenuhi (ada proposal `flags/health.md`). |
 | `src/cli/functions/commands/doctor.ts` | Handler `handleDoctor(argv)` menerima `--health`; bila aktif, memanggil `runHealthChecks()` (+ `runFix()` bila `--fix`), menggabungkan hasil ke daftar cek, lalu mencetak/menyimpan dengan format `HealthCheck[]` (§4). Tanpa `--health`, perilaku `doctor` tidak berubah (`doctor.md`). |
-| `src/cli/types/commands/health.ts` | `type HealthStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface HealthCheck { id: string; status: HealthStatus; detail: string }`; `interface HealthFlags { print: boolean; json: boolean; save: boolean; fix: boolean }`. |
+| `src/cli/types/flags/health.ts` | `type HealthStatus = "ok" \| "warn" \| "error" \| "skip"`; `interface HealthCheck { id: string; status: HealthStatus; detail: string }`; `interface HealthFlags { print: boolean; json: boolean; save: boolean; fix: boolean }`. |
 | `src/cli/constants/shared/commands.ts` | Baris `doctor` di `COMMAND_FLAG_MATRIX` mendapat entri `--health` (dan `--fix` bila diaktifkan); `health` dihapus dari `COMMAND_BASE_NAMES`/`COMMAND_HANDLER_EXPORTS`/matriks (command `health` digantikan `doctor`). |
 | `src/cli/constants/shared/flags.ts` | `"health"` masuk `IMPLEMENTED_FLAGS` (flag boolean); `"fix"` sudah ada. |
 | `src/cli/functions/flags/health.ts`, `constants/flags/health.ts`, `types/flags/health.ts` | Placeholder modul flag `--health` (rule 1:1 `flags/`). |
 | `src/functions/flags/save.ts` | **Tidak berubah** — sudah ada (`saveJsonFile`, `ensureOutputDir`); handler `doctor --health` memanggilnya. Pola preseden (semua via handler di `functions/`, bukan modul domain; sejak Fix #19): `doctor.ts` (`saveJsonFile("doctor.json", checks)`), `log.ts` (`"log.json"`), `ts-scan.ts` (`scanSaveName(...)`), `ts-functions.ts` (`auditSaveName(...)`). |
-| `docs/id/cli/proposals/flags/print.md` §4 | Tambah baris `zhi doctor --health` ke tabel bentuk output (default teks = satu cek per baris; `--print` = teks P1 `HealthCheck[]` sesuai `src/types/commands/health.ts`). |
+| `docs/id/cli/proposals/flags/print.md` §4 | Tambah baris `zhi doctor --health` ke tabel bentuk output (default teks = satu cek per baris; `--print` = teks P1 `HealthCheck[]` sesuai `src/types/flags/health.ts`). |
 | `docs/id/cli/proposals/flags/save.md` §4 | Tambah baris `zhi doctor --health` ke tabel file tujuan: `.output/health.{txt,json}` berisi `HealthCheck[]` (tanpa suffix — `doctor --health` tidak punya `--folder`). |
 | `docs/id/cli/proposals/commands/doctor.md` | Tambah `--health` ke daftar flag `doctor` (§2) dan §8 DoD. |
 
@@ -348,7 +348,7 @@ stderr.
 > `flags/` karena hanya dimiliki flag `--health` — rule 1:1
 > terpenuhi (`docs/id/cli/proposals/flags/health.md` ada). Tidak ada
 > modul `shared/` baru yang dibutuhkan; regex deteksi import & util
-> readdir di-embed di `functions/commands/health.ts` (v1). Bila di
+> readdir di-embed di `functions/flags/health.ts` (v1). Bila di
 > masa depan `ts-functions` v2 (parsing AST) juga perlu regex
 > serupa, saat itulah modul itu dipromosikan ke `shared/` — bukan
 > sekarang.

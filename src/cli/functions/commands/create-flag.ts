@@ -21,7 +21,7 @@ import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
 import { resolverFlags } from "../shared/resolvers.js";
-import { DOMAINS } from "./health.js";
+import { DOMAINS } from "../flags/health.js";
 import type {
   CreateFlagFlags,
   CreateFlagJsonOutput,

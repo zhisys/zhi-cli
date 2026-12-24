@@ -14,6 +14,7 @@ import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
+import { handleHealth } from "../flags/health.js";
 import { resolverFlags } from "../shared/resolvers.js";
 import type { DoctorCheck } from "../../types/commands/doctor.js";
 
@@ -591,14 +592,22 @@ export async function handleDoctor(
     print: parsed.bool.print,
     json:  parsed.bool.json,
     save:  parsed.bool.save,
+    health: parsed.bool.health,
   };
 
   if (parsed.unknown.length > 0) {
     console.error(
       `[zhi doctor] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi-cli doctor [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli doctor [--health] [--fix] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
+  }
+
+  // `--health` mode: delegate to the structure-compliance module
+  // (docs/id/cli/proposals/flags/health.md). It parses the same flags
+  // (--fix/--print/--json/--save) and returns the health-based exit code.
+  if (flags.health) {
+    return handleHealth(argv);
   }
 
   const checks = runDoctorChecks();

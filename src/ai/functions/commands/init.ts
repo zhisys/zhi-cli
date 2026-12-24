@@ -34,7 +34,7 @@ import {
 import { saveTextFile } from "../../../cli/functions/flags/print.js";
 import { saveJsonFile } from "../../../cli/functions/flags/save.js";
 import { resolverFlags } from "../../../cli/functions/shared/resolvers.js";
-import { runHealthChecks } from "../../../cli/functions/commands/health.js";
+import { runHealthChecks } from "../../../cli/functions/flags/health.js";
 import { auditFile } from "../../../cli/functions/shared/audit-rules.js";
 import { extractSymbols, scanFiles } from "../../../cli/functions/commands/ts-scan.js";
 import { DEFAULT_SCAN_EXTS } from "../../../cli/constants/commands/ts-scan.js";

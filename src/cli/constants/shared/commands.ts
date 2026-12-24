@@ -4,7 +4,7 @@ import type { FlagBaseName } from "./flags.js";
  * Single source of truth: the base names of every `zhi-cli` subcommand
  * whose logic lives in (or will live in) a commands/ module.
  *
- * Consumed by `zhi-cli health --fix` (docs/id/cli/proposals/flags/fix.md §4) to
+ * Consumed by `zhi-cli doctor --health --fix` (docs/id/cli/proposals/flags/fix.md §4) to
  * auto-create placeholder modules under `src/{functions,constants,
  * types}/commands/`.
  *
@@ -16,7 +16,6 @@ export const COMMAND_BASE_NAMES = [
   "create-command",
   "create-flag",
   "doctor",
-  "health",
   "init",
   "log",
   "ts-functions",
@@ -93,7 +92,6 @@ export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
   "create-command": "handleCreateCommand",
   "create-flag": "handleCreateFlag",
   doctor: "handleDoctor",
-  health: "handleHealth",
   init: "handleInit",
   log: "handleLog",
   "ts-functions": "handleAuditFunctions",
@@ -109,7 +107,7 @@ export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
  * (verified against `src/cli/commands/*.ts`, 2026-12-22).
  *
  * This is the single source of truth for
- * `zhi-cli health`'s flag-combination checks (`--only`, `--skip` v2) and
+ * `zhi-cli doctor --health`'s flag-combination checks (`--only`, `--skip` v2) and
  * for `zhi-cli ts-functions`'s `unknown-flag` detection.
  */
 export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
@@ -191,27 +189,19 @@ export const COMMAND_FLAG_MATRIX: readonly CommandFlagCombination[] = [
   },
   {
     command: "doctor",
-    description: "Diagnose the environment (Node, build tooling, layout)",
+    description:
+      "Diagnose the environment (Node, build tooling, layout) and verify src/ structure with --health",
     flags: [
       {
-        flag: "print",
-        description: "Print LLM-focused text (P1) output to stdout",
+        flag: "health",
+        description:
+          "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
         required: false,
       },
-      {
-        flag: "save",
-        description: "Save the result to .output/",
-        required: false,
-      },
-    ],
-  },
-  {
-    command: "health",
-    description: "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
-    flags: [
       {
         flag: "fix",
-        description: "Auto-repair structural warnings (create placeholder modules)",
+        description:
+          "Auto-repair structural warnings (only with --health; create placeholder modules)",
         required: false,
       },
       {

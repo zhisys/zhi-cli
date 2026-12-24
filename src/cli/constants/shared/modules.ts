@@ -2,7 +2,6 @@ import type { CommandBaseName } from "./commands.js";
 import * as createCommandModule from "../../functions/commands/create-command.js";
 import * as createFlagModule from "../../functions/commands/create-flag.js";
 import * as doctorModule from "../../functions/commands/doctor.js";
-import * as healthModule from "../../functions/commands/health.js";
 import * as initModule from "../../functions/commands/init.js";
 import * as logModule from "../../functions/commands/log.js";
 import * as tsFunctionsModule from "../../functions/commands/ts-functions.js";
@@ -27,7 +26,6 @@ export const MODULES: Partial<Record<CommandBaseName, unknown>> = {
   "create-command": createCommandModule,
   "create-flag": createFlagModule,
   doctor: doctorModule,
-  health: healthModule,
   init: initModule,
   log: logModule,
   "ts-functions": tsFunctionsModule,

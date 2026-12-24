@@ -7,7 +7,7 @@
 > Terkait: `docs/id/cli/proposals/flags/name.md`,
 > `docs/id/ai/proposals/commands/{init,test}.md`, Fix #40–#42
 > (pemisahan domain `zhi-ai` ke `src/ai/*`), `DOMAINS` di
-> `src/cli/functions/commands/health.ts`.
+> `src/cli/functions/flags/health.ts`.
 
 ## 1. Konteks
 
@@ -152,7 +152,7 @@ zhi create-flag --name verbose --domain core
 | `docs/id/cli/proposals/commands/create/flag.md` | Update §3 (path scaffold per domain) + contoh pemakaian §1. |
 | Proposal ini | `docs/id/cli/proposals/flags/domain.md`. |
 
-`DOMAINS` diimpor dari `src/cli/functions/commands/health.ts`
+`DOMAINS` diimpor dari `src/cli/functions/flags/health.ts`
 (`import { DOMAINS } from "./health.js"`). Bila `health.ts` beresiko jadi
 siklus dependensi (health mengaudit semua modul), alternatif: pindahkan
 `DOMAINS` ke `src/cli/constants/shared/` (mis. `constants/shared/domains.ts`)
