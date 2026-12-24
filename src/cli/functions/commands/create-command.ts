@@ -14,6 +14,16 @@ import path from "node:path";
 import {
   COMMAND_BASE_NAMES,
 } from "../../constants/shared/commands.js";
+import {
+  CREATE_COMMAND_BIN_TOKEN,
+  CREATE_COMMAND_DOMAIN_TOKEN,
+  CREATE_COMMAND_EXIT_CODE_PATH_TOKEN,
+  CREATE_COMMAND_EXPORT_NAME_TOKEN,
+  CREATE_COMMAND_NAME_TOKEN,
+  CREATE_COMMAND_PROPOSAL_CONTENT,
+  CREATE_COMMAND_PROPOSAL_PATH,
+  CREATE_COMMAND_SCAFFOLD,
+} from "../../constants/commands/create-command.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
@@ -39,51 +49,27 @@ function toExportName(name: string): string {
   return `${camel}Handle`;
 }
 
-// ---------------------------------------------------------------------------
-// Placeholder templates
-// ---------------------------------------------------------------------------
-
-function commandFnPlaceholder(name: string, domain: string): string {
+function renderCommandScaffold(
+  name: string,
+  domain: string,
+): Array<[string, string]> {
   const exitCodePath =
     domain === "cli"
-      ? `../../constants/shared/exit-codes.js`
-      : `../../../cli/constants/shared/exit-codes.js`;
-  return (
-    `/**\n` +
-    ` * ${name} — see docs/id/${domain}/proposals/commands/${name}.md.\n` +
-    ` *\n` +
-    ` * Reserved placeholder. Implementation currently lives in\n` +
-    ` * src/${domain}/functions/commands/${name}.ts. Split out into a dedicated\n` +
-    ` * module when this command needs its own behaviour beyond\n` +
-    ` * inline handling.\n` +
-    ` */\n\n` +
-    `import { ExitCode } from "${exitCodePath}";\n\n` +
-    `export async function ${toExportName(name)}(\n` +
-    `  argv: readonly string[],\n` +
-    `): Promise<ExitCode> {\n` +
-    `  return ExitCode.OK;\n` +
-    `}\n`
-  );
-}
-
-function placeholder(
-  name: string,
-  kind: "constants" | "types",
-  domain: string,
-): string {
-  return (
-    `/**\n` +
-    ` * ${kind} module for ${name} — reserved placeholder\n` +
-    ` * (docs/id/${domain}/proposals/src-structure.md §2).\n` +
-    ` */\n\n` +
-    `export {};\n`
-  );
-}
-
-
-function commandDocPlaceholder(name: string, domain: string): string {
+      ? "../../constants/shared/exit-codes.js"
+      : "../../../cli/constants/shared/exit-codes.js";
   const bin = domain === "cli" ? "zhi-cli" : "zhi-ai";
-  return `# Proposal: \`${bin} ${name}\`\n\n> Status: **PROPOSAL** — belum diimplementasikan.\n`;
+  const exportName = toExportName(name);
+  return CREATE_COMMAND_SCAFFOLD.map((entry) => [
+    entry.path
+      .replaceAll(CREATE_COMMAND_DOMAIN_TOKEN, domain)
+      .replaceAll(CREATE_COMMAND_NAME_TOKEN, name),
+    entry.content
+      .replaceAll(CREATE_COMMAND_DOMAIN_TOKEN, domain)
+      .replaceAll(CREATE_COMMAND_NAME_TOKEN, name)
+      .replaceAll(CREATE_COMMAND_EXPORT_NAME_TOKEN, exportName)
+      .replaceAll(CREATE_COMMAND_EXIT_CODE_PATH_TOKEN, exitCodePath)
+      .replaceAll(CREATE_COMMAND_BIN_TOKEN, bin),
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -515,11 +501,7 @@ export async function handleCreateCommand(
   // Registry updates target the scaffolded domain's own files:
   // `src/{domain}/constants/shared/commands.ts` (base names + handler
   // exports) and `src/{domain}/constants/shared/command-flag-matrix.ts`.
-  const files: Array<[string, string]> = [
-    [`src/${domain}/functions/commands/${name}.ts`, commandFnPlaceholder(name, domain)],
-    [`src/${domain}/constants/commands/${name}.ts`, placeholder(name, "constants", domain)],
-    [`src/${domain}/types/commands/${name}.ts`,     placeholder(name, "types", domain)],
-  ];
+  const files = renderCommandScaffold(name, domain);
   for (const [rel, content] of files) {
     const abs = path.join(root, rel);
     if (fs.existsSync(abs)) {
@@ -538,8 +520,14 @@ export async function handleCreateCommand(
   // 3. Proposal doc for the new command — skip if the user already
   //    wrote one (never overwrite a hand-edited doc).
   if (error === undefined) {
-    const docRel = `docs/id/${domain}/proposals/commands/${name}.md`;
-    const result = writeFile(root, docRel, commandDocPlaceholder(name, domain));
+    const docRel = CREATE_COMMAND_PROPOSAL_PATH
+      .replaceAll(CREATE_COMMAND_DOMAIN_TOKEN, domain)
+      .replaceAll(CREATE_COMMAND_NAME_TOKEN, name);
+    const docContent = CREATE_COMMAND_PROPOSAL_CONTENT
+      .replaceAll(CREATE_COMMAND_DOMAIN_TOKEN, domain)
+      .replaceAll(CREATE_COMMAND_NAME_TOKEN, name)
+      .replaceAll(CREATE_COMMAND_BIN_TOKEN, domain === "cli" ? "zhi-cli" : "zhi-ai");
+    const result = writeFile(root, docRel, docContent);
     if (result.status === "error") {
       error = result.detail;
     } else if (result.status === "created") {

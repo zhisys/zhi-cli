@@ -20,6 +20,11 @@ import path from "node:path";
 import {
   IMPLEMENTED_FLAGS,
 } from "../../constants/shared/flags.js";
+import {
+  CREATE_FLAG_DOMAIN_TOKEN,
+  CREATE_FLAG_NAME_TOKEN,
+  CREATE_FLAG_SCAFFOLD,
+} from "../../constants/commands/create-flag.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
@@ -36,52 +41,6 @@ import type {
 // ---------------------------------------------------------------------------
 
 const NAME_RE = /^[a-z][a-z0-9-]{0,63}$/;
-
-// ---------------------------------------------------------------------------
-// Placeholder templates
-// ---------------------------------------------------------------------------
-
-function flagFnPlaceholder(flag: string, domain: string): string {
-  return (
-    `/**\n` +
-    ` * ${flag} flag — see docs/id/${domain}/proposals/flags/${flag}.md.\n` +
-    ` *\n` +
-    ` * Reserved placeholder. Implementation currently lives in\n` +
-    ` * src/${domain}/functions/flags/${flag}.ts. Split out into a dedicated\n` +
-    ` * module when this flag needs its own behaviour beyond inline\n` +
-    ` * handling.\n` +
-    ` */\n\n` +
-    `export {};\n`
-  );
-}
-
-function flagPlaceholder(
-  flag: string,
-  kind: "constants" | "types",
-  domain: string,
-): string {
-  return (
-    `/**\n` +
-    ` * ${kind} module for the ${flag} flag — reserved placeholder\n` +
-    ` * (docs/id/${domain}/proposals/src-structure.md §2).\n` +
-    ` */\n\n` +
-    `export {};\n`
-  );
-}
-
-/**
- * Minimal proposal doc so `zhi-cli health` `flag-1to1-*` stays green after
- * scaffolding (same policy as `create-command`'s command doc stub —
- * docs/id/cli/proposals/commands/create/command.md §6): never overwrite a hand-edited
- * doc.
- */
-function flagDocPlaceholder(flag: string): string {
-  return (
-    `# Proposal: \`--${flag}\`\n` +
-    `\n` +
-    `> Status: **PROPOSAL** — belum diimplementasikan.\n`
-  );
-}
 
 // ---------------------------------------------------------------------------
 // File writes
@@ -413,12 +372,14 @@ export async function handleCreateFlag(
   // Registry update targets the scaffolded domain's own
   // `src/{domain}/constants/shared/flags.ts` (`IMPLEMENTED_FLAGS` for
   // `cli`, `AI_IMPLEMENTED_FLAGS` for `ai`).
-  const files: Array<[string, string]> = [
-    [`src/${domain}/functions/flags/${name}.ts`,  flagFnPlaceholder(name, domain)],
-    [`src/${domain}/constants/flags/${name}.ts`,   flagPlaceholder(name, "constants", domain)],
-    [`src/${domain}/types/flags/${name}.ts`,       flagPlaceholder(name, "types", domain)],
-    [`docs/id/${domain}/proposals/flags/${name}.md`, flagDocPlaceholder(name)],
-  ];
+  const files: Array<[string, string]> = CREATE_FLAG_SCAFFOLD.map((entry) => [
+    entry.path
+      .replaceAll(CREATE_FLAG_DOMAIN_TOKEN, domain)
+      .replaceAll(CREATE_FLAG_NAME_TOKEN, name),
+    entry.content
+      .replaceAll(CREATE_FLAG_DOMAIN_TOKEN, domain)
+      .replaceAll(CREATE_FLAG_NAME_TOKEN, name),
+  ]);
   for (const [rel, content] of files) {
     const result = writeFile(root, rel, content);
     if (result.status === "error") {
