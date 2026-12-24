@@ -1,20 +1,19 @@
 /**
- * Single source of truth: every zhi flag base name, split by status.
+ * Single source of truth: every zhi flag base name.
  *
  * - `IMPLEMENTED_FLAGS` — parsed by at least one subcommand handler
  *   today (verified against `src/cli/commands/*.ts`, 2026-12-22).
- * - `COMING_FLAGS` — proposed but not yet implemented; each entry
- *   carries a `comingFlag` reference (proposal doc / changelog fix).
  *
  * A flag is "implemented" when its base name appears in at least one
- * `case "--X"` branch of a `src/cli/commands/*.ts` parser. A flag is
- * "coming" when a proposal exists in `docs/id/cli/proposals/flags/` but no handler
- * parses it yet.
+ * `case "--X"` branch of a `src/cli/commands/*.ts` parser. A flag whose
+ * proposal exists in `docs/id/cli/proposals/flags/` but no handler parses
+ * it yet is recognised through the proposal doc alone (`zhi-cli doctor
+ * --health` reads proposals directly), so no separate "coming" list is
+ * needed.
  *
- * Both lists are consumed by `COMMAND_FLAG_MATRIX` (command-flag-matrix.ts) to
- * declare which flags each subcommand accepts, and by `zhi-cli doctor --health --fix`
- * (docs/id/cli/proposals/flags/fix.md §4) to auto-create placeholder modules for
- * `COMING_FLAGS` entries.
+ * Consumed by `COMMAND_FLAG_MATRIX` (command-flag-matrix.ts) to declare
+ * which flags each subcommand accepts, and by `zhi-cli doctor --health --fix`
+ * (docs/id/cli/proposals/flags/fix.md §4) to auto-create placeholder modules.
  */
 
 // ---------------------------------------------------------------------------
@@ -34,6 +33,8 @@ export const IMPLEMENTED_FLAGS = [
   "domain",
 ] as const;
 
+export type ImplementedFlag = (typeof IMPLEMENTED_FLAGS)[number];
+
 /**
  * Implemented flags that take a value (vs. boolean/toggle flags).
  * Consumed by `resolverFlags()` (`functions/shared/resolvers.ts`) to
@@ -51,28 +52,8 @@ export const VALUE_FLAGS = [
 
 export type ValueFlag = (typeof VALUE_FLAGS)[number];
 
-export type ImplementedFlag = (typeof IMPLEMENTED_FLAGS)[number];
-
-// ---------------------------------------------------------------------------
-// Coming flags (proposed, no handler parses them yet)
-// ---------------------------------------------------------------------------
-
-export interface ComingFlag {
-  flag: string;
-  /**
-   * Reference to the proposal or decision that introduces this flag.
-   * Format: `docs/id/cli/proposals/flags/<name>.md` (proposal) or `Fix #N`
-   * (changelog entry that will implement it).
-   */
-  comingFlag: string;
-}
-
-export const COMING_FLAGS: readonly ComingFlag[] = [] as const;
-
-export type ComingFlagName = (typeof COMING_FLAGS)[number]["flag"];
-
 // ---------------------------------------------------------------------------
 // Union of all known flag base names
 // ---------------------------------------------------------------------------
 
-export type FlagBaseName = ImplementedFlag | ComingFlagName;
+export type FlagBaseName = ImplementedFlag;

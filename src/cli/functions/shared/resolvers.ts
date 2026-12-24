@@ -1,6 +1,6 @@
 import {
   COMMAND_HANDLER_EXPORTS,
-} from "../../constants/shared/commands.js";
+} from "../../constants/shared/command-handler-exports.js";
 import type { CommandBaseName } from "../../constants/shared/commands.js";
 import { MODULES } from "../../constants/shared/modules.js";
 import { IMPLEMENTED_FLAGS, VALUE_FLAGS } from "../../constants/shared/flags.js";

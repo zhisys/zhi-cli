@@ -21,10 +21,9 @@ import process from "node:process";
 import {
   COMMAND_FLAG_MATRIX,
 } from "./constants/shared/command-flag-matrix.js";
-import type {
-  CommandBaseName,
-  CommandFlagEntry,
-} from "./constants/shared/commands.js";
+import type { CommandBaseName } from "./constants/shared/commands.js";
+import type { FlagBaseName } from "./constants/shared/flags.js";
+import type { CommandFlagEntry } from "./types/shared/command-flag.js";
 import { ExitCode } from "./constants/shared/exit-codes.js";
 import { resolveHandler } from "./functions/shared/resolvers.js";
 import { parseFlags } from "./functions/shared/parse-flags.js";
@@ -88,7 +87,7 @@ async function main(): Promise<ExitCode> {
 
 function formatFlag(
   flag: string,
-  entry: Omit<CommandFlagEntry, "flag">,
+  entry: Omit<CommandFlagEntry<FlagBaseName>, "flag">,
 ): string {
   const label = `--${flag}`;
   const tail =

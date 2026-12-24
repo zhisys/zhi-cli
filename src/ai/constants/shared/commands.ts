@@ -14,8 +14,8 @@
  * in the same commit.
  *
  * The command↔flag matrix types (`CommandFlagEntry`,
- * `CommandFlagCombination`) are imported from
- * `src/cli/constants/shared/commands.ts` — `src/ai/*` references
+ * `CommandFlagCombination`, `CommandFlagMatrix`) live in
+ * `src/cli/types/shared/command-flag.ts` — `src/ai/*` references
  * `src/cli/*`, never duplicates.
  */
 export const AI_COMMAND_BASE_NAMES = [

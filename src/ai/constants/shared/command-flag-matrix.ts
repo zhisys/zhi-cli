@@ -4,17 +4,16 @@
  *
  * Shape mirrors `COMMAND_FLAG_MATRIX` in
  * `src/cli/constants/shared/command-flag-matrix.ts`:
- * `Record<AiCommandBaseName, Omit<CommandFlagCombination, "command">>`
- * where each action's `flags` is
- * `Partial<Record<FlagBaseName, Omit<CommandFlagEntry, "flag">>>`.
- * Both types (`CommandFlagEntry`, `CommandFlagCombination`) are imported
- * from `src/cli/constants/shared/commands.ts` — `src/ai/*` references
- * `src/cli/*`, never duplicates.
+ * `CommandFlagMatrix<AiCommandBaseName, AiFlagBaseName>` — the generic
+ * matrix type lives in `src/cli/types/shared/command-flag.ts` and is
+ * parameterised by this domain's command/flag unions. `src/ai/*`
+ * references `src/cli/*`, never duplicates.
  *
  * Single source of truth for `zhi-ai` help output (`src/ai/index.ts`).
  */
-import type { CommandFlagCombination } from "../../../cli/constants/shared/commands.js";
+import type { CommandFlagMatrix } from "../../../cli/types/shared/command-flag.js";
 import type { AiCommandBaseName } from "./commands.js";
+import type { AiFlagBaseName } from "./flags.js";
 
 /**
  * Which flags each `zhi-ai` action actually accepts, per its parser
@@ -25,9 +24,9 @@ import type { AiCommandBaseName } from "./commands.js";
  * - `test`: `--print`, `--json`, `--save`
  *   (`parseAiTestArgs`, test.md §3).
  */
-export const AI_COMMAND_FLAG_MATRIX: Record<
+export const AI_COMMAND_FLAG_MATRIX: CommandFlagMatrix<
   AiCommandBaseName,
-  Omit<CommandFlagCombination, "command">
+  AiFlagBaseName
 > = {
   init: {
     description:
@@ -44,6 +43,7 @@ export const AI_COMMAND_FLAG_MATRIX: Record<
       },
       save: {
         description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
     },
   },
@@ -59,6 +59,7 @@ export const AI_COMMAND_FLAG_MATRIX: Record<
       },
       save: {
         description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
     },
   },

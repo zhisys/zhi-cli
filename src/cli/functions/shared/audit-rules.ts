@@ -452,7 +452,7 @@ const functionCamelCase: Rule = {
  * `src/functions/commands/<base>.ts` with the camelCase base name;
  * functions in `src/functions/flags/<flag>.ts` with the flag name.
  * Exception: the dispatch handler `handle<Command>` registered in
- * `COMMAND_HANDLER_EXPORTS` (constants/shared/commands.ts).
+ * `COMMAND_HANDLER_EXPORTS` (constants/shared/command-handler-exports.ts).
  *
  * Violation is a **warn** (naming convention, not a hard AGENTS.md
  * rule) — it does not affect the exit code. Files outside the three

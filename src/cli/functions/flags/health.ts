@@ -20,7 +20,6 @@ import {
   COMMAND_BASE_NAMES,
 } from "../../constants/shared/commands.js";
 import {
-  COMING_FLAGS,
   IMPLEMENTED_FLAGS,
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
@@ -642,7 +641,6 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
   // nor have a proposal doc.
   const declaredFlags = new Set<string>([
     ...IMPLEMENTED_FLAGS,
-    ...COMING_FLAGS.map((entry) => entry.flag),
   ]);
   // Proposal-only flags are recognised base names but have no */flags/
   // module; they must NOT trigger flag-missing-* but DO suppress flag-excess.
@@ -666,7 +664,7 @@ function checkFlag1to1(ctx: HealthContext): HealthCheck[] {
       excessFlags.length === 0 ? "ok" : "error",
       excessFlags.length === 0
         ? "all files in */flags/ are declared in shared/flags.ts or have a proposal"
-        : `not declared and no proposal: ${excessFlags.join(", ")} — add to IMPLEMENTED_FLAGS/COMING_FLAGS in src/constants/shared/flags.ts or create docs/id/cli/proposals/flags/<name>.md`,
+        : `not declared and no proposal: ${excessFlags.join(", ")} — add to IMPLEMENTED_FLAGS in src/constants/shared/flags.ts or create docs/id/cli/proposals/flags/<name>.md`,
     ),
   );
   if (quarantinedExcess.length > 0) {
@@ -1041,7 +1039,7 @@ function writePlaceholder(
  * all three categories) to a `_`-prefixed quarantine name so they
  * are easy to spot in file browsers. A file is "rogue" when its base
  * name is NOT declared in `COMMAND_BASE_NAMES` (for `commands/`) or
- * NOT in `IMPLEMENTED_FLAGS` / `COMING_FLAGS` / proposals (for
+ * NOT in `IMPLEMENTED_FLAGS` / proposals (for
  * `flags/`).
  *
  * Rename is idempotent: already-`_`-prefixed files are skipped.
@@ -1098,7 +1096,7 @@ function quarantineRogueFiles(
  * Phase 2 — create placeholders:
  * - `COMMAND_BASE_NAMES` → ensures `functions/commands/<name>.ts`,
  *   `constants/commands/<name>.ts`, `types/commands/<name>.ts` exist.
- * - `COMING_FLAGS` + `IMPLEMENTED_FLAGS` that have a proposal doc in
+ * - `IMPLEMENTED_FLAGS` that have a proposal doc in
  *   `docs/id/cli/proposals/flags/` → same for the three `flags/` subfolders.
  *
  * Existing files are never overwritten — `[skip]` instead
@@ -1126,7 +1124,6 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
   );
   const declaredFlags = new Set<string>([
     ...IMPLEMENTED_FLAGS,
-    ...COMING_FLAGS.map((entry) => entry.flag),
   ]);
   const knownFlags = new Set([...declaredFlags, ...proposalNames]);
 
@@ -1165,12 +1162,11 @@ export function runFix(cwd: string = process.cwd()): HealthCheck[] {
     }
   }
 
-  // Phase 2 — Flag modules: 3 categories × (COMING_FLAGS + IMPLEMENTED_FLAGS
-  // that have a proposal doc in docs/id/cli/proposals/flags/). Flags without a proposal
+  // Phase 2 — Flag modules: 3 categories × IMPLEMENTED_FLAGS that have a
+  // proposal doc in docs/id/cli/proposals/flags/. Flags without a proposal
   // must NOT get new modules — creating them would introduce flag-1to1-*
   // violations instead of resolving them.
   const flagNames: readonly string[] = [
-    ...COMING_FLAGS.map((entry) => entry.flag),
     ...IMPLEMENTED_FLAGS.filter((name) => proposalNames.has(name)),
   ];
   for (const name of flagNames) {

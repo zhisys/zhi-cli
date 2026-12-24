@@ -9,6 +9,16 @@
  * accept is omitted, or present with a `note` explaining why (removed,
  * rejected by design, only valid on another command, …).
  *
+ * Flag requirements (declarative — the matrix records them; handlers are
+ * not changed by them):
+ * - `requiredFlags` — OR-of-groups (see `RequiredFlagGroups`): at least
+ *   one group must be fully present. `save` → `[["print"], ["print", "json"]]`
+ *   (minimal `print`, or `print` + `json`); `file` → `[["folder"]]`;
+ *   doctor's `fix` → `[["health"]]`.
+ * - `valueIn` — the flag whose value is a folder that this flag's value
+ *   must reside in: `file` → `"folder"` (the `--file` path must be inside
+ *   the `--folder` subtree).
+ *
  * This is the single source of truth for:
  * - `zhi-cli help` / `zhi-cli help <command>` flag listings (`src/cli/index.ts`)
  * - `zhi-cli doctor --health` flag-combination checks (v2 `--only`/`--skip`)
@@ -18,15 +28,11 @@
  * handlers accept every flag in `IMPLEMENTED_FLAGS`; `log` uses its own
  * `parseLogArgs()` and accepts only the flags listed below.
  */
-import type {
-  CommandBaseName,
-  CommandFlagCombination,
-} from "./commands.js";
+import type { FlagBaseName } from "./flags.js";
+import type { CommandBaseName } from "./commands.js";
+import type { CommandFlagMatrix } from "./../../types/shared/command-flag.js";
 
-export const COMMAND_FLAG_MATRIX: Record<
-  CommandBaseName,
-  Omit<CommandFlagCombination, "command">
-> = {
+export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseName> = {
   "create-command": {
     description:
       "Scaffold a new subcommand (3 placeholder modules + COMMAND_BASE_NAMES/COMMAND_FLAG_MATRIX update)",
@@ -57,6 +63,7 @@ export const COMMAND_FLAG_MATRIX: Record<
       },
       save: {
         description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
       json: {
         description: "Print compact JSON output to stdout",
@@ -99,6 +106,7 @@ export const COMMAND_FLAG_MATRIX: Record<
       },
       save: {
         description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
       json: {
         description: "Print compact JSON output to stdout",
@@ -122,7 +130,7 @@ export const COMMAND_FLAG_MATRIX: Record<
       fix: {
         description:
           "Auto-repair structural warnings (only with --health; create placeholder modules)",
-        requiredFlags: "health",
+        requiredFlags: [["health"]],
       },
       folder: {
         description: "Limit the operation to a subtree",
@@ -141,6 +149,7 @@ export const COMMAND_FLAG_MATRIX: Record<
       },
       save: {
         description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
       json: {
         description: "Print compact JSON output to stdout",
@@ -228,6 +237,7 @@ export const COMMAND_FLAG_MATRIX: Record<
       },
       save: {
         description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
       json: {
         description: "Print compact JSON output to stdout",
@@ -248,12 +258,15 @@ export const COMMAND_FLAG_MATRIX: Record<
     flags: {
       file: {
         description: "Audit a single file (alternative to --folder)",
+        requiredFlags: [["folder"]],
+        valueIn: "folder",
       },
       fix: {
         description: "Auto-repair findings (deterministic rewriters + LLM)",
       },
       folder: {
-        description: "Limit the audit to a subtree (required unless --file is given)",
+        description:
+          "Limit the audit to a subtree (required unless --file is given)",
       },
       health: {
         description:
@@ -269,6 +282,7 @@ export const COMMAND_FLAG_MATRIX: Record<
       },
       save: {
         description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
       json: {
         description: "Print compact JSON output to stdout",
@@ -289,6 +303,8 @@ export const COMMAND_FLAG_MATRIX: Record<
     flags: {
       file: {
         description: "Scan a single file",
+        requiredFlags: [["folder"]],
+        valueIn: "folder",
       },
       fix: {
         description: "Auto-repair findings",
@@ -310,6 +326,7 @@ export const COMMAND_FLAG_MATRIX: Record<
       },
       save: {
         description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
       json: {
         description: "Print compact JSON output to stdout",

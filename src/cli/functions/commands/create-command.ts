@@ -144,7 +144,8 @@ function findIndent(content: string, start: number, end: number): string {
  * Resolves the on-disk commands registry path for a domain.
  *
  * `cli` → `src/cli/constants/shared/commands.ts`
- * (arrays: `COMMAND_BASE_NAMES` / `COMMAND_HANDLER_EXPORTS`).
+ * (array: `COMMAND_BASE_NAMES`; handler exports live in
+ * `command-handler-exports.ts`, see `handlerExportsRelPath`).
  * `ai`  → `src/ai/constants/shared/commands.ts`
  * (arrays: `AI_COMMAND_BASE_NAMES` / `AI_COMMAND_HANDLER_EXPORTS` — same
  *  shapes, only the names differ). The command↔flag matrix is NOT here —
@@ -206,6 +207,25 @@ function handlerExportsRecord(domain: string): string {
   return domain === "ai"
     ? "AI_COMMAND_HANDLER_EXPORTS"
     : "COMMAND_HANDLER_EXPORTS";
+}
+
+/**
+ * On-disk path of the domain's handler-export record module.
+ *
+ * `cli` keeps `COMMAND_HANDLER_EXPORTS` in its own module
+ * (`command-handler-exports.ts`) — split out of `commands.ts` so the
+ * base-name list and the export-name lookup can evolve independently.
+ * `ai` still keeps `AI_COMMAND_HANDLER_EXPORTS` inside `commands.ts`.
+ */
+function handlerExportsRelPath(domain: string): string | undefined {
+  switch (domain) {
+    case "cli":
+      return "src/cli/constants/shared/command-handler-exports.ts";
+    case "ai":
+      return "src/ai/constants/shared/commands.ts";
+    default:
+      return undefined;
+  }
 }
 
 /** Array-literal name for the domain's command↔flag matrix. */
@@ -286,16 +306,17 @@ function updateCommandsTs(
   name: string,
   flags: readonly string[],
   domain: string,
-): string | undefined {
+): string[] {
   const rel = commandsRegistryRelPath(domain);
-  if (rel === undefined) return undefined;
+  if (rel === undefined) return [];
   const abs = path.join(root, rel);
   let content: string;
   try {
     content = fs.readFileSync(abs, "utf8");
   } catch {
-    return undefined;
+    return [];
   }
+  const updatedRels: string[] = [];
 
   const baseArr = commandBaseNamesArray(domain);
   const exportsRec = handlerExportsRecord(domain);
@@ -316,17 +337,35 @@ function updateCommandsTs(
 
   // 2. Handler-export record — insert the handler export just before
   //    the closing `};`, matching the indentation of the last entry.
+  //    Lives in `handlerExportsRelPath(domain)` (its own module for
+  //    `cli`, inside `commands.ts` for `ai`).
   const exportName = toExportName(name);
-  if (exportName !== undefined && !content.includes(`: "${exportName}"`)) {
-    const recStart = content.indexOf(`export const ${exportsRec}:`);
+  const exportsRel = handlerExportsRelPath(domain);
+  if (
+    exportName !== undefined &&
+    exportsRel !== undefined &&
+    !content.includes(`: "${exportName}"`)
+  ) {
+    const exportsAbs = path.join(root, exportsRel);
+    const exportsIsSameFile = exportsRel === rel;
+    let exportsContent = exportsIsSameFile
+      ? content
+      : fs.readFileSync(exportsAbs, "utf8");
+    const recStart = exportsContent.indexOf(`export const ${exportsRec}:`);
     if (recStart === -1) throw new Error(`${exportsRec} not found`);
-    const recEnd = content.indexOf("};", recStart);
+    const recEnd = exportsContent.indexOf("};", recStart);
     if (recEnd === -1) throw new Error(`${exportsRec} closing brace not found`);
-    const indent = findIndent(content, recStart, recEnd);
-    content =
-      content.slice(0, recEnd) +
+    const indent = findIndent(exportsContent, recStart, recEnd);
+    exportsContent =
+      exportsContent.slice(0, recEnd) +
       `${indent}${JSON.stringify(name)}: "${exportName}",\n` +
-      content.slice(recEnd);
+      exportsContent.slice(recEnd);
+    if (exportsIsSameFile) {
+      content = exportsContent;
+    } else {
+      fs.writeFileSync(exportsAbs, exportsContent, "utf8");
+      updatedRels.push(exportsRel);
+    }
   }
 
   // 3. Command↔flag matrix — lives in its own module for BOTH domains
@@ -334,7 +373,8 @@ function updateCommandsTs(
   //    updated separately by `updateMatrixRecord`.
 
   fs.writeFileSync(abs, content, "utf8");
-  return rel;
+  updatedRels.unshift(rel);
+  return updatedRels;
 }
 
 
@@ -509,10 +549,11 @@ export async function handleCreateCommand(
     }
   }
 
-  // 3. Update shared/commands.ts
+  // 3. Update shared/commands.ts (+ handler-exports module for `cli`)
   if (error === undefined) {
-    const rel = updateCommandsTs(root, name, [], domain);
-    if (rel !== undefined) updated.push(rel);
+    for (const rel of updateCommandsTs(root, name, [], domain)) {
+      updated.push(rel);
+    }
   }
 
   // 3b. Update the domain's command↔flag matrix module (`command-flag-matrix.ts`).

@@ -22,7 +22,8 @@
 
 import process from "node:process";
 import { ExitCode } from "../cli/constants/shared/exit-codes.js";
-import type { CommandFlagEntry } from "../cli/constants/shared/commands.js";
+import type { CommandFlagEntry } from "../cli/types/shared/command-flag.js";
+import type { AiFlagBaseName } from "./constants/shared/flags.js";
 import {
   AI_COMMAND_HANDLER_EXPORTS,
   type AiCommandBaseName,
@@ -68,7 +69,7 @@ function resolveAiHandler(action: string): Handler | undefined {
  */
 function formatAiFlag(
   flag: string,
-  entry: Omit<CommandFlagEntry, "flag">,
+  entry: Omit<CommandFlagEntry<AiFlagBaseName>, "flag">,
 ): string {
   const label = `--${flag}`;
   const tail =

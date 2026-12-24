@@ -5,7 +5,8 @@
  * Creates three placeholder modules (functions/constants/types flags/),
  * a minimal proposal doc at `docs/id/<domain>/proposals/flags/<name>.md`
  * (keeps `zhi-cli health` `flag-1to1-*` green), and registers the flag in
- * the target domain's flags registry (`src/<domain>/constants/shared/flags.ts`).
+ * the target domain's flags registry (`src/<domain>/constants/shared/flags.ts`)
+ * and command↔flag matrix (`src/<domain>/constants/shared/command-flag-matrix.ts`).
  * Non-`cli` domains also register in the shared `cli` registry so the
  * shared `resolverFlags` parser (driven by `IMPLEMENTED_FLAGS`) recognizes
  * the flag and `AI_IMPLEMENTED_FLAGS` stays assignable to `ImplementedFlag`.
@@ -15,7 +16,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 import {
-  COMING_FLAGS,
   IMPLEMENTED_FLAGS,
 } from "../../constants/shared/flags.js";
 import { ExitCode } from "../../constants/shared/exit-codes.js";
@@ -114,17 +114,158 @@ function writeFile(
 // ---------------------------------------------------------------------------
 
 /**
+ * Finds the index of the `}` that closes the object/block literal whose
+ * opening `{` is at `openIdx` in `content`. Skips string literals
+ * (`"`, `'`, `` ` ``) and `//` / `/* *\/` comments so braces inside them
+ * never affect the depth count. Returns `-1` when unbalanced.
+ */
+function findObjectClose(content: string, openIdx: number): number {
+  let depth = 0;
+  let quote: string | undefined;
+  let i = openIdx;
+  while (i < content.length) {
+    const ch = content[i] as string;
+    if (quote !== undefined) {
+      if (ch === "\\") {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = undefined;
+      i += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "/" && content[i + 1] === "/") {
+      const nl = content.indexOf("\n", i);
+      i = nl === -1 ? content.length : nl + 1;
+      continue;
+    }
+    if (ch === "/" && content[i + 1] === "*") {
+      const end = content.indexOf("*/", i + 2);
+      i = end === -1 ? content.length : end + 2;
+      continue;
+    }
+    if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+    i += 1;
+  }
+  return -1;
+}
+
+/**
+ * On-disk path of the domain's command↔flag matrix module.
+ * Mirrors `commandFlagMatrixRelPath` in `create-command.ts`.
+ */
+function matrixRelPath(domain: string): string | undefined {
+  switch (domain) {
+    case "cli":
+      return "src/cli/constants/shared/command-flag-matrix.ts";
+    case "ai":
+      return "src/ai/constants/shared/command-flag-matrix.ts";
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Registers a newly scaffolded flag in every command row of the target
+ * domain's `command-flag-matrix.ts` (domain.md §3.2): each row's
+ * `flags: { … }` object gets a `<name>: { description: "<TODO>" }`
+ * entry, unless that flag key is already present in the row.
+ *
+ * Text-based insertion (same policy as `create-command`'s
+ * `updateMatrixRecord`): the matrix module is source data, not runtime
+ * state, so it is edited in place with brace matching rather than
+ * imported. Returns the relative path when the file changed, `undefined`
+ * otherwise (missing file / flag already listed in every row).
+ */
+function updateMatrixFlag(
+  root: string,
+  flagName: string,
+  domain: string,
+): string | undefined {
+  const rel = matrixRelPath(domain);
+  if (rel === undefined) return undefined;
+  const abs = path.join(root, rel);
+  let content: string;
+  try {
+    content = fs.readFileSync(abs, "utf8");
+  } catch {
+    return undefined;
+  }
+
+  const key = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(flagName)
+    ? flagName
+    : JSON.stringify(flagName);
+  const keyRe = new RegExp(
+    `^[ \\t]*["']?${flagName.replace(/[-]/g, "\\-")}["']?:\\s*\\{`,
+    "m",
+  );
+
+  const insertions: Array<{ index: number; text: string }> = [];
+  const flagsRe = /^([ \t]*)flags: \{\s*$/gm;
+  let match: RegExpExecArray | null;
+  while ((match = flagsRe.exec(content)) !== null) {
+    const openIdx = content.indexOf("{", match.index);
+    const closeIdx = findObjectClose(content, openIdx);
+    if (closeIdx === -1) continue;
+    const block = content.slice(openIdx, closeIdx + 1);
+    if (keyRe.test(block)) continue;
+
+    // Indent for the new entry = indent of the last entry line in the
+    // block, falling back to the `flags:` indent + 2 spaces when empty.
+    let entryIndent = `${match[1] ?? ""}  `;
+    const blockLines = block.split("\n");
+    for (let i = blockLines.length - 1; i >= 0; i--) {
+      const line = blockLines[i] ?? "";
+      const trimmed = line.trim();
+      if (trimmed.length === 0 || trimmed === "}" || trimmed === "},") continue;
+      const indentMatch = line.match(/^(\s*)/);
+      if (indentMatch !== null) {
+        entryIndent = indentMatch[1] ?? entryIndent;
+        break;
+      }
+    }
+
+    const lineStart = content.lastIndexOf("\n", closeIdx) + 1;
+    const entry =
+      `${entryIndent}${key}: {\n` +
+      `${entryIndent}  description: "<TODO>",\n` +
+      `${entryIndent}},\n`;
+    insertions.push({ index: lineStart, text: entry });
+  }
+
+  if (insertions.length === 0) return undefined;
+
+  // Apply from the bottom up so earlier offsets stay valid.
+  insertions.sort((a, b) => b.index - a.index);
+  for (const ins of insertions) {
+    content = content.slice(0, ins.index) + ins.text + content.slice(ins.index);
+  }
+  fs.writeFileSync(abs, content, "utf8");
+  return rel;
+}
+
+/**
  * Reads the on-disk source of `src/constants/shared/flags.ts` and reports
- * whether `flagName` already appears in `IMPLEMENTED_FLAGS` or
- * `COMING_FLAGS`. Used for the idempotency check (flag.md §2 #2) because
- * the compile-time imported arrays do not reflect edits made by a
- * previous `create-flag` run without a rebuild.
+ * whether `flagName` already appears in `IMPLEMENTED_FLAGS` (or a legacy
+ * `COMING_FLAGS` block, should one exist). Used for the idempotency check
+ * (flag.md §2 #2) because the compile-time imported arrays do not reflect
+ * edits made by a previous `create-flag` run without a rebuild.
  */
 /**
  * Resolves the on-disk flags registry path for a domain.
  *
  * The `cli` domain keeps its registry at `src/cli/constants/shared/flags.ts`
- * (with `IMPLEMENTED_FLAGS` / `COMING_FLAGS`). The `ai` domain keeps its
+ * (with `IMPLEMENTED_FLAGS`). The `ai` domain keeps its
  * registry at `src/ai/constants/shared/flags.ts` (with `AI_IMPLEMENTED_FLAGS`
  * — the same array shape as `IMPLEMENTED_FLAGS`, so the insertion logic is
  * identical; only the array name differs).
@@ -391,10 +532,7 @@ export async function handleCreateFlag(
   // the same command exits 0 without touching anything.
   const registered =
     (domain === "cli" &&
-      ((IMPLEMENTED_FLAGS as readonly string[]).includes(name) ||
-        (COMING_FLAGS as readonly { flag: string }[]).some(
-          (entry) => entry.flag === name,
-        ))) ||
+      (IMPLEMENTED_FLAGS as readonly string[]).includes(name)) ||
     isFlagRegisteredOnDisk(root, name, domain);
   if (registered) {
     const arr = flagsArrayName(domain);
@@ -444,6 +582,16 @@ export async function handleCreateFlag(
       const sharedRel = updateFlagsTs(root, name, "cli");
       if (sharedRel !== undefined) updated.push(sharedRel);
     }
+  }
+
+  // 2b. Register the new flag in the target domain's command↔flag matrix
+  //     (`src/{domain}/constants/shared/command-flag-matrix.ts`): every
+  //     command row gets the flag entry with a `<TODO>` description for
+  //     the user to fill in (same placeholder policy as
+  //     `create-command`'s `updateMatrixRecord`).
+  if (error === undefined) {
+    const rel = updateMatrixFlag(root, name, domain);
+    if (rel !== undefined) updated.push(rel);
   }
 
   if (error !== undefined) {
