@@ -34,57 +34,60 @@
 
 ## Repo Layout
 ```
-src/cli/            — CLI entry point and subcommand dispatch (handlers live here,
-                      one file per subcommand: audit-functions, doctor, log, scan-file)
-src/functions/      — execution logic, subfolders:
-                      shared/    cross-command utilities (ensure-zhi-dir, parse-flags)
-                      commands/  single-command domain logic (doctor,
-                                  doctor, log, scan-file)
-                      flags/     flag implementations (save = --save helper)
-src/constants/      — constants, subfolders:
-                      shared/    cross-command (exit-codes, gitignore-entries)
-                      commands/  single-command (log, scan-file)
-                      flags/     flag config (folder, limit, print, save — placeholders)
-src/types/          — type-only modules, subfolders:
-                      shared/    cross-command (cli, gitignore)
-                      commands/  single-command (ts-functions, doctor, log, ts-scan)
-                      flags/     flag types (folder, limit, print, save — placeholders)
-src/ai/             — domain `zhi-ai` (`@zhisystem/zhi-ai`, CLI terpisah —
-                      BUKAN subcommand `zhi-cli`). Pola layout sama dgn
-                      `src/cli/*`:
-                      functions/commands/{init,test}.ts   (handleAiInit, handleAiTest)
-                      constants/commands/{init,test}.ts
-                      types/commands/{init,test}.ts
-                      Modul `src/ai/*` MENGIMPOR dari `src/cli/*`
-                      (ExitCode, resolverFlags, scanFiles, auditFile,
-                      saveJsonFile/saveTextFile, ZhiManifest, …) —
-                      jangan menduplikasi modul yang sudah ada di `src/cli/*`.
+src/<domain>/            — folder domain; saat ini hanya `cli` dan `ai`
+                           (`DOMAINS = ["cli", "ai"]` di
+                           `src/cli/functions/flags/health.ts`)
+    index.ts             — entry point + dispatch (`src/cli/index.ts`,
+                           `src/ai/index.ts`)
+    constants/           — WAJIB ADA; hanya konstanta & variable
+        commands/<name>.ts   — konstanta milik satu command
+        flags/<name>.ts      — konstanta milik satu flag
+        shared/              — konstanta yang dibagikan antar-command/flag
+    functions/           — WAJIB ADA; function & arrow function
+        commands/<name>.ts   — logika milik satu command
+        flags/<name>.ts      — logika milik satu flag
+        shared/              — function yang dibagikan antar-command/flag
+    types/               — WAJIB ADA; type-only (type/interface)
+        commands/<name>.ts   — tipe milik satu command
+        flags/<name>.ts      — tipe milik satu flag
+        shared/              — tipe yang dibagikan antar-command/flag
 scripts/            — build guards (postbuild-check.mjs)
 templates/          — copy-only data templates
 .output/            — scratch output dir (gitignored)
 dist/               — tsc output (gitignored)
 ```
 
+**Folder structure rule** (berlaku untuk setiap domain di `src/<domain>/`):
+- Domain yang didukung saat ini hanya **`cli`** dan **`ai`**. Menambah domain
+  baru adalah keputusan arsitektur: daftarkan di `DOMAINS`
+  (`src/cli/functions/flags/health.ts`) agar `zhi health` mengenalinya.
+- Tiga folder kategori **wajib ada** di setiap domain:
+  `constants/`, `functions/`, `types/`. Jangan menghapus atau memindahkannya.
+- Di dalam setiap kategori wajib ada tiga folder:
+  - `commands/` — modul milik satu command, satu file per command:
+    `src/<domain>/{constants,functions,types}/commands/<name>.ts`.
+  - `flags/` — modul milik satu flag, satu file per flag:
+    `src/<domain>/{constants,functions,types}/flags/<name>.ts`.
+  - `shared/` — modul kategori yang dibagikan antar-command/flag dalam
+    domain yang sama (mis. `functions/shared/` berisi helper bersama,
+    `constants/shared/` berisi konstanta bersama, `types/shared/` berisi tipe
+    bersama).
+- File `commands/<name>.ts` (plus proposal
+  `docs/id/<domain>/proposals/commands/<name>.md`) dibuat oleh
+  `zhi-cli create-command --name <name> --domain <domain>`.
+- File `flags/<name>.ts` (plus proposal
+  `docs/id/<domain>/proposals/flags/<name>.md`) dibuat oleh
+  `zhi-cli create-flag --name <name> --domain <domain>`.
+- Isi kategori mengikuti aturan type-only/konstanta:
+  - `constants/` — hanya konstanta & variable; tidak boleh berisi function.
+  - `functions/` — function & arrow function (eksekusi/logika).
+  - `types/` — hanya `type`/`interface`; tanpa runtime value.
+- `src/ai/*` mengimpor modul yang sudah tersedia di `src/cli/*`
+  (`ExitCode`, `resolverFlags`, `scanFiles`, `auditFile`,
+  `saveJsonFile`/`saveTextFile`, `ZhiManifest`, …) — jangan menduplikasinya.
+
 **Domain `zhi-ai`** (`src/ai/`, `docs/id/ai/`): CLI terpisah
 (`@zhisystem/zhi-ai`), bentuk `zhi-ai <init|test> [flags]` — 1 argumen
-posisi, **tanpa** subcommand nested. Proposal: `docs/id/ai/proposals/commands/{init,test}.md`.
-Domain terdaftar di `DOMAINS` (`src/cli/functions/commands/health.ts`: `["cli", "ai"]`)
-agar `zhi health` tak menandai folder domain sebagai tak dikenal.
-
-**File placement rule** (full mapping & rationale: `docs/id/cli/proposals/src-structure.md`):
-- `shared/` — modules imported by **≥2 different subcommands**.
-- `commands/` — modules that belong to **exactly one** subcommand. Base name
-  must be **identical** to a file in `cli/commands/` (e.g.
-  `functions/commands/doctor.ts` ↔ `cli/commands/doctor.ts`). Modules whose
-  base name is NOT 1:1 with any `cli/commands/` file go in `shared/` instead
-  (e.g. `functions/shared/audit-rules.ts` + `audit-targets.ts` belong to
-  `zhi-cli ts-functions` but are not named `ts-functions`, so they live in
-  `shared/` per Fix #13).
-- `flags/` — modules that implement behaviour owned by a **flag**, one file
-  per flag proposal in `docs/id/cli/proposals/flags/<base-name>.md` (e.g. `functions/flags/save.ts`
-  implements `--save`, matching `docs/id/cli/proposals/flags/save.md`). A flag file is valid
-  only if that proposal exists.
-- One-command-only logic must NOT live in `shared/` — move it to the matching
-  `commands/`/`flags/` module. `shared/` may import from `commands/`/`flags/`
-  data (types/constants) but never from `functions/commands/` (domain logic).
+posisi, **tanpa** subcommand nested. Proposal:
+`docs/id/ai/proposals/commands/{init,test}.md`.
 

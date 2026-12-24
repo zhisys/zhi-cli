@@ -1,6 +1,6 @@
 # CONTEXT.md — @zhisystem/zhi
 
-## Status: Reorganized (2026-12-22) · Renamed bin `zhi` → `zhi-cli` (2026-12-23)
+## Status: Domain-based layout (2026-12-24) · Renamed bin `zhi` → `zhi-cli` (2026-12-23)
 
 ## What exists
 | File / Folder | Role |
@@ -9,85 +9,106 @@
 | `tsconfig.json` | NodeNext/ESM, strict + noUncheckedIndexedAccess + exactOptionalPropertyTypes + verbatimModuleSyntax, rootDir `src` → outDir `dist` |
 | `.gitignore` | `node_modules/`, `dist/`, `.output/`, `.zhi/`, `*.log`, `.env` |
 | `scripts/postbuild-check.mjs` | Verifies `dist/cli/index.js` exists, non-empty, has shebang; no `.cjs`/`.cts` under `dist/` |
-| `AGENTS.md` | Agent conventions: Node ≥ 22, no `any`/`@ts-ignore`, copy-only templates, exit codes 0–3, `.output/` isolation, file placement rules |
-| `docs/id/` | Design docs in Indonesian: `handoffs/` (sticky notes) + `proposals/` (command specs, flag proposals, `src-structure.md` module placement rule) |
+| `AGENTS.md` | Agent conventions: Node ≥ 22, no `any`/`@ts-ignore`, copy-only templates, exit codes 0–3, `.output/` isolation, domain folder-structure rules |
+| `docs/id/` | Design docs in Indonesian: `handoffs/` (sticky notes) + `proposals/` (command specs, flag proposals) |
 
-## `src/` layout (per `docs/id/proposals/src-structure.md`)
+## `src/` layout — per domain (`src/<domain>/`)
+
+Domain yang didukung saat ini hanya `cli` dan `ai`; daftarnya ada di `DOMAINS`
+(`src/cli/functions/flags/health.ts`). Setiap domain wajib punya tiga folder
+kategori: `constants/`, `functions/`, `types/`. Masing-masing berisi
+`commands/`, `flags/`, dan `shared/`.
+
+```
+src/<domain>/
+  index.ts                  entry point + dispatch
+  constants/                WAJIB ADA — konstanta & variable saja
+    commands/<name>.ts      konstanta milik satu command
+    flags/<name>.ts         konstanta milik satu flag
+    shared/                 konstanta yang dibagikan
+  functions/                WAJIB ADA — function & arrow function
+    commands/<name>.ts      logika milik satu command
+    flags/<name>.ts         logika milik satu flag
+    shared/                 function yang dibagikan
+  types/                    WAJIB ADA — type-only (type/interface)
+    commands/<name>.ts      tipe milik satu command
+    flags/<name>.ts         tipe milik satu flag
+    shared/                 tipe yang dibagikan
+```
+
+### `src/cli/` — domain `zhi-cli`
+
+`src/cli/index.ts` adalah entry point + dispatch. Handler subcommand ada di
+`src/cli/functions/commands/<name>.ts` (bukan di `src/cli/commands/`).
+
 ```
 src/cli/
-  index.ts              entry point + dispatch
-  commands/             one file per subcommand
-    ts-functions.ts     zhi-cli ts-functions
-    doctor.ts           zhi-cli doctor
-    log.ts              zhi-cli log
-    ts-scan.ts          zhi-cli ts-scan
-
-src/functions/
-  shared/               cross-command utilities (≥2 subcommands)
-    ensure-zhi-dir.ts   findProjectRoot, ensureZhiDir
-    parse-flags.ts      global flag parser
-  commands/             single-command domain logic
-    ts-functions.ts     auditFile() — rule engine for ts-functions
-    doctor.ts           runDoctorChecks() + all individual checks
-    log.ts              appendLog, readLog, clearLog, readLast, readSince
-    ts-scan.ts          scanFiles, extractSymbols
-  flags/                flag-owned behaviour (must match docs/id/proposals/flags/<name>.md)
-    save.ts             saveJsonFile, ensureOutputDir (--save helper)
-    folder.ts / limit.ts / print.ts   placeholders (no implementation yet)
-
-src/constants/
-  shared/               cross-command constants
-    exit-codes.ts       ExitCode (OK/FAIL/USAGE/ENV_GUARD)
-    gitignore-entries.ts
-  commands/             single-command constants
-    log.ts              LOG_MAX_ENTRIES, LOG_DEFAULT_LIMIT
-    ts-scan.ts          DEFAULT_SCAN_EXTS, DEFAULT_SCAN_FOLDER, SCAN_IGNORED_*
-    doctor.ts           placeholder
-  flags/                flag config placeholders (folder/limit/print/save)
-
-src/types/
-  shared/               cross-command types
-    cli.ts              CliFlags
-    gitignore.ts        GitignoreSpec
-  commands/             single-command types
-    ts-functions.ts     AuditStatus, AuditDetail, AuditFunctionFinding, …
-    doctor.ts           DoctorStatus, DoctorCheck, DoctorFlags
-    log.ts              LogEntry, LogSubFlags
-    ts-scan.ts          ScanOptions, ScanResult, ScannedSymbol*, …
-  flags/                flag type placeholders (folder/limit/print/save)
+  index.ts
+  constants/
+    commands/   create-command.ts, create-flag.ts, doctor.ts, init.ts,
+                log.ts, ts-functions.ts, ts-scan.ts
+    flags/      domain.ts, file.ts, fix.ts, folder.ts, health.ts, help.ts,
+                json.ts, limit.ts, name.ts, print.ts, save.ts
+    shared/     command-flag-matrix.ts, command-handler-exports.ts,
+                commands.ts, exit-codes.ts, flags.ts,
+                gitignore-entries.ts, modules.ts
+  functions/
+    commands/   create-command.ts, create-flag.ts, doctor.ts, init.ts,
+                log.ts, ts-functions.ts, ts-scan.ts
+    flags/      domain.ts, file.ts, fix.ts, folder.ts, health.ts, help.ts,
+                json.ts, limit.ts, name.ts, print.ts, save.ts
+    shared/     audit-rules.ts, ensure-zhi-dir.ts, parse-flags.ts,
+                resolvers.ts
+  types/
+    commands/   create-command.ts, create-flag.ts, doctor.ts, init.ts,
+                log.ts, ts-functions.ts, ts-scan.ts
+    flags/      domain.ts, file.ts, fix.ts, folder.ts, health.ts, help.ts,
+                json.ts, limit.ts, name.ts, print.ts, save.ts
+    shared/     cli.ts, command-flag.ts, gitignore.ts, manifest.ts
 ```
 
 ### `src/ai/` — domain `zhi-ai` (`@zhisystem/zhi-ai`, CLI terpisah)
 
 Domain `zhi-ai` **bukan** subcommand `zhi-cli` — bentuk CLI target
-`zhi-ai <init|test>` (1 argumen posisi, tanpa subcommand nested).
-Layout mengikuti pola `src/cli/*` dan **mengimpor** modul `src/cli/*`,
-bukan menduplikasi (properti `docs/id/ai/proposals/commands/{init,test}.md`):
+`zhi-ai <init|test>` (1 argumen posisi, tanpa subcommand nested). Layout
+mengikuti pola `src/<domain>/` dan **mengimpor** modul `src/cli/*`, bukan
+menduplikasi (proposal: `docs/id/ai/proposals/commands/{init,test}.md`).
 
 ```
 src/ai/
-  functions/commands/
-    init.ts             handleAiInit, parseAiInitArgs  (zhi-ai init)
-    test.ts             handleAiTest, parseAiTestArgs   (zhi-ai test)
-  constants/commands/
-    init.ts             AI_DEFAULT_FOLDER, AI_API_KEY_ENV, AI_ENVELOPE_VERSION, …
-    test.ts             AI_LLM_ECHO_* (prompt, max_tokens, timeout), AI_TEST_CHECK_NAMES
-  types/commands/
-    init.ts             AiSetupStep, AiSetupResult, AiContextPayload, AiState, …
-    test.ts             re-ekspor tipe test (AiTestCheck, AiTestResult, …)
+  index.ts                  entry point + dispatch `zhi-ai`
+  constants/
+    commands/   init.ts, test.ts
+    flags/      dibuat saat `create-flag --domain ai` dijalankan
+    shared/     command-flag-matrix.ts, commands.ts, flags.ts, modules.ts
+  functions/
+    commands/   init.ts, test.ts
+    flags/      dibuat saat `create-flag --domain ai` dijalankan
+    shared/     (kosong — helper bersama diimpor dari `src/cli/*`)
+  types/
+    commands/   init.ts, test.ts
+    flags/      dibuat saat `create-flag --domain ai` dijalankan
+    shared/     (kosong — tipe bersama diimpor dari `src/cli/*`)
 ```
 
-Domain terdaftar di `DOMAINS` (`src/cli/functions/commands/health.ts`: `["cli", "ai"]`)
-agar `zhi health` `layout-no-unknown` tak menandai `src/ai/` sebagai folder tak dikenal.
+## Folder-structure rules
 
-## Placement rule (summary — full version: `docs/id/proposals/src-structure.md`)
-- **`shared/`** — module is imported by ≥2 *different* subcommands.
-- **`commands/<name>.ts`** — module belongs to exactly one subcommand;
-  `<name>` must derive from the command (`doctor.ts`, `ts-scan.ts`).
-- **`flags/<name>.ts`** — module implements behaviour owned by a flag;
-  a file is valid **only** if `docs/id/proposals/flags/<name>.md` exists.
-- `shared/` may import types/constants from `commands/`/`flags/`
-  but must **never** import execution logic from `functions/commands/`.
+- **`constants/`, `functions/`, `types/` wajib ada** di setiap domain
+  (`src/cli/`, `src/ai/`). Jangan menghapus atau memindahkannya.
+- Di dalam tiap kategori wajib tersedia `commands/`, `flags/`, dan `shared/`:
+  - `commands/<name>.ts` — modul milik satu command. File plus proposal
+    `docs/id/<domain>/proposals/commands/<name>.md` dibuat oleh
+    `zhi-cli create-command --name <name> --domain <domain>`.
+  - `flags/<name>.ts` — modul milik satu flag. File plus proposal
+    `docs/id/<domain>/proposals/flags/<name>.md` dibuat oleh
+    `zhi-cli create-flag --name <name> --domain <domain>`.
+  - `shared/` — modul `{functions,constants,types}` yang dibagikan
+    antar-command/flag dalam domain yang sama.
+- Isi kategori: `constants/` hanya konstanta/variable, `functions/` hanya
+  function/arrow function, `types/` hanya `type`/`interface` tanpa runtime value.
+- `src/ai/*` mengimpor `ExitCode`, `resolverFlags`, `scanFiles`, `auditFile`,
+  `saveJsonFile`/`saveTextFile`, `ZhiManifest`, dan modul bersama lain dari
+  `src/cli/*` — jangan menduplikasinya.
 
 ## Dependencies
 - `zod` v4 (runtime)
