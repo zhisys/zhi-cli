@@ -116,13 +116,22 @@ function summarizeAiHealth(checks: readonly { status: string }[]): AiHealthSumma
 async function buildAiContextPayload(
   projectRoot: string,
   folder: string,
+  scanned?: readonly string[],
 ): Promise<AiContextPayload> {
   const generatedAt = new Date().toISOString();
+
+  let relFiles: readonly string[] = scanned ?? [];
+  if (scanned === undefined) {
+    try {
+      relFiles = await scanFiles({ ext: [...DEFAULT_SCAN_EXTS], folder });
+    } catch {
+      // scan failed → empty structure/audit, but setup continues (not fatal)
+    }
+  }
 
   // 1. Structure: scan files + extract symbol counts per file.
   const structure: AiFileRef[] = [];
   try {
-    const relFiles = await scanFiles({ ext: [...DEFAULT_SCAN_EXTS], folder });
     for (const rel of relFiles) {
       const abs = path.join(projectRoot, rel);
       let content: string;
@@ -148,8 +157,7 @@ async function buildAiContextPayload(
   // 2. Audit: run auditFile on each file that has functions.
   const audit: AiAuditRef[] = [];
   try {
-    const relFiles = await scanFiles({ ext: ["ts"], folder });
-    for (const rel of relFiles) {
+    for (const rel of relFiles.filter((f) => f.endsWith(".ts"))) {
       const abs = path.join(projectRoot, rel);
       let content: string;
       try {
@@ -355,12 +363,14 @@ export async function handleAiInit(
   const steps: AiSetupStep[] = [];
 
   // Step 1: verify envelope (run a minimal ts-scan to confirm it works).
+  let scannedFiles: readonly string[] | undefined;
   steps.push(
     await runAiSetupStep("verify-envelope", async () => {
-      const files = await scanFiles({ ext: ["ts"], folder: targetFolder });
+      scannedFiles = await scanFiles({ ext: [...DEFAULT_SCAN_EXTS], folder: targetFolder });
+      const tsCount = scannedFiles.filter((f) => f.endsWith(".ts")).length;
       return {
         status: "ok",
-        message: `${files.length} .ts files found in ${targetFolder}`,
+        message: `${tsCount} .ts files found in ${targetFolder}`,
       };
     }),
   );
@@ -402,7 +412,7 @@ export async function handleAiInit(
   let context: AiContextPayload | undefined;
   steps.push(
     await runAiSetupStep("write-context", async () => {
-      context = await buildAiContextPayload(root, targetFolder);
+      context = await buildAiContextPayload(root, targetFolder, scannedFiles);
       const saved = saveJsonFile("ai-context.json", context);
       if (saved === undefined) {
         return {
@@ -418,7 +428,8 @@ export async function handleAiInit(
   );
 
   // Build the AiSetupResult for --print/--save.
-  const finalContext = context ?? (await buildAiContextPayload(root, targetFolder));
+  const finalContext =
+    context ?? (await buildAiContextPayload(root, targetFolder, scannedFiles));
   const result: AiSetupResult = {
     root: targetFolder,
     generatedAt,

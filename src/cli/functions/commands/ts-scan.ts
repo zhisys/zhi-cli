@@ -47,6 +47,16 @@ import type {
  *         be determined from CWD.
  */
 export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
+  return (await scanFilesWithTotal(options)).files;
+}
+
+/**
+ * Same walk as `scanFiles`, but also returns the pre-limit total so
+ * callers using `--limit` do not need a second scan.
+ */
+export async function scanFilesWithTotal(
+  options: ScanOptions,
+): Promise<{ files: ScanResult; total: number }> {
   // --- Resolve the scan root ---
   const folder = options.folder;
   const root = path.resolve(folder ?? process.cwd());
@@ -159,10 +169,9 @@ export async function scanFiles(options: ScanOptions): Promise<ScanResult> {
 
   results.sort(); // locale-independent byte-order sort (deterministic, see §4 rule 1)
 
-  if (options.limit !== undefined) {
-    return results.slice(0, options.limit);
-  }
-  return results;
+  const total = results.length;
+  const files = options.limit !== undefined ? results.slice(0, options.limit) : results;
+  return { files, total };
 }
 
 // ---------------------------------------------------------------------------
@@ -691,28 +700,24 @@ export async function handleScanFile(
   if (flags.folder !== undefined) options.folder = flags.folder;
   if (flags.limit !== undefined) options.limit = flags.limit;
 
+  let scanTotal: number;
   try {
-    result = await scanFiles(options);
+    const scan = await scanFilesWithTotal(options);
+    result = scan.files;
+    scanTotal = scan.total;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[zhi ts-scan] ${message}`);
     return mapScanError(message);
   }
 
-  preLimitTotal = result.length;
+  preLimitTotal = scanTotal;
   // The folder (or CWD) the scan actually ran against — used to resolve
   // file paths in symbol mode and to compute the envelope root.
   const scanBase = flags.folder ?? process.cwd();
 
   // --- Detail symbol mode (default & only mode, §4.2) ---
   {
-    // Re-scan without limit to get the true pre-truncation total when
-    // --limit was given:
-    const allFiles = await scanFiles({
-      ext,
-      ...(flags.folder !== undefined ? { folder: flags.folder } : {}),
-    });
-    preLimitTotal = allFiles.length;
     const truncated =
       flags.limit !== undefined && preLimitTotal > flags.limit;
 

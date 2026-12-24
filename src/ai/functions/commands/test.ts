@@ -105,8 +105,8 @@ function readAiManifest(projectRoot: string): ZhiManifest | null {
 async function checkAiEnvelopeParseable(
   projectRoot: string,
   folder: string,
+  scanResult: readonly string[],
 ): Promise<TestCheckOutcome> {
-  const scanResult = await scanFiles({ ext: [...DEFAULT_SCAN_EXTS], folder });
   const scanEnvelope = {
     root: folder,
     ext: [...DEFAULT_SCAN_EXTS],
@@ -155,9 +155,8 @@ async function checkAiEnvelopeParseable(
 
 async function checkAiSummaryConsistent(
   projectRoot: string,
-  folder: string,
+  scanResult: readonly string[],
 ): Promise<TestCheckOutcome> {
-  const scanResult = await scanFiles({ ext: ["ts"], folder });
   const reports: Array<{
     functions: Array<{ status: "ok" | "warn" | "error" | "info" }>;
   }> = [];
@@ -398,10 +397,12 @@ export async function handleAiTest(
     return ExitCode.ENV_GUARD;
   }
   const folder = AI_DEFAULT_FOLDER;
+  // One scan feeds both scan-based checks (they used to scan twice).
+  const scanResult = await scanFiles({ ext: [...DEFAULT_SCAN_EXTS], folder });
 
   const checks: AiTestCheck[] = [
-    await runAiTestCheck("envelope-parseable", () => checkAiEnvelopeParseable(projectRoot, folder)),
-    await runAiTestCheck("summary-consistent", () => checkAiSummaryConsistent(projectRoot, folder)),
+    await runAiTestCheck("envelope-parseable", () => checkAiEnvelopeParseable(projectRoot, folder, scanResult)),
+    await runAiTestCheck("summary-consistent", () => checkAiSummaryConsistent(projectRoot, scanResult)),
     await runAiTestCheck("no-llm-dep", () => checkAiNoLlmDep(projectRoot)),
     await runAiTestCheck("destructive-guard", () => checkAiDestructiveGuard(projectRoot)),
     await runAiTestCheck("ai-config-secret-free", () => checkAiConfigSecretFree(projectRoot)),

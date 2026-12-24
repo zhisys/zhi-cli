@@ -102,7 +102,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
 
 ## Nice to have
 
-- [ ] **16. Sebagian scanner membaca seluruh tree dua atau tiga kali** — [src/cli/functions/commands/ts-scan.ts](E:/zhi/zhi-cli/src/cli/functions/commands/ts-scan.ts:711), [src/ai/functions/commands/init.ts](E:/zhi/zhi-cli/src/ai/functions/commands/init.ts:124)
+- [x] **16. Sebagian scanner membaca seluruh tree dua atau tiga kali** — [src/cli/functions/commands/ts-scan.ts](E:/zhi/zhi-cli/src/cli/functions/commands/ts-scan.ts:711), [src/ai/functions/commands/init.ts](E:/zhi/zhi-cli/src/ai/functions/commands/init.ts:124)
   - **What this is:** `ts-scan` memanggil `scanFiles` sekali dengan limit dan sekali lagi tanpa limit hanya untuk menghitung total. `zhi-ai test` dan `zhi-ai init` juga memanggil `scanFiles` / `auditFile` beberapa kali untuk data yang tumpang tindih.
   - **Problem:** Di repo besar, tiap panggilan membaca dan memfilter seluruh tree lagi. Ini pemborosan kerja, bukan bug kebenaran.
   - **Fix:** Buat `scanFiles` mengembalikan total count bersama list yang sudah dipotong agar `ts-scan` cukup scan sekali. Di command AI, pakai lagi hasil scan pertama alih-alih scan ulang.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 
