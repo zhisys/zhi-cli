@@ -44,7 +44,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Ubah loop menjadi `for (let i = startLine - 1; i < lines.length; i++)` dan tambahkan assertion kecil dengan dua function satu baris yang berdampingan.
   - **If we skip it:** Finding bisa menunjuk baris yang salah atau menyalahkan function karena kode tetangganya.
 
-- [ ] **7. `--fix` bisa menimpa file source dengan output model tanpa cek dan menandai error sebagai applied** — [src/cli/functions/commands/ts-functions.ts](E:/zhi/zhi-cli/src/cli/functions/commands/ts-functions.ts:476)
+- [x] **7. `--fix` bisa menimpa file source dengan output model tanpa cek dan menandai error sebagai applied** — [src/cli/functions/commands/ts-functions.ts](E:/zhi/zhi-cli/src/cli/functions/commands/ts-functions.ts:476)
   - **What this is:** `--fix` mengirim tiap file ke model OpenAI, lalu menulis teks yang dikembalikan ke file source.
   - **Problem:** Satu-satunya cek ukuran adalah “minimal 50% dari panjang asli”, jadi hasil rewrite yang salah tapi terlihat masuk akal langsung ditulis ke kode asli tanpa backup atau konfirmasi. Setelah itu, loop di [baris 546](E:/zhi/zhi-cli/src/cli/functions/commands/ts-functions.ts:546) mengubah semua edit `skipped` untuk file itu menjadi `applied`, termasuk edit berstatus `error` dengan catatan “manual review required”. Ini melanggar aturan terdokumentasi bahwa error tidak pernah di-apply otomatis.
   - **Fix:** Jangan pernah mengubah baris `error` menjadi applied; batasi pass LLM ke `warn`/`info`. Sebelum menulis, tampilkan diff dan minta konfirmasi, atau simpan backup. Validasi juga bahwa teks yang dikembalikan benar-benar TypeScript dan strukturnya kompatibel.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 

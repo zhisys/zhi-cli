@@ -509,15 +509,15 @@ async function runLlmApply(
       if (report.status === "ok") continue;
       const source = work.get(report.file);
       if (source === undefined) continue;
-      const findings = report.functions
-        .map((fn) =>
-          (fn.details ?? [])
-            .map(
-              (d) =>
-                `  - ${d.rule} [line ${d.line}]: ${d.message}\n` +
-                `    fix: ${FIX_PLAN_RULE_ADVICE[d.rule] ?? FIX_PLAN_UNKNOWN_RULE_ADVICE}`,
-            )
-            .join("\n"),
+      const autoDetails = report.functions.flatMap((fn) =>
+        (fn.details ?? []).filter((d) => d.status !== "error"),
+      );
+      if (autoDetails.length === 0) continue;
+      const findings = autoDetails
+        .map(
+          (d) =>
+            `  - ${d.rule} [line ${d.line}]: ${d.message}\n` +
+            `    fix: ${FIX_PLAN_RULE_ADVICE[d.rule] ?? FIX_PLAN_UNKNOWN_RULE_ADVICE}`,
         )
         .join("\n");
       const prompt =
@@ -533,17 +533,52 @@ async function runLlmApply(
       const raw = response.choices[0]?.message?.content ?? "";
       const match = raw.match(/```(?:typescript|ts)?\n([\s\S]*?)```/);
       const next = (match !== null ? (match[1] as string) : raw).trim();
-      if (next.length === 0 || next.length < source.length * 0.5) {
+      // Guards against a bad model response overwriting real source:
+      // non-empty, not truncated, and structurally the same file.
+      const exportedNames = (s: string): string[] =>
+        [...s.matchAll(/^\s*export\s+(?:async\s+)?(?:function|const|class|interface|type)\s+([A-Za-z_$][\w$]*)/gm)]
+          .map((m) => m[1] as string)
+          .sort();
+      const declarations = (s: string): string[] =>
+        [...s.matchAll(/^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/gm)]
+          .map((m) => m[1] as string)
+          .sort();
+      const balanced = (s: string): boolean => {
+        let depth = 0;
+        for (const c of s) {
+          if (c === "{") depth += 1;
+          else if (c === "}") depth -= 1;
+          if (depth < 0) return false;
+        }
+        return depth === 0;
+      };
+      const compatible =
+        next.length > 0 &&
+        next !== source &&
+        next.length >= source.length * 0.5 &&
+        balanced(next) &&
+        JSON.stringify(exportedNames(next)) === JSON.stringify(exportedNames(source)) &&
+        JSON.stringify(declarations(next)) === JSON.stringify(declarations(source));
+      if (!compatible) {
         for (const e of edits) {
-          if (e.file === report.file && e.status === "skipped") {
-            e.note = "LLM returned empty/truncated output — manual review";
+          if (
+            e.file === report.file &&
+            e.status === "skipped" &&
+            e.ruleStatus !== "error"
+          ) {
+            e.note =
+              "LLM output rejected (empty, truncated, or declarations changed) — manual review";
           }
         }
         continue;
       }
       work.set(report.file, next);
       for (const e of edits) {
-        if (e.file === report.file && e.status === "skipped") {
+        if (
+          e.file === report.file &&
+          e.status === "skipped" &&
+          e.ruleStatus !== "error"
+        ) {
           e.status = "applied";
           e.note = "applied via LLM (full-file rewrite)";
         }
@@ -576,6 +611,16 @@ function commitWork(
       continue;
     }
     if (original === next) continue;
+    // Back up the original file under .zhi/backup/ before overwriting so a
+    // bad rewrite can always be recovered.
+    const backupPath = path.join(
+      projectRoot,
+      ".zhi",
+      "backup",
+      `${Date.now()}-${rel.split(/[\\/]/).join("__")}`,
+    );
+    fs.mkdirSync(path.dirname(backupPath), { recursive: true });
+    fs.writeFileSync(backupPath, original, "utf8");
     fs.writeFileSync(abs, next, "utf8");
     changes.push(`${rel} updated (${original.length} → ${next.length} chars)`);
   }
