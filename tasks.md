@@ -70,7 +70,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Cek keberadaan semua path target sebelum menulis apa pun. Mulai loop tulis hanya kalau semua path bebas.
   - **If we skip it:** Scaffold yang gagal mengotori source tree dan bisa membingungkan run berikutnya.
 
-- [ ] **11. `zhi-cli log` mencatat command line yang kacau** — [src/cli/index.ts](E:/zhi/zhi-cli/src/cli/index.ts:97)
+- [x] **11. `zhi-cli log` mencatat command line yang kacau** — [src/cli/index.ts](E:/zhi/zhi-cli/src/cli/index.ts:97)
   - **What this is:** Setelah command selesai, entry point mencatat command dan argumennya ke `.zhi/log.json`.
   - **Problem:** `args: [...rest, ...trailingFlags]` menaruh semua argumen non-flag lebih dulu dan semua flag di belakang. `zhi-cli ts-functions --file src/x.ts` tersimpan sebagai `["src/x.ts", "--file"]`, merusak pasangan flag/value. Panggilan yang hanya berisi flag menyimpan command kosong.
   - **Fix:** Pakai lagi `subcommandIndex` yang sudah dihitung dan simpan `rawArgs.slice(subcommandIndex + 1)` dalam urutan asli.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 

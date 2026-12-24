@@ -101,13 +101,13 @@ main()
     // (docs/id/cli/proposals/commands/log.md). A logging failure must never change the
     // command's own exit code.
     const rawArgs = process.argv.slice(2);
-    const command = rawArgs.find((arg) => !arg.startsWith("-")) ?? "";
-    const rest = rawArgs.filter((arg) => arg !== command && !arg.startsWith("-"));
-    const trailingFlags = rawArgs.filter((arg) => arg.startsWith("-"));
+    const subcommandIndex = rawArgs.findIndex((arg) => !arg.startsWith("-"));
+    const command = subcommandIndex === -1 ? "" : (rawArgs[subcommandIndex] ?? "");
+    const args = subcommandIndex === -1 ? [] : rawArgs.slice(subcommandIndex + 1);
     try {
       appendLog({
         cmd: command,
-        args: [...rest, ...trailingFlags],
+        args,
         ts: new Date().toISOString(),
         exit: code,
       });
