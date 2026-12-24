@@ -1292,7 +1292,7 @@ export function runHealthChecks(cwd: string = process.cwd()): HealthCheck[] {
 }
 
 // ==========================================================================
-// Handler (originally in src/cli/commands/health.ts)
+// Handler (originally in src/cli/functions/commands/health.ts)
 // NOTE: runFix / runHealthChecks are defined in the same file — no import needed.
 // ==========================================================================
 

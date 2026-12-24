@@ -14,7 +14,7 @@ import * as aiTestModule from "../../functions/commands/test.js";
  *
  * Partial, not full `Record<AiCommandBaseName, unknown>`: a newly
  * scaffolded action has no entry until the user adds its import and
- * rebuilds — `resolveAiHandler` returns `undefined` for missing modules
+ * rebuilds — `resolveHandler` returns `undefined` for missing modules
  * → "Unknown action" until then.
  */
 export const AI_MODULES: Partial<Record<AiCommandBaseName, unknown>> = {

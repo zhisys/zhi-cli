@@ -36,26 +36,6 @@ import type {
 import type { ZhiManifest } from "../../types/shared/manifest.js";
 
 /**
- * Parsed arguments specific to `zhi-cli ts-functions` (migrated to `resolverFlags`).
- * `--print` and `--save` are subcommand-local (print.md §3 / save.md §3);
- * `--folder` auto-scans a subtree before auditing (§4a, Fix #9);
- * anything else lands in `unknown`.
- */
-export function parseAuditFunctionsArgs(
-  argv: readonly string[],
-): AuditFunctionsFlags {
-  const parsed = resolverFlags(argv);
-  return {
-    print:  parsed.bool.print,
-    json:   parsed.bool.json,
-    save:   parsed.bool.save,
-    fix:    parsed.bool.fix,
-    folder: parsed.values.folder,
-    file:   parsed.values.file,
-  };
-}
-
-/**
  * Builds the `.output/` file name for `--save`, appending a `--folder`
  * suffix when active (docs/id/cli/proposals/flags/save.md §4a):
  *   `--folder src/functions` → `audit-functions_src_functions.txt`

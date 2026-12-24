@@ -2,10 +2,10 @@
  * Single source of truth: every zhi flag base name.
  *
  * - `IMPLEMENTED_FLAGS` — parsed by at least one subcommand handler
- *   today (verified against `src/cli/commands/*.ts`, 2026-12-22).
+ *   today (verified against `src/cli/functions/commands/*.ts`, 2026-12-22).
  *
  * A flag is "implemented" when its base name appears in at least one
- * `case "--X"` branch of a `src/cli/commands/*.ts` parser. A flag whose
+ * `case "--X"` branch of a `src/cli/functions/commands/*.ts` parser. A flag whose
  * proposal exists in `docs/id/cli/proposals/flags/` but no handler parses
  * it yet is recognised through the proposal doc alone (`zhi-cli doctor
  * --health` reads proposals directly), so no separate "coming" list is

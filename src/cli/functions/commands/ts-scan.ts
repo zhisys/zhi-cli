@@ -441,18 +441,6 @@ export interface ScanFileFlags {
   readonly save: boolean;
 }
 
-export function parseScanFileArgs(argv: readonly string[]): ScanFileFlags {
-  const parsed = resolverFlags(argv);
-  return {
-    folder: parsed.values.folder,
-    file:   parsed.values.file,
-    limit:  parsed.values.limit !== undefined ? Number(parsed.values.limit) : undefined,
-    print:  parsed.bool.print,
-    json:   parsed.bool.json,
-    save:   parsed.bool.save,
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Text-mode helpers for `--symbols` (§4.2 format)
 // ---------------------------------------------------------------------------

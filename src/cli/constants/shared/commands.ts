@@ -6,7 +6,7 @@
  * auto-create placeholder modules under `src/{functions,constants,
  * types}/commands/`.
  *
- * Keep in sync with `src/cli/commands/` — every entry here must have
+ * Keep in sync with `src/cli/functions/commands/` — every entry here must have
  * a matching handler file there (rule 1:1, docs/id/cli/proposals/src-structure.md
  * §3). Adding a new subcommand = adding its base name here.
  */

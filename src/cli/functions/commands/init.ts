@@ -18,6 +18,7 @@ import path from "node:path";
 
 import { ExitCode } from "../../constants/shared/exit-codes.js";
 import {
+  ALL_GITIGNORE_PATTERNS,
   GITIGNORE_MANDATORY,
   GITIGNORE_RECOMMENDED,
 } from "../../constants/shared/gitignore-entries.js";
@@ -124,12 +125,6 @@ function initZhiDir(root: string): InitStep {
 
 const GITIGNORE_BLOCK_HEADER = "# zhi-cli managed entries (zhi-cli init)";
 
-/** Every pattern zhi wants in `.gitignore`, in file order. */
-const ALL_GITIGNORE_PATTERNS: readonly string[] = [
-  ...GITIGNORE_MANDATORY.map((spec) => spec.pattern),
-  ...GITIGNORE_RECOMMENDED.map((spec) => spec.pattern),
-];
-
 /**
  * Computes the zhi block that should be (re)written: header + every
  * pattern. For *new* files this is the whole content. For existing
@@ -178,7 +173,7 @@ export function initGitignore(root: string): InitStep {
   }
 
   const present = new Set(existing.split("\n").map((l) => l.trim()).filter(Boolean));
-  const missing = ALL_GITIGNORE_PATTERNS.filter((p) => !present.has(p));
+  const missing = [...ALL_GITIGNORE_PATTERNS].filter((p) => !present.has(p));
   if (missing.length === 0) {
     return makeStep("gitignore", "ok", "all zhi patterns present");
   }
@@ -234,7 +229,7 @@ function insertIndexForBlock(content: string, marker: string): number {
   let end = headerIndex + 1;
   while (end < lines.length) {
     const trimmed = (lines[end] ?? "").trim();
-    if (trimmed !== "" && !ALL_GITIGNORE_PATTERNS.includes(trimmed)) break;
+    if (trimmed !== "" && !ALL_GITIGNORE_PATTERNS.has(trimmed)) break;
     end++;
   }
   return lines.slice(0, end).join("\n").length + 1;
@@ -326,24 +321,6 @@ export function runInit(cwd: string = process.cwd()): InitStep[] {
  * See docs/id/cli/proposals/commands/init.md for the full design.
  */
 
-
-/**
- * Parsed arguments specific to `zhi-cli init` (migrated to `resolverFlags`).
- * `--print` is subcommand-local (per print.md §3); anything else
- * (including `--save`) lands in `unknown` → USAGE.
- */
-/**
- * Parsed arguments specific to `zhi-cli init` (migrated to `resolverFlags`).
- * `--print` is subcommand-local (per print.md §3); anything else
- * (including `--save`) lands in `unknown` → USAGE (2).
- */
-export function parseInitArgs(argv: readonly string[]): InitFlags {
-  const parsed = resolverFlags(argv);
-  return {
-    print: parsed.bool.print,
-    json:  parsed.bool.json,
-  };
-}
 
 // ---------------------------------------------------------------------------
 // Output helpers

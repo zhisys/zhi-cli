@@ -24,43 +24,15 @@ import process from "node:process";
 import { ExitCode } from "../cli/constants/shared/exit-codes.js";
 import {
   AI_COMMAND_HANDLER_EXPORTS,
-  type AiCommandBaseName,
 } from "./constants/shared/commands.js";
 import { AI_COMMAND_FLAG_MATRIX } from "./constants/shared/command-flag-matrix.js";
 import { AI_MODULES } from "./constants/shared/modules.js";
-import type { Handler } from "../cli/functions/shared/resolvers.js";
+import { resolveHandler } from "../cli/functions/shared/resolvers.js";
 import {
   handleAiHelpCommand,
   handleAiHelpFlag,
 } from "./functions/flags/help.js";
 import { isDirectRun } from "../cli/functions/shared/is-main.js";
-
-// ---------------------------------------------------------------------------
-// Handler resolution (data-driven; mirror of `resolveHandler` in
-// `src/cli/functions/shared/resolvers.js` but driven by the `ai` domain
-// constants — `src/ai/*` imports from `src/cli/*`, never duplicates).
-// ---------------------------------------------------------------------------
-
-/**
- * Resolve an AI action to its handler: pull the module from the static
- * table in `constants/shared/modules.js`, read the handler export name
- * from `AI_COMMAND_HANDLER_EXPORTS`, and look it up on the module.
- * Returns `undefined` when the action is unknown.
- */
-function resolveAiHandler(action: string): Handler | undefined {
-  const exportName = (
-    AI_COMMAND_HANDLER_EXPORTS as Record<string, string>
-  )[action];
-  if (exportName === undefined) {
-    return undefined;
-  }
-  const mod = AI_MODULES[action as AiCommandBaseName] as
-    | Record<string, unknown>
-    | undefined;
-  if (mod === undefined) return undefined;
-  const handler = mod[exportName] as Handler | undefined;
-  return typeof handler === "function" ? handler : undefined;
-}
 
 // ---------------------------------------------------------------------------
 // Main
@@ -104,7 +76,7 @@ async function main(): Promise<number> {
       return 0;
     }
     default: {
-      const handler = resolveAiHandler(action);
+      const handler = resolveHandler(action, AI_COMMAND_HANDLER_EXPORTS, AI_MODULES);
       if (handler === undefined) {
         const known = Object.keys(AI_COMMAND_FLAG_MATRIX).join("|");
         console.error(`[zhi-ai] Unknown action: "${action}"`);

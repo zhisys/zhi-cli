@@ -114,7 +114,7 @@ Workspace TypeScript ketat dengan dua entry point, `zhi-cli` dan `zhi-ai`, untuk
   - **Fix:** Tolak nilai kosong eksplisit dengan `ExitCode.USAGE` di resolver, atau perbarui komentar dan dokumentasi bahwa kosong berarti default.
   - **If we skip it:** Typo di script diam-diam memperlebar cakupan scan.
 
-- [ ] **18. Ekspor mati, helper duplikat, dan satu dependency tak terpakai** — [package.json](E:/zhi/zhi-cli/package.json:42), [src/cli/functions/shared/audit-rules.ts](E:/zhi/zhi-cli/src/cli/functions/shared/audit-rules.ts:471)
+- [x] **18. Ekspor mati, helper duplikat, dan satu dependency tak terpakai** — [package.json](E:/zhi/zhi-cli/package.json:42), [src/cli/functions/shared/audit-rules.ts](E:/zhi/zhi-cli/src/cli/functions/shared/audit-rules.ts:471)
   - **What this is:** `zod` dideklarasikan tapi tidak pernah di-import. `parseScanFileArgs`, `parseAuditFunctionsArgs`, dan `parseInitArgs` diekspor tapi tidak dipanggil di mana pun. `init.ts` mendefinisikan ulang salinan lokal `ALL_GITIGNORE_PATTERNS`. `resolveAiHandler` mengulang sebagian besar `resolveHandler`.
   - **Problem:** Pembaca harus memutuskan apakah kode tak terpakai itu untuk masa depan, dan daftar duplikat bisa saling menyimpang. Ada juga komentar basi `src/cli/commands/*` di dokumentasi.
   - **Fix:** Hapus `zod` dari dependencies, hapus parser tak terpakai, import konstanta gitignore bersama, dan buat `zhi-ai` memakai resolver yang sama.
@@ -137,6 +137,7 @@ Fix 1–4 dulu, karena dua command rusak, `doctor --health` memberi alarm palsu,
 Tidak menjalankan command yang menulis (`init`, `create-command`, `create-flag`, `--fix`), jadi finding 7, 9, 10, dan 13 berdasarkan pembacaan kode plus reproduksi kecil JavaScript untuk perhitungan penyisipan. Tidak membaca seluruh set proposal `docs/id/**`, tidak menguji `npm pack`/publish, dan tidak memeriksa riwayat git. Tidak ada test suite untuk dijalankan. Typecheck lulus, dan diagnostik dijalankan terhadap `dist/`.
 
 Sesi ponytail: Semua edit source dan command tulis dilewati; risiko utamanya adalah finding 1–7 ditinjau dari kode dan sebagian direproduksi, sedangkan perilaku jalur tulis belum dieksekusi end to end.
+
 
 
 

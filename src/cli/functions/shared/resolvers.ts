@@ -1,7 +1,6 @@
 import {
   COMMAND_HANDLER_EXPORTS,
 } from "../../constants/shared/command-handler-exports.js";
-import type { CommandBaseName } from "../../constants/shared/commands.js";
 import { MODULES } from "../../constants/shared/modules.js";
 import { IMPLEMENTED_FLAGS, VALUE_FLAGS } from "../../constants/shared/flags.js";
 import type { ImplementedFlag, ValueFlag } from "../../constants/shared/flags.js";
@@ -15,18 +14,20 @@ export type Handler = (a: readonly string[]) => Promise<ExitCode>;
  * from `COMMAND_HANDLER_EXPORTS`, and look it up on the module.
  * Returns `undefined` when the command is unknown.
  */
-export function resolveHandler(command: string): Handler | undefined {
-  const exportName = (
-    COMMAND_HANDLER_EXPORTS as Record<string, string>
-  )[command];
+export function resolveHandler(
+  command: string,
+  exportsMap: Readonly<Record<string, string>> = COMMAND_HANDLER_EXPORTS,
+  modules: Readonly<Record<string, unknown>> = MODULES,
+): Handler | undefined {
+  const exportName = exportsMap[command];
   if (exportName === undefined) {
     return undefined;
   }
-  const mod = MODULES[command as CommandBaseName] as
-    | Record<string, unknown>
-    | undefined;
+  const mod = modules[command];
   if (mod === undefined) return undefined;
-  const handler = mod[exportName] as Handler | undefined;
+  const handler = (mod as Record<string, unknown>)[exportName] as
+    | Handler
+    | undefined;
   return typeof handler === "function" ? handler : undefined;
 }
 
@@ -62,7 +63,7 @@ export interface ParsedFlags {
 /**
  * Default values for value flags when the flag appears without a value
  * (e.g. `--folder` → `"src"`). Matches the per-command behaviour in
- * `parseAuditFunctionsArgs` (`ts-functions.ts`, §4a / folder.md §5.1).
+ * `ts-functions.ts` (§4a / folder.md §5.1).
  */
 const VALUE_FLAG_DEFAULTS: { readonly [flag in ValueFlag]: string | undefined } = {
   file: undefined,
