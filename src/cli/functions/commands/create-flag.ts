@@ -3,9 +3,12 @@
  * See docs/id/cli/proposals/commands/create/flag.md for the full design.
  *
  * Creates three placeholder modules (functions/constants/types flags/),
- * a minimal proposal doc at `docs/id/cli/proposals/flags/<name>.md` (keeps
- * `zhi-cli health` `flag-1to1-*` green), registers the flag in
- * IMPLEMENTED_FLAGS (src/constants/shared/flags.ts).
+ * a minimal proposal doc at `docs/id/<domain>/proposals/flags/<name>.md`
+ * (keeps `zhi-cli health` `flag-1to1-*` green), and registers the flag in
+ * the target domain's flags registry (`src/<domain>/constants/shared/flags.ts`).
+ * Non-`cli` domains also register in the shared `cli` registry so the
+ * shared `resolverFlags` parser (driven by `IMPLEMENTED_FLAGS`) recognizes
+ * the flag and `AI_IMPLEMENTED_FLAGS` stays assignable to `ImplementedFlag`.
  */
 
 import fs from "node:fs";
@@ -427,10 +430,20 @@ export async function handleCreateFlag(
     if (result.status === "skip")   skipped.push(rel);
   }
 
-  // 2. Update shared/flags.ts
+  // 2. Update the target domain's flags registry. For a non-`cli` domain
+  //    also register in `src/cli/constants/shared/flags.ts`: both CLIs
+  //    parse args via the shared `resolverFlags()` driven by the cli
+  //    `IMPLEMENTED_FLAGS`/`VALUE_FLAGS`, and the domain registry
+  //    (`AI_IMPLEMENTED_FLAGS: readonly ImplementedFlag[]`) is typed as
+  //    the cli union — an entry only in the domain file would fail
+  //    typecheck and be rejected as `unknown` by `zhi-ai`.
   if (error === undefined) {
     const rel = updateFlagsTs(root, name, domain);
     if (rel !== undefined) updated.push(rel);
+    if (domain !== "cli") {
+      const sharedRel = updateFlagsTs(root, name, "cli");
+      if (sharedRel !== undefined) updated.push(sharedRel);
+    }
   }
 
   if (error !== undefined) {
