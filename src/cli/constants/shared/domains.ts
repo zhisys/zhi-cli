@@ -6,7 +6,7 @@
  * of truth consumed by health checks, `doctor`, and the domain-aware scaffold
  * commands.
  */
-export const DOMAINS: string[] = ["cli", "ai"];
+export const DOMAINS: string[] = ["cli", "ai", "wa"];
 
 /** Project-relative path of the module that stores `DOMAINS`. */
 export const DOMAINS_REGISTRY_PATH: string =
