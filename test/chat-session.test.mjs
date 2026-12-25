@@ -12,6 +12,13 @@ const { chatComplete } = await import(
   pathToFileURL(path.resolve("dist/ai/functions/commands/chat.js")).href
 );
 
+const SSE_HEADERS = { "content-type": "text/event-stream" };
+const SSE_BODY =
+  'data: {"id":"mock","object":"chat.completion.chunk","created":0,"model":"mock-model","choices":[{"index":0,"delta":{"content":"po"},"finish_reason":null}]}\n\n' +
+  'data: {"id":"mock","object":"chat.completion.chunk","created":0,"model":"mock-model","choices":[{"index":0,"delta":{"content":"ng"},"finish_reason":null}]}\n\n' +
+  'data: {"id":"mock","object":"chat.completion.chunk","created":0,"model":"mock-model","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}\n\n' +
+  "data: [DONE]\n\n";
+
 async function startSlowServer(delayMs, status = 200) {
   let count = 0;
   const server = http.createServer((req, res) => {
@@ -19,20 +26,8 @@ async function startSlowServer(delayMs, status = 200) {
     req.resume();
     req.on("end", () => {
       setTimeout(() => {
-        res.writeHead(status, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            id: "mock",
-            object: "chat.completion",
-            choices: [
-              {
-                index: 0,
-                message: { role: "assistant", content: "pong" },
-                finish_reason: "stop",
-              },
-            ],
-          }),
-        );
+        res.writeHead(status, status === 200 ? SSE_HEADERS : { "content-type": "application/json" });
+        res.end(status === 200 ? SSE_BODY : JSON.stringify({ error: { message: "boom" } }));
       }, delayMs);
     });
   });
@@ -50,20 +45,8 @@ function startMockServer() {
     });
     req.on("end", () => {
       requests.push(JSON.parse(body));
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(
-        JSON.stringify({
-          id: "mock",
-          object: "chat.completion",
-          choices: [
-            {
-              index: 0,
-              message: { role: "assistant", content: "pong" },
-              finish_reason: "stop",
-            },
-          ],
-        }),
-      );
+      res.writeHead(200, SSE_HEADERS);
+      res.end(SSE_BODY);
     });
   });
   return new Promise((resolve) => {
@@ -109,11 +92,15 @@ test("chat: loop percakapan menyimpan sesi UUID dan mengirim riwayat", async () 
     fs.mkdirSync(path.join(dir, ".zhi"), { recursive: true });
     fs.writeFileSync(path.join(dir, ".zhi", "ai.json"), "{}\n");
 
-    const result = await runChat(dir, "halo\nlagi\nexit\n");
+    const result = await runChat(dir, "halo\nlagi\n/quit\n");
     assert.equal(result.code, 0, result.stderr);
     assert.equal(requests.length, 2);
+    assert.equal(requests[0].stream, true);
     assert.equal(requests[0].messages.length, 1);
     assert.equal(requests[1].messages.length, 3);
+    assert.equal(requests[1].messages[1].content, "pong");
+    assert.equal(result.stdout, "pong\npong\n");
+    assert.doesNotMatch(result.stderr, /type exit or quit/);
 
     const sessionsDir = path.join(dir, ".zhi", "ai-chat-sessions");
     const files = fs.readdirSync(sessionsDir);
@@ -128,6 +115,7 @@ test("chat: loop percakapan menyimpan sesi UUID dan mengirim riwayat", async () 
       session.messages.map((m) => m.role),
       ["user", "assistant", "user", "assistant"],
     );
+    assert.ok(session.messages.some((m) => m.content === "pong"));
 
     const rejected = spawnSync(
       process.execPath,
@@ -180,5 +168,40 @@ test("chat: timeout di-retry 3x, error non-timeout tidak di-retry", async () => 
   } finally {
     failing.server.closeAllConnections();
     failing.server.close();
+  }
+});
+
+test("chat: stream yang macet di tengah juga timeout dan di-retry 3x", async () => {
+  const { default: OpenAI } = await import("openai");
+  let count = 0;
+  const server = http.createServer((req, res) => {
+    count += 1;
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200, SSE_HEADERS);
+      res.write(
+        'data: {"id":"mock","object":"chat.completion.chunk","created":0,"model":"mock-model","choices":[{"index":0,"delta":{"content":"po"},"finish_reason":null}]}\n\n',
+      );
+      // Never end the response: headers arrived, body stalls.
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    const client = new OpenAI({
+      baseURL: `http://127.0.0.1:${port}/v1`,
+      apiKey: "test-key",
+      timeout: 20,
+      maxRetries: 0,
+    });
+    await assert.rejects(() =>
+      chatComplete(client, "mock-model", [
+        { role: "user", content: "halo", ts: new Date().toISOString() },
+      ]),
+    );
+    assert.equal(count, 4);
+  } finally {
+    server.closeAllConnections();
+    server.close();
   }
 });

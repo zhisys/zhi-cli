@@ -3,23 +3,26 @@
  *
  * Proposal: docs/id/ai/proposals/commands/chat.md
  *
- * Starts a new session, reads prompts from stdin until `exit`/`quit`/EOF,
- * sends the full conversation to the OpenAI-compatible endpoint configured
- * by `zhi-ai init`, and persists every turn to
+ * Starts a new session, reads prompts from stdin until `/quit`/EOF, sends the
+ * full conversation to the OpenAI-compatible endpoint configured by
+ * `zhi-ai init` (streaming), and persists every turn to
  * `.zhi/ai-chat-sessions/<id>.json` (id from `createId()`).
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import type { Key } from "node:readline";
+import { autocomplete, isCancel, multiselect, spinner } from "@clack/prompts";
+import { Marked } from "marked";
+import { markedTerminal } from "marked-terminal";
 import OpenAI, { APIConnectionTimeoutError } from "openai";
 import { config as loadDotenv } from "dotenv";
 
 import { ExitCode } from "../../../cli/constants/shared/exit-codes.js";
 import { AI_API_KEY_ENV } from "../../constants/commands/init.js";
 import {
-  AI_CHAT_EXIT_COMMANDS,
-  AI_CHAT_LOADING_TEXT,
+  AI_CHAT_COMMANDS,
   AI_CHAT_PROMPT,
   AI_CHAT_SESSIONS_DIR,
   AI_CHAT_TIMEOUT_MS,
@@ -98,31 +101,175 @@ function chatIsTimeout(err: unknown): boolean {
 }
 
 /**
- * Calls the LLM, retrying timeouts up to `AI_CHAT_TIMEOUT_RETRIES` times
- * (chat.md §6.5).
+ * Reads the next stream chunk, or rejects with a timeout error after `timeoutMs`.
+ *
+ * The OpenAI client timeout only covers response headers; a stream that stalls
+ * after headers still needs a per-step deadline.
+ *
+ * @param iterator - active stream iterator
+ * @param timeoutMs - per-chunk timeout in milliseconds
+ * @returns the next iterator result
+ */
+function chatNextChunk<T>(
+  iterator: AsyncIterator<T>,
+  timeoutMs: number,
+): Promise<IteratorResult<T>> {
+  const next = iterator.next();
+  next.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new APIConnectionTimeoutError()),
+      timeoutMs,
+    );
+  });
+  return Promise.race([next, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Calls the LLM with `stream: true`, retrying timeouts up to
+ * `AI_CHAT_TIMEOUT_RETRIES` times (chat.md §6.5–6.6).
  *
  * @param client - configured OpenAI client
  * @param model - model name
  * @param messages - full session history
- * @returns assistant content
+ * @returns assistant content (raw Markdown)
  */
 export async function chatComplete(
   client: OpenAI,
   model: string,
   messages: readonly AiChatMessage[],
 ): Promise<string> {
+  const timeoutMs =
+    typeof client.timeout === "number" && client.timeout > 0
+      ? client.timeout
+      : AI_CHAT_TIMEOUT_MS;
   const maxAttempts = 1 + AI_CHAT_TIMEOUT_RETRIES;
   for (let attempt = 1; ; attempt += 1) {
+    let abort: (() => void) | undefined;
     try {
-      const response = await client.chat.completions.create({
+      const stream = await client.chat.completions.create({
         model,
         messages: chatLlmMessages(messages),
+        stream: true,
       });
-      return response.choices[0]?.message?.content ?? "";
+      abort = () => stream.controller.abort();
+      const iterator = stream[Symbol.asyncIterator]();
+      let content = "";
+      for (;;) {
+        const step = await chatNextChunk(iterator, timeoutMs);
+        if (step.done === true) break;
+        content += step.value.choices[0]?.delta?.content ?? "";
+      }
+      return content;
     } catch (err) {
+      abort?.();
       if (!chatIsTimeout(err) || attempt >= maxAttempts) throw err;
     }
   }
+}
+
+/**
+ * Offers `/quit` via multiselect; true when the user picked it (chat.md §3).
+ *
+ * @param input - TTY stdin stream
+ * @param output - TTY output stream
+ * @returns `true` when the session should end
+ */
+async function chatPickQuit(
+  input: NodeJS.ReadStream,
+  output: NodeJS.WriteStream,
+): Promise<boolean> {
+  // Clack does not treat Ctrl+D as EOF; abort the prompt so the loop can exit.
+  const controller = new AbortController();
+  let eof = false;
+  const onKeypress = (_str: string, key: Key): void => {
+    if (key.ctrl === true && key.name === "d") {
+      eof = true;
+      controller.abort();
+    }
+  };
+  input.on("keypress", onKeypress);
+  try {
+    const picked = await multiselect({
+      message: "Session",
+      options: AI_CHAT_COMMANDS.map((command) => ({
+        value: command,
+        label: command,
+      })),
+      required: false,
+      input,
+      output,
+      signal: controller.signal,
+    });
+    if (eof) return true;
+    if (isCancel(picked)) return false;
+    return picked.includes("/quit");
+  } finally {
+    input.off("keypress", onKeypress);
+  }
+}
+
+/**
+ * Shows the slash-command autocomplete when a line starts with `/`.
+ *
+ * Cancelling closes the list and returns the original line.
+ *
+ * @param line - raw user input starting with `/`
+ * @param input - TTY stdin stream
+ * @param output - TTY output stream
+ * @returns the chosen command, or the original line when cancelled
+ */
+async function chatCompleteCommand(
+  line: string,
+  input: NodeJS.ReadStream,
+  output: NodeJS.WriteStream,
+): Promise<string> {
+  const picked = await autocomplete({
+    message: "Command",
+    options: AI_CHAT_COMMANDS.map((command) => ({
+      value: command,
+      label: command,
+    })),
+    initialUserInput: line,
+    placeholder: "Type to filter commands",
+    input,
+    output,
+  });
+  if (isCancel(picked) || typeof picked !== "string") return line;
+  return picked;
+}
+
+/**
+ * Reads one line from a TTY with the `> ` prompt.
+ *
+ * @param input - TTY stdin stream
+ * @param output - TTY output stream
+ * @returns the line, or `undefined` on EOF
+ */
+async function chatReadLine(
+  input: NodeJS.ReadStream,
+  output: NodeJS.WriteStream,
+): Promise<string | undefined> {
+  const rl = createInterface({ input, output, terminal: true });
+  rl.setPrompt(AI_CHAT_PROMPT);
+  rl.prompt();
+  try {
+    for await (const line of rl) return line;
+    return undefined;
+  } finally {
+    rl.close();
+  }
+}
+
+/**
+ * Renders assistant Markdown for the terminal.
+ *
+ * @param content - raw Markdown
+ * @returns ANSI-rendered terminal output
+ */
+function chatRenderMarkdown(content: string): string {
+  return new Marked(markedTerminal()).parse(content, { async: false });
 }
 
 /**
@@ -200,76 +347,87 @@ export async function chatHandle(
   });
 
   const isTty = process.stdin.isTTY === true;
-  const rl = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-    terminal: isTty,
-  });
-  if (isTty) {
-    rl.setPrompt(AI_CHAT_PROMPT);
-    rl.prompt();
-  } else {
-    console.error(`[zhi-ai chat] session ${session.id} — type exit or quit to end`);
-  }
-
   let exitCode: ExitCode = ExitCode.OK;
-  try {
-    for await (const rawLine of rl) {
-      const text = rawLine.trim();
-      if (text === "") {
-        if (isTty) rl.prompt();
-        continue;
-      }
-      if (
-        (AI_CHAT_EXIT_COMMANDS as readonly string[]).includes(
-          text.toLowerCase(),
-        )
-      ) {
-        break;
-      }
 
-      const userTs = new Date().toISOString();
-      session = {
-        ...session,
-        updatedAt: userTs,
-        messages: [
-          ...session.messages,
-          { role: "user", content: text, ts: userTs },
-        ],
-      };
-      sessionPath = chatWriteSession(zhiDir, session);
+  const handleText = async (text: string): Promise<void> => {
+    const userTs = new Date().toISOString();
+    session = {
+      ...session,
+      updatedAt: userTs,
+      messages: [
+        ...session.messages,
+        { role: "user", content: text, ts: userTs },
+      ],
+    };
+    sessionPath = chatWriteSession(zhiDir, session);
 
-      if (isTty) process.stderr.write(AI_CHAT_LOADING_TEXT);
-      try {
-        const content = await chatComplete(client, model, session.messages);
-        if (content.trim() === "") {
-          console.error(`[zhi-ai chat] empty response from ${model}`);
-          exitCode = ExitCode.FAIL;
-        } else {
-          const assistantTs = new Date().toISOString();
-          session = {
-            ...session,
-            updatedAt: assistantTs,
-            messages: [
-              ...session.messages,
-              { role: "assistant", content, ts: assistantTs },
-            ],
-          };
-          sessionPath = chatWriteSession(zhiDir, session);
-          console.log(content);
-        }
-      } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        console.error(`[zhi-ai chat] LLM request failed: ${reason}`);
-        exitCode = ExitCode.FAIL;
-      } finally {
-        if (isTty) process.stderr.write("\r\x1b[K");
-      }
-
-      if (isTty) rl.prompt();
+    const s = isTty ? spinner({ output: process.stderr }) : undefined;
+    s?.start();
+    let content: string;
+    try {
+      content = await chatComplete(client, model, session.messages);
+    } catch (err) {
+      s?.stop();
+      const reason = err instanceof Error ? err.message : String(err);
+      console.error(`[zhi-ai chat] LLM request failed: ${reason}`);
+      exitCode = ExitCode.FAIL;
+      return;
     }
-  } finally {
-    rl.close();
+    s?.stop();
+
+    if (content.trim() === "") {
+      console.error(`[zhi-ai chat] empty response from ${model}`);
+      exitCode = ExitCode.FAIL;
+      return;
+    }
+
+    const assistantTs = new Date().toISOString();
+    session = {
+      ...session,
+      updatedAt: assistantTs,
+      messages: [
+        ...session.messages,
+        { role: "assistant", content, ts: assistantTs },
+      ],
+    };
+    sessionPath = chatWriteSession(zhiDir, session);
+    console.log(isTty ? chatRenderMarkdown(content) : content);
+  };
+
+  if (!isTty) {
+    const rl = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+      terminal: false,
+    });
+    try {
+      for await (const rawLine of rl) {
+        const text = rawLine.trim();
+        if (text === "") continue;
+        if (text.toLowerCase() === "/quit") break;
+        await handleText(text);
+      }
+    } finally {
+      rl.close();
+    }
+  } else {
+    const input = process.stdin;
+    const output = process.stdout;
+    for (;;) {
+      if (await chatPickQuit(input, output)) break;
+
+      let text = (await chatReadLine(input, output))?.trim();
+      if (text === undefined) break;
+      if (text === "") continue;
+
+      if (text.startsWith("/")) {
+        text = await chatCompleteCommand(text, input, output);
+      }
+      if (text.toLowerCase() === "/quit") break;
+      if (text === "") continue;
+
+      await handleText(text);
+    }
   }
 
   if (sessionPath !== undefined) {
