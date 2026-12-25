@@ -29,7 +29,8 @@ import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
 import { resolverFlags } from "../shared/resolvers.js";
-import { DOMAINS } from "../flags/health.js";
+import { readDomains } from "../shared/domains.js";
+import { DOMAINS } from "../../constants/shared/domains.js";
 import type {
   CreateCommandFlags,
   CreateCommandJsonOutput,
@@ -459,21 +460,23 @@ export async function handleCreateCommand(
     return ExitCode.USAGE;
   }
 
-  // --domain: membership against DOMAINS (domain.md §2 #8).
-  if (!(DOMAINS as readonly string[]).includes(domain)) {
-    console.error(
-      `[zhi create-command] Invalid --domain "${domain}" — ` +
-        `must be one of: ${DOMAINS.join(", ")}`,
-    );
-    return ExitCode.USAGE;
-  }
-
   const root = findProjectRoot();
   if (root === undefined) {
     console.error(
       `[zhi create-command] No project root found (no .git/ or package.json up the tree)`,
     );
     return ExitCode.FAIL;
+  }
+
+  // --domain: membership against the on-disk `DOMAINS` registry (a domain
+  // added by `create-domain` is visible without rebuilding).
+  const domains = readDomains(root);
+  if (!domains.includes(domain)) {
+    console.error(
+      `[zhi create-command] Invalid --domain "${domain}" — ` +
+        `must be one of: ${domains.join(", ")}`,
+    );
+    return ExitCode.USAGE;
   }
 
   // Already registered in the target domain's command base-name list?

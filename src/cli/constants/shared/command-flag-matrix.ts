@@ -307,16 +307,20 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
     },
   },
   "create-domain": {
-    description: "<TODO>",
+    description: "Scaffold a new domain under src/<name>/ and register it in DOMAINS",
     flags: {
-      "print": {
-        description: "<TODO>",
+      name: {
+        description: "Base name of the new domain (kebab-case)",
       },
-      "json": {
-        description: "<TODO>",
+      print: {
+        description: "Print LLM-focused text (P1) output to stdout",
       },
-      "save": {
-        description: "<TODO>",
+      json: {
+        description: "Print compact JSON output to stdout",
+      },
+      save: {
+        description: "Save the result to .output/",
+        requiredFlags: [["print"], ["print", "json"]],
       },
     },
   },

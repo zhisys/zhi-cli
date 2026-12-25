@@ -1,6 +1,14 @@
-/**
- * types module for create-domain — reserved placeholder
- * (docs/id/cli/proposals/src-structure.md §2).
- */
+/** Types for `zhi-cli create-domain`. */
 
-export {};
+export interface CreateDomainFlags {
+  readonly name: string | undefined;
+  readonly print: boolean;
+  readonly json: boolean;
+  readonly save: boolean;
+  readonly unknown: readonly string[];
+}
+
+export interface CreateDomainJsonOutput {
+  readonly domain: string;
+  readonly created: readonly string[];
+}

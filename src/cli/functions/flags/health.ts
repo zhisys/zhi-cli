@@ -22,6 +22,7 @@ import {
 import {
   IMPLEMENTED_FLAGS,
 } from "../../constants/shared/flags.js";
+import { DOMAINS } from "../../constants/shared/domains.js";
 import {
   AI_COMMAND_BASE_NAMES,
 } from "../../../ai/constants/shared/commands.js";
@@ -57,21 +58,11 @@ const SEGMENT_FOLDERS = ["shared", "commands", "flags"] as const;
 const CATEGORIES = ["functions", "constants", "types"] as const;
 
 /**
- * Legitimate top-level domain folders under `src/` besides the three
- * categories (`functions`, `constants`, `types`).
- *
- * - `cli` — `zhi-cli` (`@zhisystem/zhi`), the main CLI; layout
- *   `src/cli/{functions,constants,types}/commands/` + `index.ts`.
- * - `ai`  — `zhi-ai` (`@zhisystem/zhi-ai`), a separate CLI; layout
- *   `src/ai/{functions,constants,types}/commands/` + `index.ts`.
- *   NOT a `zhi-cli` subcommand — `docs/id/ai/proposals/commands/{init,test}.md`.
- *
- * Exported as `DOMAINS` so that `layout-no-unknown` and
- * `checkCategoryLayout` iterate over all real domains (not just the
- * three categories). Adding a new domain folder is an architecture
- * decision — update this list, not a suppression elsewhere.
+ * Re-exported from `constants/shared/domains.ts` for existing importers.
+ * Adding a new domain folder is an architecture decision — update `DOMAINS`
+ * (via `zhi-cli create-domain --name <name>` or manually), not a suppression.
  */
-export const DOMAINS: readonly string[] = ["cli", "ai"];
+export { DOMAINS };
 
 /** Scopes a per-domain loop to one domain when given, else all domains. */
 function domainsFor(domain: string | undefined): readonly string[] {
