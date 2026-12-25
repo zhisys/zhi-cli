@@ -5,8 +5,41 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 const CHAT_CLI = path.resolve("dist/ai/index.js");
+const { chatComplete } = await import(
+  pathToFileURL(path.resolve("dist/ai/functions/commands/chat.js")).href
+);
+
+async function startSlowServer(delayMs, status = 200) {
+  let count = 0;
+  const server = http.createServer((req, res) => {
+    count += 1;
+    req.resume();
+    req.on("end", () => {
+      setTimeout(() => {
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            id: "mock",
+            object: "chat.completion",
+            choices: [
+              {
+                index: 0,
+                message: { role: "assistant", content: "pong" },
+                finish_reason: "stop",
+              },
+            ],
+          }),
+        );
+      }, delayMs);
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  return { server, port, getCount: () => count };
+}
 
 function startMockServer() {
   const requests = [];
@@ -105,5 +138,47 @@ test("chat: loop percakapan menyimpan sesi UUID dan mengirim riwayat", async () 
   } finally {
     server.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("chat: timeout di-retry 3x, error non-timeout tidak di-retry", async () => {
+  const { default: OpenAI } = await import("openai");
+
+  const slow = await startSlowServer(120);
+  try {
+    const client = new OpenAI({
+      baseURL: `http://127.0.0.1:${slow.port}/v1`,
+      apiKey: "test-key",
+      timeout: 20,
+      maxRetries: 0,
+    });
+    await assert.rejects(() =>
+      chatComplete(client, "mock-model", [
+        { role: "user", content: "halo", ts: new Date().toISOString() },
+      ]),
+    );
+    assert.equal(slow.getCount(), 4);
+  } finally {
+    slow.server.closeAllConnections();
+    slow.server.close();
+  }
+
+  const failing = await startSlowServer(0, 500);
+  try {
+    const client = new OpenAI({
+      baseURL: `http://127.0.0.1:${failing.port}/v1`,
+      apiKey: "test-key",
+      timeout: 500,
+      maxRetries: 0,
+    });
+    await assert.rejects(() =>
+      chatComplete(client, "mock-model", [
+        { role: "user", content: "halo", ts: new Date().toISOString() },
+      ]),
+    );
+    assert.equal(failing.getCount(), 1);
+  } finally {
+    failing.server.closeAllConnections();
+    failing.server.close();
   }
 });

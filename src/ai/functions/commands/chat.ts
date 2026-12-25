@@ -12,16 +12,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import OpenAI from "openai";
+import OpenAI, { APIConnectionTimeoutError } from "openai";
 import { config as loadDotenv } from "dotenv";
 
 import { ExitCode } from "../../../cli/constants/shared/exit-codes.js";
 import { AI_API_KEY_ENV } from "../../constants/commands/init.js";
 import {
   AI_CHAT_EXIT_COMMANDS,
+  AI_CHAT_LOADING_TEXT,
   AI_CHAT_PROMPT,
   AI_CHAT_SESSIONS_DIR,
   AI_CHAT_TIMEOUT_MS,
+  AI_CHAT_TIMEOUT_RETRIES,
 } from "../../constants/commands/chat.js";
 import {
   ensureZhiDir,
@@ -80,6 +82,47 @@ function chatLlmMessages(
   messages: readonly AiChatMessage[],
 ): Array<{ role: AiChatRole; content: string }> {
   return messages.map((m) => ({ role: m.role, content: m.content }));
+}
+
+/**
+ * True when a failed request timed out (the only retryable error, chat.md §6.5).
+ *
+ * @param err - caught error
+ * @returns whether the request timed out
+ */
+function chatIsTimeout(err: unknown): boolean {
+  return (
+    err instanceof APIConnectionTimeoutError ||
+    (err instanceof Error && err.name === "APIConnectionTimeoutError")
+  );
+}
+
+/**
+ * Calls the LLM, retrying timeouts up to `AI_CHAT_TIMEOUT_RETRIES` times
+ * (chat.md §6.5).
+ *
+ * @param client - configured OpenAI client
+ * @param model - model name
+ * @param messages - full session history
+ * @returns assistant content
+ */
+export async function chatComplete(
+  client: OpenAI,
+  model: string,
+  messages: readonly AiChatMessage[],
+): Promise<string> {
+  const maxAttempts = 1 + AI_CHAT_TIMEOUT_RETRIES;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const response = await client.chat.completions.create({
+        model,
+        messages: chatLlmMessages(messages),
+      });
+      return response.choices[0]?.message?.content ?? "";
+    } catch (err) {
+      if (!chatIsTimeout(err) || attempt >= maxAttempts) throw err;
+    }
+  }
 }
 
 /**
@@ -196,12 +239,9 @@ export async function chatHandle(
       };
       sessionPath = chatWriteSession(zhiDir, session);
 
+      if (isTty) process.stderr.write(AI_CHAT_LOADING_TEXT);
       try {
-        const response = await client.chat.completions.create({
-          model,
-          messages: chatLlmMessages(session.messages),
-        });
-        const content = response.choices[0]?.message?.content ?? "";
+        const content = await chatComplete(client, model, session.messages);
         if (content.trim() === "") {
           console.error(`[zhi-ai chat] empty response from ${model}`);
           exitCode = ExitCode.FAIL;
@@ -222,6 +262,8 @@ export async function chatHandle(
         const reason = err instanceof Error ? err.message : String(err);
         console.error(`[zhi-ai chat] LLM request failed: ${reason}`);
         exitCode = ExitCode.FAIL;
+      } finally {
+        if (isTty) process.stderr.write("\r\x1b[K");
       }
 
       if (isTty) rl.prompt();
