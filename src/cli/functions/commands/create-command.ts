@@ -133,9 +133,10 @@ function findIndent(content: string, start: number, end: number): string {
  * (array: `COMMAND_BASE_NAMES`; handler exports live in
  * `command-handler-exports.ts`, see `handlerExportsRelPath`).
  * `ai`  → `src/ai/constants/shared/commands.ts`
- * (arrays: `AI_COMMAND_BASE_NAMES` / `AI_COMMAND_HANDLER_EXPORTS` — same
- *  shapes, only the names differ). The command↔flag matrix is NOT here —
- *  it lives in `command-flag-matrix.ts` for both domains.
+ * (array: `AI_COMMAND_BASE_NAMES`; handler exports live in
+ * `command-handler-exports.ts`, see `handlerExportsRelPath`). The
+ * command↔flag matrix is NOT here — it lives in `command-flag-matrix.ts`
+ * for both domains.
  *
  * Returns `undefined` for a domain with no registry file — the scaffolded
  * placeholder modules are still created; only the registry update is skipped.
@@ -198,17 +199,16 @@ function handlerExportsRecord(domain: string): string {
 /**
  * On-disk path of the domain's handler-export record module.
  *
- * `cli` keeps `COMMAND_HANDLER_EXPORTS` in its own module
- * (`command-handler-exports.ts`) — split out of `commands.ts` so the
- * base-name list and the export-name lookup can evolve independently.
- * `ai` still keeps `AI_COMMAND_HANDLER_EXPORTS` inside `commands.ts`.
+ * Both domains keep the handler-export record in its own
+ * `command-handler-exports.ts` module — split out of `commands.ts` so
+ * the base-name list and the export-name lookup evolve independently.
  */
 function handlerExportsRelPath(domain: string): string | undefined {
   switch (domain) {
     case "cli":
       return "src/cli/constants/shared/command-handler-exports.ts";
     case "ai":
-      return "src/ai/constants/shared/commands.ts";
+      return "src/ai/constants/shared/command-handler-exports.ts";
     default:
       return undefined;
   }

@@ -25,7 +25,7 @@ import process from "node:process";
 import { ExitCode } from "../cli/constants/shared/exit-codes.js";
 import {
   AI_COMMAND_HANDLER_EXPORTS,
-} from "./constants/shared/commands.js";
+} from "./constants/shared/command-handler-exports.js";
 import { AI_COMMAND_FLAG_MATRIX } from "./constants/shared/command-flag-matrix.js";
 import { AI_MODULES } from "./constants/shared/modules.js";
 import { resolveHandler } from "../cli/functions/shared/resolvers.js";

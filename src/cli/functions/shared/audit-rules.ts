@@ -25,7 +25,7 @@ import type {
   AuditStatus,
 } from "../../types/commands/ts-functions.js";
 import { COMMAND_HANDLER_EXPORTS } from "../../constants/shared/command-handler-exports.js";
-import { AI_COMMAND_HANDLER_EXPORTS } from "../../../ai/constants/shared/commands.js";
+import { AI_COMMAND_HANDLER_EXPORTS } from "../../../ai/constants/shared/command-handler-exports.js";
 
 // ---------------------------------------------------------------------------
 // Plumb
