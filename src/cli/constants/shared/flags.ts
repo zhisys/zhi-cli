@@ -32,6 +32,7 @@ export const IMPLEMENTED_FLAGS = [
   "name",
   "domain",
   "help",
+  "text",
 ] as const;
 
 export type ImplementedFlag = (typeof IMPLEMENTED_FLAGS)[number];
@@ -49,6 +50,7 @@ export const VALUE_FLAGS = [
   "limit",
   "name",
   "domain",
+  "text",
 ] as const;
 
 export type ValueFlag = (typeof VALUE_FLAGS)[number];

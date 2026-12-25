@@ -71,6 +71,7 @@ const VALUE_FLAG_DEFAULTS: { readonly [flag in ValueFlag]: string | undefined } 
   limit: undefined,
   name: undefined,
   domain: undefined,
+  text: undefined,
 };
 
 /**
@@ -105,6 +106,7 @@ export function resolverFlags(args: readonly string[]): ParsedFlags {
     limit: undefined,
     name: undefined,
     domain: undefined,
+    text: undefined,
   };
   const unknown: string[] = [];
 

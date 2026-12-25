@@ -35,6 +35,7 @@ export const AI_IMPLEMENTED_FLAGS: readonly ImplementedFlag[] = [
   "print",
   "save",
   "help",
+  "text",
 ];
 
 // ---------------------------------------------------------------------------
@@ -49,6 +50,7 @@ export const AI_IMPLEMENTED_FLAGS: readonly ImplementedFlag[] = [
  */
 export const AI_VALUE_FLAGS: readonly ValueFlag[] = [
   "folder",
+  "text",
 ];
 
 export type AiValueFlag = (typeof AI_VALUE_FLAGS)[number];
