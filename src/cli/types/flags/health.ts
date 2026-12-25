@@ -1,5 +1,5 @@
 /**
- * Types for `zhi doctor --health` — static structure verification of `src/`
+ * Types for `zhi doctor --domain <domain>` — static structure verification of `src/`
  * against `docs/id/cli/proposals/src-structure.md`.
  * Type-only module: no runtime values.
  * See docs/id/cli/proposals/flags/health.md §5.
@@ -22,7 +22,7 @@ export interface HealthCheck {
   detail: string;
 }
 
-/** Parsed arguments for the `zhi doctor --health` flag. */
+/** Parsed arguments for the `zhi doctor --domain <domain>` mode. */
 export interface HealthFlags {
   readonly print: boolean;
   /** v2: `--json` — compact JSON alias of `--print` (Fix #34, json.md). */

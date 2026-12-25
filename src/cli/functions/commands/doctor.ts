@@ -14,7 +14,7 @@ import { ExitCode } from "../../constants/shared/exit-codes.js";
 import { findProjectRoot } from "../shared/ensure-zhi-dir.js";
 import { saveTextFile } from "../flags/print.js";
 import { saveJsonFile } from "../flags/save.js";
-import { handleHealth } from "../flags/health.js";
+import { DOMAINS, handleHealth } from "../flags/health.js";
 import { resolverFlags } from "../shared/resolvers.js";
 import type { DoctorCheck } from "../../types/commands/doctor.js";
 
@@ -592,22 +592,46 @@ export async function handleDoctor(
     print: parsed.bool.print,
     json:  parsed.bool.json,
     save:  parsed.bool.save,
-    health: parsed.bool.health,
+    fix:   parsed.bool.fix,
+    domain: parsed.values.domain,
   };
 
   if (parsed.unknown.length > 0) {
     console.error(
       `[zhi doctor] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi-cli doctor [--health] [--fix] [--print] [--json] [--save]`,
+        `\n  Usage: zhi-cli doctor [--domain <domain>] [--fix] [--print] [--json] [--save]`,
     );
     return ExitCode.USAGE;
   }
 
-  // `--health` mode: delegate to the structure-compliance module
-  // (docs/id/cli/proposals/flags/health.md). It parses the same flags
-  // (--fix/--print/--json/--save) and returns the health-based exit code.
-  if (flags.health) {
-    return handleHealth(argv);
+  if (flags.domain === undefined && argv.includes("--domain")) {
+    console.error(
+      "[zhi doctor] Missing value for --domain <domain>" +
+        `\n  Valid domains: ${DOMAINS.join(", ")}`,
+    );
+    return ExitCode.USAGE;
+  }
+
+  if (flags.fix && flags.domain === undefined) {
+    console.error(
+      "[zhi doctor] --fix requires --domain <domain>" +
+        `\n  Usage: zhi-cli doctor --domain <domain> --fix [--print] [--json] [--save]\n` +
+        `  Valid domains: ${DOMAINS.join(", ")}`,
+    );
+    return ExitCode.USAGE;
+  }
+
+  // With `--domain`, verify src/ structure for that domain
+  // (docs/id/cli/proposals/flags/health.md).
+  if (flags.domain !== undefined) {
+    if (!(DOMAINS as readonly string[]).includes(flags.domain)) {
+      console.error(
+        `[zhi doctor] Invalid --domain "${flags.domain}" — ` +
+          `must be one of: ${DOMAINS.join(", ")}`,
+      );
+      return ExitCode.USAGE;
+    }
+    return handleHealth(argv, flags.domain);
   }
 
   const checks = runDoctorChecks();

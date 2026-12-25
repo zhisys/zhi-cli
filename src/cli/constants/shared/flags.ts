@@ -8,11 +8,11 @@
  * `case "--X"` branch of a `src/cli/functions/commands/*.ts` parser. A flag whose
  * proposal exists in `docs/id/cli/proposals/flags/` but no handler parses
  * it yet is recognised through the proposal doc alone (`zhi-cli doctor
- * --health` reads proposals directly), so no separate "coming" list is
+ * --domain <domain>` reads proposals directly), so no separate "coming" list is
  * needed.
  *
  * Consumed by `COMMAND_FLAG_MATRIX` (command-flag-matrix.ts) to declare
- * which flags each subcommand accepts, and by `zhi-cli doctor --health --fix`
+ * which flags each subcommand accepts, and by `zhi-cli doctor --domain <d> --fix`
  * (docs/id/cli/proposals/flags/fix.md §4) to auto-create placeholder modules.
  */
 
@@ -24,7 +24,6 @@ export const IMPLEMENTED_FLAGS = [
   "file",
   "fix",
   "folder",
-  "health",
   "limit",
   "print",
   "save",

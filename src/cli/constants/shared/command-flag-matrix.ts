@@ -14,14 +14,14 @@
  * - `requiredFlags` — OR-of-groups (see `RequiredFlagGroups`): at least
  *   one group must be fully present. `save` → `[["print"], ["print", "json"]]`
  *   (minimal `print`, or `print` + `json`); `file` → `[["folder"]]`;
- *   doctor's `fix` → `[["health"]]`.
+ *   doctor's `fix` → `[["domain"]]`.
  * - `valueIn` — the flag whose value is a folder that this flag's value
  *   must reside in: `file` → `"folder"` (the `--file` path must be inside
  *   the `--folder` subtree).
  *
  * This is the single source of truth for:
  * - `zhi-cli help` / `zhi-cli help <command>` flag listings (`src/cli/index.ts`)
- * - `zhi-cli doctor --health` flag-combination checks (v2 `--only`/`--skip`)
+ * - `zhi-cli doctor --domain <domain>` flag-combination checks (v2 `--only`/`--skip`)
  * - `zhi-cli ts-functions` `unknown-flag` detection
  *
  * Verified against each handler's parser (2026-12-24): `resolverFlags()`-based
@@ -48,11 +48,6 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
       folder: {
         description: "Limit the operation to a subtree",
         note: "not accepted by create-command (writes to fixed src/ paths)",
-      },
-      health: {
-        description:
-          "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
-        note: "not accepted by create-command (only valid on doctor)",
       },
       limit: {
         description: "Limit the number of returned items",
@@ -92,11 +87,6 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
         description: "Limit the operation to a subtree",
         note: "not accepted by create-flag (writes to fixed src/ paths)",
       },
-      health: {
-        description:
-          "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
-        note: "not accepted by create-flag (only valid on doctor)",
-      },
       limit: {
         description: "Limit the number of returned items",
         note: "not accepted by create-flag",
@@ -121,7 +111,7 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
   },
   doctor: {
     description:
-      "Diagnose the environment (Node, build tooling, layout) and verify src/ structure with --health",
+      "Diagnose the environment (Node, build tooling, layout) or verify src/ structure for one --domain",
     flags: {
       file: {
         description: "Audit a single file (alternative to --folder)",
@@ -129,16 +119,12 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
       },
       fix: {
         description:
-          "Auto-repair structural warnings (only with --health; create placeholder modules)",
-        requiredFlags: [["health"]],
+          "Auto-repair structural warnings for the selected --domain (create placeholder modules)",
+        requiredFlags: [["domain"]],
       },
       folder: {
         description: "Limit the operation to a subtree",
         note: "not accepted by doctor (always inspects the project root)",
-      },
-      health: {
-        description:
-          "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
       },
       limit: {
         description: "Limit the number of returned items",
@@ -159,8 +145,7 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
         note: "not accepted by doctor (only valid on create-command/create-flag)",
       },
       domain: {
-        description: "Target domain (cli | ai)",
-        note: "not accepted by doctor (only valid on create-command/create-flag)",
+        description: "Verify src/ structure for this domain (cli | ai)",
       },
     },
   },
@@ -179,11 +164,6 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
       folder: {
         description: "Limit the operation to a subtree",
         note: "not accepted by init (always targets the project root)",
-      },
-      health: {
-        description:
-          "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
-        note: "not accepted by init (only valid on doctor)",
       },
       limit: {
         description: "Limit the number of returned items",
@@ -224,11 +204,6 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
         description: "Limit the operation to a subtree",
         note: "not accepted by log",
       },
-      health: {
-        description:
-          "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
-        note: "not accepted by log (only valid on doctor)",
-      },
       limit: {
         description: "Limit the number of returned log entries",
       },
@@ -267,11 +242,6 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
       folder: {
         description:
           "Limit the audit to a subtree (required unless --file is given)",
-      },
-      health: {
-        description:
-          "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
-        note: "not accepted by ts-functions (only valid on doctor)",
       },
       limit: {
         description: "Limit the number of returned items",
@@ -312,11 +282,6 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
       },
       folder: {
         description: "Limit the scan to a subtree (default: src)",
-      },
-      health: {
-        description:
-          "Verify src/ structure against docs/id/cli/proposals/src-structure.md",
-        note: "not accepted by ts-scan (only valid on doctor)",
       },
       limit: {
         description: "Limit the number of returned files",

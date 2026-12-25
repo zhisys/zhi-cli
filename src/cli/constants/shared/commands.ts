@@ -2,7 +2,7 @@
  * Single source of truth: the base names of every `zhi-cli` subcommand
  * whose logic lives in (or will live in) a commands/ module.
  *
- * Consumed by `zhi-cli doctor --health --fix` (docs/id/cli/proposals/flags/fix.md §4) to
+ * Consumed by `zhi-cli doctor --domain <domain> --fix` (docs/id/cli/proposals/flags/fix.md §4) to
  * auto-create placeholder modules under `src/{functions,constants,
  * types}/commands/`.
  *

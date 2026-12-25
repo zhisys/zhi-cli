@@ -9,6 +9,8 @@ import { extractSymbols } from "../dist/cli/functions/commands/ts-scan.js";
 import { parseFlags } from "../dist/cli/functions/shared/parse-flags.js";
 import { resolverFlags } from "../dist/cli/functions/shared/resolvers.js";
 import { runInit } from "../dist/cli/functions/commands/init.js";
+import { handleDoctor } from "../dist/cli/functions/commands/doctor.js";
+import { runHealthChecks } from "../dist/cli/functions/flags/health.js";
 
 test("extractFunctions: adjacent one-line functions stay separate", () => {
   const src = [
@@ -125,6 +127,36 @@ test("runInit: missing gitignore patterns land inside the zhi block", () => {
     assert.ok(lines.includes("node_modules/"));
     assert.ok(lines.indexOf(".zhi/") > lines.indexOf("# zhi-cli managed entries (zhi-cli init)"));
     assert.ok(lines.indexOf("user-after") > lines.indexOf(".zhi/"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("doctor: --domain validates against DOMAINS and scopes health checks", async () => {
+  // Unknown flags (including the removed --health) and bad domains are USAGE.
+  const errs = [];
+  const originalError = console.error;
+  console.error = (...args) => errs.push(args.join(" "));
+  try {
+    assert.equal(await handleDoctor(["--health"]), 2);
+    assert.equal(await handleDoctor(["--domain=core"]), 2);
+    assert.equal(await handleDoctor(["--domain"]), 2);
+    assert.equal(await handleDoctor(["--fix"]), 2);
+  } finally {
+    console.error = originalError;
+  }
+  assert.ok(errs.length === 4);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "zhi-doctor-"));
+  try {
+    for (const d of ["cli", "ai"]) {
+      fs.mkdirSync(path.join(dir, "src", d), { recursive: true });
+      fs.writeFileSync(path.join(dir, "src", d, "index.ts"), "#!/usr/bin/env node\n");
+    }
+    const aiChecks = runHealthChecks(dir, "ai");
+    assert.ok(aiChecks.some((c) => c.id === "layout-ai"));
+    assert.ok(!aiChecks.some((c) => c.id === "layout-cli"));
+    assert.ok(!aiChecks.some((c) => c.detail.startsWith("cli:")));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

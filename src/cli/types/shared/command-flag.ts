@@ -26,7 +26,7 @@ export type RequiredFlagGroups<TFlag extends string> = readonly (readonly TFlag[
  * - `description` — human-readable summary for help output.
  * - `requiredFlags` — flag combination that MUST accompany this flag when
  *   it is supplied (OR-of-groups, see `RequiredFlagGroups`): e.g. doctor's
- *   `fix` requires `[["health"]]`; `save` requires `[["print"], ["print", "json"]]`;
+ *   `fix` requires `[["domain"]]` (doctor); `save` requires `[["print"], ["print", "json"]]`;
  *   `file` requires `[["folder"]]`. Absent = no requirement.
  * - `valueIn` — the flag whose value is a folder that this flag's value
  *   must reside in: `file` has `valueIn: "folder"` — the `--file` path
