@@ -29,7 +29,7 @@ tool lain dan tanpa menyalin ulang `baseUrl`/`model`/`apiKey`. Versi awal
 - user mengetik pesan berulang kali di terminal yang sama;
 - setiap giliran mengirim seluruh riwayat percakapan ke LLM;
 - percakapan disimpan ke `.zhi/ai-chat-sessions/<uuid>.json`;
-- user keluar dengan `exit`, `quit`, atau EOF (`Ctrl+D`).
+- user keluar dengan `/quit` (dipilih lewat `multiselect`) atau EOF (`Ctrl+D`).
 
 ## 2. Ringkasan
 
@@ -39,17 +39,27 @@ tool lain dan tanpa menyalin ulang `baseUrl`/`model`/`apiKey`. Versi awal
    `USAGE` (2).
 2. Cek prekondisi: project root, AI sudah di-init, config + key tersedia.
 3. Buat sesi baru dengan id dari `createId()` lalu buka `.zhi/ai-chat-sessions/`.
-4. Baca input user per baris dari stdin (TTY menampilkan prompt `> `).
+4. Saat stdin TTY, tiap putaran tampilkan `multiselect` (`@clack/prompts`)
+   berisi pilihan `/quit`; memilihnya mengakhiri sesi. Bila tidak memilih
+   apa pun, lanjut membaca input user per baris dari stdin (prompt `> `).
+   Saat user mengetik `/` di awal pesan, tampilkan `autocomplete`
+   (`@clack/prompts`) berisi daftar perintah (`/quit`); `autocomplete` punya
+   input pencarian sendiri yang memfilter opsi saat diketik.
 5. Setiap input non-kosong:
    - tambahkan pesan `role: "user"` ke sesi;
    - simpan sesi ke `.zhi/ai-chat-sessions/<id>.json`;
-   - tampilkan indikator `Loading ...,..,.` saat menunggu respons;
-   - kirim **seluruh** `messages` sesi ke endpoint OpenAI-compatible via `openai`;
+   - jalankan `spinner` (`@clack/prompts`) tanpa teks label (hanya animasi)
+     saat menunggu respons;
+   - kirim **seluruh** `messages` sesi ke endpoint OpenAI-compatible via
+     `openai` dengan `stream: true`;
    - bila request timeout, coba ulang hingga 3x (total 4 percobaan); error lain tidak di-retry;
-   - hapus indikator sebelum respons/error dicetak;
+   - `spinner` tetap berjalan sampai **seluruh** stream selesai; setelah itu
+     stream ditutup dan teks lengkap dirender dengan `marked` +
+     `marked-terminal` lalu dicetak ke stdout;
    - tambahkan respons assistant ke sesi dan simpan lagi;
-   - cetak respons ke stdout.
-6. Input `exit`/`quit`/`/exit` (case-insensitive) atau EOF mengakhiri loop.
+   - simpan teks mentah (Markdown) ke sesi; render terminal hanya untuk tampilan.
+6. Input `/quit` (dipilih lewat `multiselect`) atau EOF (`Ctrl+D`) mengakhiri
+   loop.
 
 ## 3. Keputusan Desain
 
@@ -57,7 +67,7 @@ tool lain dan tanpa menyalin ulang `baseUrl`/`model`/`apiKey`. Versi awal
 |---|---|---|
 | 1 | Bentuk CLI? | `zhi-ai chat` — 1 argumen posisi (`chat`), tanpa subcommand nested. Konsisten dengan `zhi-ai <init\|test\|chat> [flags]`. |
 | 2 | Apakah `--text` masih ada? | **Tidak** — flag `text` dihapus dari domain `ai` (registry, resolver, matrix, modul, proposal). Input berasal dari stdin sesi. |
-| 3 | Mode interaksi? | **Sesi percakapan (REPL)** — input berulang sampai `exit`/`quit`/EOF. Bukan satu-shot. |
+| 3 | Mode interaksi? | **Sesi percakapan (REPL)** — input berulang sampai `/quit`/EOF. Bukan satu-shot. |
 | 4 | Apakah memanggil LLM? | **Ya** — tiap giliran memanggil `chat.completions.create` via package `openai`. |
 | 5 | Apa yang dikirim ke LLM? | **Seluruh riwayat sesi** (`messages` berurutan `user`/`assistant`) — sehingga percakapan benar-benar multi-turn. |
 | 6 | Memakai konfigurasi apa? | Yang di-init: `ai.baseUrl` + `ai.model` dari `.zhi.json`, `AI_API_KEY` dari `.env` (via `dotenv`). Sama persis dengan `zhi-ai test`. |
@@ -65,15 +75,19 @@ tool lain dan tanpa menyalin ulang `baseUrl`/`model`/`apiKey`. Versi awal
 | 8 | Apakah menyimpan percakapan? | **Ya** — setiap giliran ditulis atomik ke `.zhi/ai-chat-sessions/<uuid>.json`. `.zhi/` sudah gitignored (`GITIGNORE_MANDATORY`), jadi sesi bersifat privat per-project. |
 | 9 | Bagaimana id sesi dibuat? | `createId()` di `src/cli/functions/shared/uuid.ts` — UUID v4 via `randomUUID()` (`node:crypto`), lowercase. Satu sesi per pemanggilan `zhi-ai chat`. |
 | 10 | Kapan sesi ditulis? | Setiap giliran: setelah pesan user ditambahkan, lalu setelah respons assistant ditambahkan. Tulis via file `.tmp` + `rename` (atomik). |
-| 11 | Bagaimana mengakhiri sesi? | `exit`, `quit`, `/exit` (case-insensitive), atau EOF (`Ctrl+D`). Input kosong diabaikan. |
+| 11 | Bagaimana mengakhiri sesi? | `multiselect` (`@clack/prompts`) berisi pilihan `/quit` saat stdin TTY (Enter tanpa memilih = lanjut menulis pesan); memilih `/quit` mengakhiri sesi. Input `/quit` lewat readline/`autocomplete` dan EOF (`Ctrl+D`) juga mengakhiri. Input kosong diabaikan. Perintah lama `exit`/`quit`/`/exit` tidak lagi dikenali. |
 | 12 | Apakah menyuntikkan `.output/ai-context.json` ke prompt? | **Tidak** — sesi murni percakapan. Context injection adalah arah v2. |
 | 13 | Flag selain tidak ada? | **Tidak ada flag di v1** — matrix `chat` kosong (`flags: {}`). Argumen/flag apa pun → `USAGE` (2). |
-| 14 | Bentuk output? | Respons assistant mentah ke stdout per giliran. Prompt interaktif `> ` hanya saat stdin TTY. Indikator `Loading ...,..,.` ditampilkan saat menunggu respons. Ringkasan `session saved: ...` ke stderr saat sesi berakhir. |
+| 14 | Bentuk output? | Respons assistant dirender Markdown → ANSI via `marked` + `marked-terminal` ke stdout per giliran. Prompt interaktif `> ` hanya saat stdin TTY. `spinner` tanpa label ditampilkan saat menunggu respons. Ringkasan `session saved: ...` ke stderr saat sesi berakhir. |
 | 15 | Exit code? | `0` sesi selesai tanpa kegagalan LLM · `1` ada call LLM gagal / respons kosong · `2` argumen/flag tak dikenal · `3` env belum siap (no project root, AI belum di-init, config/key hilang). |
 | 16 | Tercatat di log? | Ya — auto-append `.zhi/log.json` (mekanisme global). Nilai `AI_API_KEY` tidak pernah dicetak/di-log. |
-| 17 | Dependensi baru? | **Tidak** — memakai `openai`, `dotenv`, `node:readline`, `node:crypto` yang sudah tersedia di runtime. |
-| 18 | Indikator saat memuat respons? | **Ya** — teks persis `Loading ...,..,.` (`Loading ` + `...,..,.`), ditampilkan ke stderr hanya saat stdin TTY, lalu dihapus sebelum respons atau error dicetak. |
+| 17 | Dependensi baru? | **Ya** — `npm i @clack/prompts marked marked-terminal` (`spinner` + `multiselect` + `autocomplete`, render Markdown). `openai`, `dotenv`, `node:readline`, `node:crypto` tetap dipakai. |
+| 18 | Indikator saat memuat respons? | **Ya** — `spinner` dari `@clack/prompts` tanpa teks label, hanya saat stdin TTY. Spinner berhenti hanya setelah **seluruh** stream response selesai (atau error). |
 | 19 | Bila request timeout? | **Retry hingga 3x** (total 4 percobaan, tiap percobaan dibatasi `AI_CHAT_TIMEOUT_MS`). Hanya timeout yang di-retry; error lain langsung `FAIL` (1). Indikator loading tetap tampil selama retry. |
+| 20 | Mengapa `@clack/prompts`? | `spinner` bawaan menggantikan tulis/hapus indikator manual ke stderr; `multiselect` menyediakan pilihan `/quit` untuk mengakhiri sesi; `autocomplete` muncul saat user mengetik `/` di awal pesan. Prompt input tetap via `node:readline`. |
+| 21 | Bagaimana respons ditampilkan? | **Dirender Markdown** dengan `marked` + `marked-terminal` (ANSI), dicetak ke stdout setelah stream selesai. Sesi menyimpan teks mentah Markdown, bukan hasil render. |
+| 22 | Apakah respons di-stream? | **Ya** — `chat.completions.create({ stream: true })`; chunk dikumpulkan sampai selesai, baru dirender & dicetak. Streaming token-per-token ke terminal belum dilakukan di v1. |
+| 23 | Autocomplete perintah? | **Ya** — saat user mengetik `/` di awal pesan (TTY), tampilkan `autocomplete({ message, options, placeholder })` (`@clack/prompts`) berisi daftar perintah (`/quit`); input pencarian bawaan `autocomplete` memfilter opsi saat diketik. Memilih `/quit` mengakhiri sesi; cancel/Esc menutup daftar dan `/` menjadi teks biasa. Non-TTY: tidak ada autocomplete. |
 
 ## 4. Alur Eksekusi
 
@@ -100,35 +114,39 @@ zhi-ai chat
         ├─ session = { id: createId(), model, createdAt, updatedAt, messages: [] }
         ├─ new OpenAI({ baseURL, apiKey, timeout, maxRetries: 0 })
         │
-        └─ loop stdin (readline):
+        └─ loop sesi:
+             ├─ TTY: multiselect([{ value: "/quit" }]) → dipilih → break
+             ├─ baca input dari stdin (readline; prompt `> ` saat TTY)
+             │    └─ input diawali "/" (TTY) → autocomplete perintah (mis. /quit)
              ├─ input kosong                   → skip
-             ├─ exit | quit | /exit (case-insensitive) → break
+             ├─ "/quit" (case-insensitive)     → break
              │
              ├─ append { role: "user", content, ts }
              ├─ tulis .zhi/ai-chat-sessions/<id>.json (atomic)
              │
-             ├─ cetak `Loading ...,..,.` (stderr, TTY)
+             ├─ s = spinner(); s.start() (TTY, tanpa label)
              │
              ├─ attempt = 0; maxAttempts = 1 + AI_CHAT_TIMEOUT_RETRIES (4)
              ├─ loop selama attempt < maxAttempts:
              │    ├─ attempt += 1
-             │    ├─ chat.completions.create({
+             │    ├─ stream = chat.completions.create({
              │    │      model,
              │    │      messages: seluruh riwayat sesi,
+             │    │      stream: true,
              │    │  })
-             │    ├─ sukses                            → break
+             │    ├─ for await (chunk of stream) → kumpulkan delta.content
+             │    ├─ sukses (stream selesai)          → break
              │    ├─ timeout & attempt < maxAttempts   → lanjut (retry)
              │    └─ timeout habis / error lain        → stderr + exit FAIL (1), lanjut loop
              │
-             ├─ hapus indikator loading
+             ├─ s.stop() (setelah seluruh stream selesai)
              │
-             ├─ content === choices[0]?.message?.content ?? ""
+             ├─ content = gabungan delta.content
              │    ├─ kosong                     → stderr + exit FAIL (1), lanjut loop
-             │    └─ error API                  → stderr + exit FAIL (1), lanjut loop
              │
              ├─ append { role: "assistant", content, ts }
              ├─ tulis .zhi/ai-chat-sessions/<id>.json (atomic)
-             └─ cetak content ke stdout
+             └─ cetak marked(content).render Markdown → ANSI ke stdout
 
         └─ selesai → stderr `session saved: ...` → exit code (0 / 1)
 ```
@@ -142,7 +160,7 @@ zhi-ai chat
 | `AI_API_KEY` absen/kosong | `[zhi-ai chat] AI_API_KEY missing in .env — run \`zhi-ai init\`` | 3 |
 | `ai.baseUrl`/`ai.model` kosong | `[zhi-ai chat] ai config missing in .zhi.json — run \`zhi-ai init\` first` | 3 |
 | Argumen/flag tak dikenal | `[zhi-ai chat] Unknown option(s): <args>` + usage | 2 |
-| Call LLM error (setelah retry timeout habis) | `[zhi-ai chat] LLM request failed: <reason>` (tanpa key) | 1 |
+| Call LLM error / stream error (setelah retry timeout habis) | `[zhi-ai chat] LLM request failed: <reason>` (tanpa key) | 1 |
 | Respons kosong | `[zhi-ai chat] empty response from <model>` | 1 |
 
 Urutan cek: argumen → project root → marker `.zhi/ai.json` →
@@ -214,18 +232,21 @@ proses berhenti di tengah.
 ```
 $ zhi-ai chat
 > Apa itu ESM di Node.js?
-Loading ...,..,.
+⠋
 ESM (ECMAScript Modules) adalah format modul standar JavaScript...
 > Berikan contoh singkat.
-Loading ...,..,.
+⠙
 Contoh: import fs from "node:fs";
-> exit
+> /quit
 [zhi-ai chat] session saved: .zhi/ai-chat-sessions/0f8fad5b-d9cb-469f-a165-70867728950e.json
 ```
 
 Prompt `> ` hanya ditampilkan saat `stdin` TTY. Saat input dipipe (non-TTY),
 prompt tidak ditulis ke stdout agar output tetap bersih — hanya respons
 assistant yang dicetak.
+
+Spinner tidak menampilkan label teks; respons baru dicetak setelah seluruh
+stream selesai dan dirender Markdown ke ANSI.
 
 ### 6.2 stderr (error)
 
@@ -243,31 +264,43 @@ Di akhir loop, bila setidaknya satu giliran tersimpan, stderr menampilkan:
 [zhi-ai chat] session saved: .zhi/ai-chat-sessions/<uuid>.json
 ```
 
-### 6.4 Indikator loading
+### 6.4 Spinner loading
 
-Selama menunggu respons LLM, `zhi-ai chat` menampilkan teks persis:
-
-```
-Loading ...,..,.
-```
-
-`...` pada teks itu **bukan** tiga titik biasa, melainkan rangkaian
-`...,..,.` (titik-titik dipisah koma). Indikator ditulis ke stderr hanya saat
-`stdin` TTY dan dihapus (ditimpa) sebelum respons assistant, pesan error,
-atau prompt berikutnya dicetak. Saat input dipipe (non-TTY), indikator tidak
-ditulis agar stderr bersih.
+Selama menunggu respons LLM, `zhi-ai chat` menjalankan `spinner()` dari
+`@clack/prompts` **tanpa teks label** (`s.start()` tanpa argumen) — hanya
+animasi. Spinner hanya dijalankan saat `stdin` TTY dan berhenti (`s.stop()`)
+**hanya setelah seluruh stream response selesai** (atau gagal) — bukan saat
+chunk pertama datang. Saat input dipipe (non-TTY), spinner tidak dijalankan
+agar stderr bersih.
 
 ### 6.5 Retry saat timeout
 
 Bila satu request ke LLM melewati `AI_CHAT_TIMEOUT_MS` (30s), `zhi-ai chat`
 mencoba ulang hingga **3x** (`AI_CHAT_TIMEOUT_RETRIES = 3`) — total maksimal
 4 percobaan. Retry terjadi langsung tanpa jeda (backoff belum ada), dan
-indikator `Loading ...,..,.` tetap tampil selama seluruh percobaan.
+`spinner` tetap berjalan selama seluruh percobaan.
 
 Hanya error timeout yang di-retry. Error lain (mis. HTTP 4xx/5xx, koneksi
-ditolak) langsung gagal tanpa retry. Bila seluruh percobaan timeout, stderr
-menampilkan `[zhi-ai chat] LLM request failed: <reason>` dan sesi lanjut ke
-input berikutnya.
+ditolak, stream putus di tengah) langsung gagal tanpa retry. Bila seluruh
+percobaan timeout, stderr menampilkan
+`[zhi-ai chat] LLM request failed: <reason>` dan sesi lanjut ke input
+berikutnya. Bila stream gagal di tengah, chunk yang sudah terkumpul tidak
+disimpan sebagai jawaban assistant.
+
+### 6.6 Streaming & render Markdown
+
+Request memakai `stream: true`; handler membaca event stream `openai` dengan
+`for await` dan menggabungkan `delta.content` menjadi teks Markdown lengkap.
+Setelah stream selesai:
+
+- teks mentah (Markdown) disimpan ke sesi sebagai `content` assistant;
+- teks dirender dengan `marked` + `marked-terminal` menjadi ANSI lalu dicetak
+  ke stdout;
+- `spinner` dihentikan tepat sebelum hasil render dicetak.
+
+Di v1 output tetap muncul utuh per giliran (bukan token-per-token); render
+per-chunk dinunda karena Markdown harus utuh agar tabel/heading tidak rusak.
+Mode non-TTY menulis teks mentah tanpa warna ANSI.
 
 ## 7. Integrasi & Dependensi
 
@@ -276,7 +309,13 @@ input berikutnya.
   - `.env` → `AI_API_KEY` (rahasia, gitignored, dibaca via `dotenv`).
   - `.zhi/ai.json` → marker state yang ditulis `zhi-ai init`.
 - **SDK** — `openai` (`new OpenAI({ baseURL: ai.baseUrl, apiKey, timeout, maxRetries: 0 })`),
-  kompatibel dengan endpoint OpenAI-compatible apa pun via `baseURL`.
+  kompatibel dengan endpoint OpenAI-compatible apa pun via `baseURL`; call
+  memakai `stream: true`.
+- **UI terminal** — `@clack/prompts` (`spinner` + `multiselect`) untuk indikator
+  loading dan pilihan `/quit`; `autocomplete` untuk daftar perintah saat user
+  mengetik `/` di awal pesan. Ketiganya aktif hanya saat `stdin` TTY.
+- **Render Markdown** — `marked` + `marked-terminal` (`markedTerminal()`)
+  merender respons ke ANSI untuk stdout; sesi tetap menyimpan Markdown mentah.
 - **Modul bersama** — memakai `ExitCode`, `findProjectRoot`, `ensureZhiDir`,
   `createId` dari `src/cli/*`; tidak menduplikasi.
 - **UUID** — `createId()` di `src/cli/functions/shared/uuid.ts` membungkus
@@ -297,7 +336,7 @@ input berikutnya.
 | 2 | Setiap giliran ditulis ke `.zhi/ai-chat-sessions/<uuid>.json` | file sesi ada, `messages[]` berisi pasangan `user`/`assistant` |
 | 3 | Giliran berikutnya mengirim **seluruh** riwayat sesi ke LLM | `messages` call ke-2 memuat pesan user/assistant giliran ke-1 |
 | 4 | File sesi memakai id dari `createId()` (UUID v4) | nama file cocok pola UUID; `id` di dalam JSON sama dengan nama file |
-| 5 | Input `exit` / `quit` / `/exit` mengakhiri sesi | proses berhenti dan mencetak `session saved: ...`, exit 0 |
+| 5 | `multiselect` pilihan `/quit` atau input `/quit` mengakhiri sesi | memilih `/quit` → proses berhenti + `session saved: ...`, exit 0 |
 | 6 | Input kosong diabaikan, tidak menghasilkan call LLM atau pesan sesi | `messages[]` tidak bertambah |
 | 7 | `zhi-ai chat --text "halo"` atau flag lain → exit 2 (`USAGE`) | exit 2 + usage |
 | 8 | AI belum di-init (`.zhi/ai.json` tak ada) → exit 3 (`ENV_GUARD`) | exit 3 |
@@ -305,10 +344,12 @@ input berikutnya.
 | 10 | `ai.baseUrl`/`ai.model` kosong/tak ada di `.zhi.json` → exit 3 (`ENV_GUARD`) | exit 3 |
 | 11 | Error API atau respons kosong → stderr + exit 1 (`FAIL`); `AI_API_KEY` tidak pernah dicetak | exit 1, grep key di output → kosong |
 | 12 | Flag `text` tidak lagi ada di registry domain `ai` maupun `cli` | `AI_IMPLEMENTED_FLAGS`/`AI_VALUE_FLAGS` tanpa `text`; modul `*/flags/text.ts` & proposal `flags/text.md` sudah dihapus |
-| 13 | Dependensi AI tetap hanya `openai` + `dotenv` | `zhi-ai test` check `no-llm-dep` pass |
+| 13 | Dependensi AI: `openai` + `dotenv` + `@clack/prompts` + `marked` + `marked-terminal` (UI/render, bukan LLM SDK) | `zhi-ai test` check `no-llm-dep` pass |
 | 14 | `tsc --noEmit` + `npm run build` hijau | build output |
-| 15 | Saat menunggu respons LLM, indikator `Loading ...,..,.` tampil (TTY) lalu hilang sebelum respons/error dicetak | `Loading ...,..,.` tampil di stderr saat call lambat; tidak ada di output final / non-TTY |
+| 15 | Saat menunggu respons LLM, `spinner` tanpa label berjalan (TTY) dan baru berhenti setelah seluruh stream selesai | indikator spinner tampil selama stream; tidak ada di output final / non-TTY |
 | 16 | Request yang timeout di-retry hingga 3x (total 4 percobaan); error non-timeout tidak di-retry | endpoint lambat/timeout → 4 call tercatat; HTTP 500 → 1 call lalu exit 1 |
+| 17 | Respons di-stream (`stream: true`) dan dirender Markdown → ANSI via `marked` + `marked-terminal` | mock SSE stream → teks utuh tersimpan di sesi + output ber-ANSI; non-TTY tanpa ANSI |
+| 18 | Saat user mengetik `/` di awal pesan (TTY), `autocomplete` daftar perintah (`/quit`) muncul dan bisa difilter dengan mengetik | ketik `/` → `autocomplete({ message, options, placeholder })` tampil; ketik filter → opsi tersaring; pilih `/quit` → sesi berakhir; Esc → daftar tutup |
 
 ## 9. Keterbatasan v1
 
@@ -320,8 +361,9 @@ input berikutnya.
   ada pemangkasan otomatis / ringkasan.
 - **Tidak ada override** — model/baseUrl selalu dari `.zhi.json`; tidak ada
   `--model`/`--provider`/`--base-url`.
-- **Tidak streaming** — respons dicetak setelah selesai.
 - **Satu baris satu pesan** — input multi-baris belum didukung.
+- **Streaming belum token-per-token** — request `stream: true`, tetapi respons
+  dirender & dicetak utuh setelah stream selesai (render per-chunk menunggu v2).
 
 ## 10. Arah v2
 
@@ -330,7 +372,7 @@ input berikutnya.
 - **Daftar sesi** — perintah untuk melihat riwayat sesi yang tersimpan.
 - **Context injection** — sertakan ringkasan `.output/ai-context.json`
   sebagai system prompt atau pesan tambahan.
-- **Streaming** — cetak token bertahap (`stream: true`).
+- **Streaming token-per-token** — render Markdown inkremental selama stream.
 - **Override config** — `--model`, `--base-url`, `--temperature`, `--max-tokens`.
 - **Manajemen riwayat** — batas token/ringkasan agar percakapan panjang tetap
   dalam context window.
@@ -340,7 +382,7 @@ input berikutnya.
 | File | Peran |
 |---|---|
 | `src/ai/functions/commands/chat.ts` | Handler `chatHandle(argv)` — loop sesi, panggil LLM, simpan sesi. |
-| `src/ai/constants/commands/chat.ts` | Konstanta `chat` (timeout, jumlah retry timeout, nama folder sesi, prompt, perintah keluar, teks indikator `Loading ...,..,.`). |
+| `src/ai/constants/commands/chat.ts` | Konstanta `chat` (timeout, jumlah retry timeout, nama folder sesi, prompt, perintah keluar `/quit`, pilihan `multiselect` & `autocomplete`). |
 | `src/ai/types/commands/chat.ts` | `AiChatRole`, `AiChatMessage`, `AiChatSession`. |
 | `src/ai/constants/shared/command-flag-matrix.ts` | Entry `chat`: deskripsi sesi interaktif, `flags: {}` (tanpa flag). |
 | `src/cli/functions/shared/uuid.ts` | `createId()` — UUID v4 via `node:crypto`. |
