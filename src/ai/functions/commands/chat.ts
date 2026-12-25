@@ -12,10 +12,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import type { Key } from "node:readline";
-import { autocomplete, isCancel, multiselect, spinner } from "@clack/prompts";
-import { Marked } from "marked";
-import { markedTerminal } from "marked-terminal";
+import { createElement, useState } from "react";
+import type { ReactElement } from "react";
+import { Box, Text, render, renderToString, useApp, useInput } from "ink";
+import { MultiSelect, Spinner, TextInput } from "@inkjs/ui";
+import Markdown from "@inkkit/ink-markdown";
+import dedent from "dedent";
 import OpenAI, { APIConnectionTimeoutError } from "openai";
 import { config as loadDotenv } from "dotenv";
 
@@ -100,6 +102,136 @@ function chatIsTimeout(err: unknown): boolean {
   );
 }
 
+/** Result of reading a message in the TTY prompt. */
+type ChatInputOutcome =
+  | { readonly kind: "submit"; readonly value: string }
+  | { readonly kind: "eof" };
+
+/**
+ * Ink output stream used for interactive UI (kept off stdout so piped
+ * responses stay clean).
+ *
+ * @returns stderr when it is a TTY, otherwise stdout
+ */
+function chatInkOutput(): NodeJS.WriteStream {
+  return process.stderr.isTTY === true ? process.stderr : process.stdout;
+}
+
+/**
+ * Mounts one Ink component until it calls `exit()` (or Ink exits on Ctrl+C).
+ *
+ * @param node - React element to render
+ * @returns the value passed to `exit()`, or `undefined` when unmounted
+ */
+async function chatMountInk<T>(node: ReactElement): Promise<T | undefined> {
+  const output = chatInkOutput();
+  const app = render(node, {
+    stdin: process.stdin,
+    stdout: output,
+    stderr: process.stderr,
+    interactive: output.isTTY === true,
+    exitOnCtrlC: true,
+    patchConsole: false,
+  });
+  return (await app.waitUntilExit()) as T | undefined;
+}
+
+/**
+ * Starts the label-less spinner; the returned callback stops it.
+ *
+ * @returns async stop callback (unmounts the spinner)
+ */
+function chatStartSpinner(): () => Promise<void> {
+  const output = chatInkOutput();
+  const app = render(createElement(Spinner), {
+    stdin: process.stdin,
+    stdout: output,
+    stderr: process.stderr,
+    interactive: output.isTTY === true,
+    exitOnCtrlC: false,
+    patchConsole: false,
+  });
+  return async () => {
+    app.unmount();
+    await app.waitUntilExit();
+  };
+}
+
+/**
+ * First TTY prompt: pick `/quit` with MultiSelect, or submit nothing to
+ * continue to writing a message.
+ *
+ * @returns `"quit"`, `"message"`, `"eof"`, or `undefined` (Ctrl+C)
+ */
+export function chatQuitPromptView(): ReactElement {
+  const { exit } = useApp();
+  useInput((input, key) => {
+    if (key.ctrl === true && input === "d") exit("eof");
+  });
+  return createElement(
+    Box,
+    { flexDirection: "column" },
+    createElement(
+      Text,
+      { dimColor: true },
+      "Session — space selects /quit, Enter continues to write a message",
+    ),
+    createElement(MultiSelect, {
+      options: AI_CHAT_COMMANDS.map((command) => ({
+        value: command,
+        label: command,
+      })),
+      onSubmit: (values: string[]) =>
+        exit(values.includes("/quit") ? "quit" : "message"),
+    }),
+  );
+}
+
+/**
+ * Message prompt: TextInput with `/` command suggestions (autocomplete).
+ *
+ * Enter accepts the suggestion; Escape closes it and submits the raw text.
+ *
+ * @returns submitted text or `"eof"` (Ctrl+D / Ctrl+C)
+ */
+export function chatInputPromptView(): ReactElement {
+  const { exit } = useApp();
+  const [value, setValue] = useState("");
+  useInput((input, key) => {
+    if (key.ctrl === true && input === "d") {
+      exit({ kind: "eof" } satisfies ChatInputOutcome);
+      return;
+    }
+    if (key.escape === true) {
+      exit({ kind: "submit", value } satisfies ChatInputOutcome);
+    }
+  });
+  return createElement(
+    Box,
+    { flexDirection: "column" },
+    createElement(
+      Box,
+      null,
+      createElement(Text, null, AI_CHAT_PROMPT),
+      createElement(TextInput, {
+        suggestions: [...AI_CHAT_COMMANDS],
+        onChange: setValue,
+        onSubmit: (submitted: string) =>
+          exit({ kind: "submit", value: submitted } satisfies ChatInputOutcome),
+      }),
+    ),
+    value.startsWith("/") &&
+      AI_CHAT_COMMANDS.some((command) => command.startsWith(value)) &&
+      createElement(
+        Text,
+        { dimColor: true },
+        AI_CHAT_COMMANDS.filter((command) =>
+          command.startsWith(value),
+        ).join(" "),
+      ),
+  );
+}
+
 /**
  * Reads the next stream chunk, or rejects with a timeout error after `timeoutMs`.
  *
@@ -170,106 +302,15 @@ export async function chatComplete(
 }
 
 /**
- * Offers `/quit` via multiselect; true when the user picked it (chat.md §3).
- *
- * @param input - TTY stdin stream
- * @param output - TTY output stream
- * @returns `true` when the session should end
- */
-async function chatPickQuit(
-  input: NodeJS.ReadStream,
-  output: NodeJS.WriteStream,
-): Promise<boolean> {
-  // Clack does not treat Ctrl+D as EOF; abort the prompt so the loop can exit.
-  const controller = new AbortController();
-  let eof = false;
-  const onKeypress = (_str: string, key: Key): void => {
-    if (key.ctrl === true && key.name === "d") {
-      eof = true;
-      controller.abort();
-    }
-  };
-  input.on("keypress", onKeypress);
-  try {
-    const picked = await multiselect({
-      message: "Session",
-      options: AI_CHAT_COMMANDS.map((command) => ({
-        value: command,
-        label: command,
-      })),
-      required: false,
-      input,
-      output,
-      signal: controller.signal,
-    });
-    if (eof) return true;
-    if (isCancel(picked)) return false;
-    return picked.includes("/quit");
-  } finally {
-    input.off("keypress", onKeypress);
-  }
-}
-
-/**
- * Shows the slash-command autocomplete when a line starts with `/`.
- *
- * Cancelling closes the list and returns the original line.
- *
- * @param line - raw user input starting with `/`
- * @param input - TTY stdin stream
- * @param output - TTY output stream
- * @returns the chosen command, or the original line when cancelled
- */
-async function chatCompleteCommand(
-  line: string,
-  input: NodeJS.ReadStream,
-  output: NodeJS.WriteStream,
-): Promise<string> {
-  const picked = await autocomplete({
-    message: "Command",
-    options: AI_CHAT_COMMANDS.map((command) => ({
-      value: command,
-      label: command,
-    })),
-    initialUserInput: line,
-    placeholder: "Type to filter commands",
-    input,
-    output,
-  });
-  if (isCancel(picked) || typeof picked !== "string") return line;
-  return picked;
-}
-
-/**
- * Reads one line from a TTY with the `> ` prompt.
- *
- * @param input - TTY stdin stream
- * @param output - TTY output stream
- * @returns the line, or `undefined` on EOF
- */
-async function chatReadLine(
-  input: NodeJS.ReadStream,
-  output: NodeJS.WriteStream,
-): Promise<string | undefined> {
-  const rl = createInterface({ input, output, terminal: true });
-  rl.setPrompt(AI_CHAT_PROMPT);
-  rl.prompt();
-  try {
-    for await (const line of rl) return line;
-    return undefined;
-  } finally {
-    rl.close();
-  }
-}
-
-/**
- * Renders assistant Markdown for the terminal.
+ * Renders assistant Markdown for the terminal (TTY only).
  *
  * @param content - raw Markdown
  * @returns ANSI-rendered terminal output
  */
-function chatRenderMarkdown(content: string): string {
-  return new Marked(markedTerminal()).parse(content, { async: false });
+export function chatRenderMarkdown(content: string): string {
+  return renderToString(createElement(Markdown, null, dedent(content)), {
+    columns: process.stdout.columns ?? 80,
+  });
 }
 
 /**
@@ -361,19 +402,18 @@ export async function chatHandle(
     };
     sessionPath = chatWriteSession(zhiDir, session);
 
-    const s = isTty ? spinner({ output: process.stderr }) : undefined;
-    s?.start();
+    const stopSpinner = isTty ? chatStartSpinner() : undefined;
     let content: string;
     try {
       content = await chatComplete(client, model, session.messages);
     } catch (err) {
-      s?.stop();
+      await stopSpinner?.();
       const reason = err instanceof Error ? err.message : String(err);
       console.error(`[zhi-ai chat] LLM request failed: ${reason}`);
       exitCode = ExitCode.FAIL;
       return;
     }
-    s?.stop();
+    await stopSpinner?.();
 
     if (content.trim() === "") {
       console.error(`[zhi-ai chat] empty response from ${model}`);
@@ -411,20 +451,19 @@ export async function chatHandle(
       rl.close();
     }
   } else {
-    const input = process.stdin;
-    const output = process.stdout;
     for (;;) {
-      if (await chatPickQuit(input, output)) break;
+      const picked = await chatMountInk<string>(
+        createElement(chatQuitPromptView),
+      );
+      if (picked !== "message") break;
 
-      let text = (await chatReadLine(input, output))?.trim();
-      if (text === undefined) break;
+      const outcome = await chatMountInk<ChatInputOutcome>(
+        createElement(chatInputPromptView),
+      );
+      if (outcome === undefined || outcome.kind === "eof") break;
+      const text = outcome.value.trim();
       if (text === "") continue;
-
-      if (text.startsWith("/")) {
-        text = await chatCompleteCommand(text, input, output);
-      }
       if (text.toLowerCase() === "/quit") break;
-      if (text === "") continue;
 
       await handleText(text);
     }

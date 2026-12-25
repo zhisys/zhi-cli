@@ -16,5 +16,5 @@ export const AI_CHAT_SESSIONS_DIR: string = "ai-chat-sessions";
 /** Prompt shown when stdin is a TTY. */
 export const AI_CHAT_PROMPT: string = "> ";
 
-/** Slash commands offered by multiselect/autocomplete (chat.md §3). */
+/** Slash commands offered by `TextInput` suggestions/autocomplete (chat.md §3). */
 export const AI_CHAT_COMMANDS = ["/quit"] as const;

@@ -11,6 +11,9 @@ const CHAT_CLI = path.resolve("dist/ai/index.js");
 const { chatComplete } = await import(
   pathToFileURL(path.resolve("dist/ai/functions/commands/chat.js")).href
 );
+const { chatRenderMarkdown } = await import(
+  pathToFileURL(path.resolve("dist/ai/functions/commands/chat.js")).href
+);
 
 const SSE_HEADERS = { "content-type": "text/event-stream" };
 const SSE_BODY =
@@ -204,4 +207,14 @@ test("chat: stream yang macet di tengah juga timeout dan di-retry 3x", async () 
     server.closeAllConnections();
     server.close();
   }
+});
+
+test("chat: render Markdown memakai dedent + ink-markdown", () => {
+  const rendered = chatRenderMarkdown(
+    "# Judul\n\nIni **tebal** dan `kode`.\n",
+  );
+  assert.match(rendered, /# Judul/);
+  assert.match(rendered, /tebal/);
+  assert.match(rendered, /kode/);
+  assert.doesNotMatch(rendered, /\*\*/);
 });
