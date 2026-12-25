@@ -43,7 +43,10 @@ tool lain dan tanpa menyalin ulang `baseUrl`/`model`/`apiKey`. Versi awal
 5. Setiap input non-kosong:
    - tambahkan pesan `role: "user"` ke sesi;
    - simpan sesi ke `.zhi/ai-chat-sessions/<id>.json`;
+   - tampilkan indikator `Loading ...,..,.` saat menunggu respons;
    - kirim **seluruh** `messages` sesi ke endpoint OpenAI-compatible via `openai`;
+   - bila request timeout, coba ulang hingga 3x (total 4 percobaan); error lain tidak di-retry;
+   - hapus indikator sebelum respons/error dicetak;
    - tambahkan respons assistant ke sesi dan simpan lagi;
    - cetak respons ke stdout.
 6. Input `exit`/`quit`/`/exit` (case-insensitive) atau EOF mengakhiri loop.
@@ -65,10 +68,12 @@ tool lain dan tanpa menyalin ulang `baseUrl`/`model`/`apiKey`. Versi awal
 | 11 | Bagaimana mengakhiri sesi? | `exit`, `quit`, `/exit` (case-insensitive), atau EOF (`Ctrl+D`). Input kosong diabaikan. |
 | 12 | Apakah menyuntikkan `.output/ai-context.json` ke prompt? | **Tidak** — sesi murni percakapan. Context injection adalah arah v2. |
 | 13 | Flag selain tidak ada? | **Tidak ada flag di v1** — matrix `chat` kosong (`flags: {}`). Argumen/flag apa pun → `USAGE` (2). |
-| 14 | Bentuk output? | Respons assistant mentah ke stdout per giliran. Prompt interaktif `> ` hanya saat stdin TTY. Ringkasan `session saved: ...` ke stderr saat sesi berakhir. |
+| 14 | Bentuk output? | Respons assistant mentah ke stdout per giliran. Prompt interaktif `> ` hanya saat stdin TTY. Indikator `Loading ...,..,.` ditampilkan saat menunggu respons. Ringkasan `session saved: ...` ke stderr saat sesi berakhir. |
 | 15 | Exit code? | `0` sesi selesai tanpa kegagalan LLM · `1` ada call LLM gagal / respons kosong · `2` argumen/flag tak dikenal · `3` env belum siap (no project root, AI belum di-init, config/key hilang). |
 | 16 | Tercatat di log? | Ya — auto-append `.zhi/log.json` (mekanisme global). Nilai `AI_API_KEY` tidak pernah dicetak/di-log. |
 | 17 | Dependensi baru? | **Tidak** — memakai `openai`, `dotenv`, `node:readline`, `node:crypto` yang sudah tersedia di runtime. |
+| 18 | Indikator saat memuat respons? | **Ya** — teks persis `Loading ...,..,.` (`Loading ` + `...,..,.`), ditampilkan ke stderr hanya saat stdin TTY, lalu dihapus sebelum respons atau error dicetak. |
+| 19 | Bila request timeout? | **Retry hingga 3x** (total 4 percobaan, tiap percobaan dibatasi `AI_CHAT_TIMEOUT_MS`). Hanya timeout yang di-retry; error lain langsung `FAIL` (1). Indikator loading tetap tampil selama retry. |
 
 ## 4. Alur Eksekusi
 
@@ -102,10 +107,20 @@ zhi-ai chat
              ├─ append { role: "user", content, ts }
              ├─ tulis .zhi/ai-chat-sessions/<id>.json (atomic)
              │
-             ├─ chat.completions.create({
-             │      model,
-             │      messages: seluruh riwayat sesi,
-             │  })
+             ├─ cetak `Loading ...,..,.` (stderr, TTY)
+             │
+             ├─ attempt = 0; maxAttempts = 1 + AI_CHAT_TIMEOUT_RETRIES (4)
+             ├─ loop selama attempt < maxAttempts:
+             │    ├─ attempt += 1
+             │    ├─ chat.completions.create({
+             │    │      model,
+             │    │      messages: seluruh riwayat sesi,
+             │    │  })
+             │    ├─ sukses                            → break
+             │    ├─ timeout & attempt < maxAttempts   → lanjut (retry)
+             │    └─ timeout habis / error lain        → stderr + exit FAIL (1), lanjut loop
+             │
+             ├─ hapus indikator loading
              │
              ├─ content === choices[0]?.message?.content ?? ""
              │    ├─ kosong                     → stderr + exit FAIL (1), lanjut loop
@@ -127,7 +142,7 @@ zhi-ai chat
 | `AI_API_KEY` absen/kosong | `[zhi-ai chat] AI_API_KEY missing in .env — run \`zhi-ai init\`` | 3 |
 | `ai.baseUrl`/`ai.model` kosong | `[zhi-ai chat] ai config missing in .zhi.json — run \`zhi-ai init\` first` | 3 |
 | Argumen/flag tak dikenal | `[zhi-ai chat] Unknown option(s): <args>` + usage | 2 |
-| Call LLM error | `[zhi-ai chat] LLM request failed: <reason>` (tanpa key) | 1 |
+| Call LLM error (setelah retry timeout habis) | `[zhi-ai chat] LLM request failed: <reason>` (tanpa key) | 1 |
 | Respons kosong | `[zhi-ai chat] empty response from <model>` | 1 |
 
 Urutan cek: argumen → project root → marker `.zhi/ai.json` →
@@ -199,8 +214,10 @@ proses berhenti di tengah.
 ```
 $ zhi-ai chat
 > Apa itu ESM di Node.js?
+Loading ...,..,.
 ESM (ECMAScript Modules) adalah format modul standar JavaScript...
 > Berikan contoh singkat.
+Loading ...,..,.
 Contoh: import fs from "node:fs";
 > exit
 [zhi-ai chat] session saved: .zhi/ai-chat-sessions/0f8fad5b-d9cb-469f-a165-70867728950e.json
@@ -226,6 +243,32 @@ Di akhir loop, bila setidaknya satu giliran tersimpan, stderr menampilkan:
 [zhi-ai chat] session saved: .zhi/ai-chat-sessions/<uuid>.json
 ```
 
+### 6.4 Indikator loading
+
+Selama menunggu respons LLM, `zhi-ai chat` menampilkan teks persis:
+
+```
+Loading ...,..,.
+```
+
+`...` pada teks itu **bukan** tiga titik biasa, melainkan rangkaian
+`...,..,.` (titik-titik dipisah koma). Indikator ditulis ke stderr hanya saat
+`stdin` TTY dan dihapus (ditimpa) sebelum respons assistant, pesan error,
+atau prompt berikutnya dicetak. Saat input dipipe (non-TTY), indikator tidak
+ditulis agar stderr bersih.
+
+### 6.5 Retry saat timeout
+
+Bila satu request ke LLM melewati `AI_CHAT_TIMEOUT_MS` (30s), `zhi-ai chat`
+mencoba ulang hingga **3x** (`AI_CHAT_TIMEOUT_RETRIES = 3`) — total maksimal
+4 percobaan. Retry terjadi langsung tanpa jeda (backoff belum ada), dan
+indikator `Loading ...,..,.` tetap tampil selama seluruh percobaan.
+
+Hanya error timeout yang di-retry. Error lain (mis. HTTP 4xx/5xx, koneksi
+ditolak) langsung gagal tanpa retry. Bila seluruh percobaan timeout, stderr
+menampilkan `[zhi-ai chat] LLM request failed: <reason>` dan sesi lanjut ke
+input berikutnya.
+
 ## 7. Integrasi & Dependensi
 
 - **Konfigurasi** — sama dengan `zhi-ai test` (`test.md` §4.2):
@@ -238,8 +281,10 @@ Di akhir loop, bila setidaknya satu giliran tersimpan, stderr menampilkan:
   `createId` dari `src/cli/*`; tidak menduplikasi.
 - **UUID** — `createId()` di `src/cli/functions/shared/uuid.ts` membungkus
   `randomUUID()` dari `node:crypto`.
-- **Timeout & retry** — `AI_CHAT_TIMEOUT_MS` (30s), `maxRetries: 0` agar
-  kegagalan langsung terlihat dan tidak menggantung.
+- **Timeout & retry** — `AI_CHAT_TIMEOUT_MS` (30s) per percobaan; timeout
+  di-retry hingga `AI_CHAT_TIMEOUT_RETRIES` (3x, total 4 percobaan) di
+  handler `chat`, SDK tetap `maxRetries: 0` agar retry hanya terjadi di satu
+  tempat dan tidak berlipat dengan retry bawaan SDK.
 - **Keamanan** — `AI_API_KEY` tidak pernah muncul di stdout, stderr, pesan
   error, `.zhi/log.json`, `.output/*`, atau file sesi; pesan error hanya
   menyertakan alasan singkat (mis. status HTTP) dari SDK.
@@ -262,6 +307,8 @@ Di akhir loop, bila setidaknya satu giliran tersimpan, stderr menampilkan:
 | 12 | Flag `text` tidak lagi ada di registry domain `ai` maupun `cli` | `AI_IMPLEMENTED_FLAGS`/`AI_VALUE_FLAGS` tanpa `text`; modul `*/flags/text.ts` & proposal `flags/text.md` sudah dihapus |
 | 13 | Dependensi AI tetap hanya `openai` + `dotenv` | `zhi-ai test` check `no-llm-dep` pass |
 | 14 | `tsc --noEmit` + `npm run build` hijau | build output |
+| 15 | Saat menunggu respons LLM, indikator `Loading ...,..,.` tampil (TTY) lalu hilang sebelum respons/error dicetak | `Loading ...,..,.` tampil di stderr saat call lambat; tidak ada di output final / non-TTY |
+| 16 | Request yang timeout di-retry hingga 3x (total 4 percobaan); error non-timeout tidak di-retry | endpoint lambat/timeout → 4 call tercatat; HTTP 500 → 1 call lalu exit 1 |
 
 ## 9. Keterbatasan v1
 
@@ -293,7 +340,7 @@ Di akhir loop, bila setidaknya satu giliran tersimpan, stderr menampilkan:
 | File | Peran |
 |---|---|
 | `src/ai/functions/commands/chat.ts` | Handler `chatHandle(argv)` — loop sesi, panggil LLM, simpan sesi. |
-| `src/ai/constants/commands/chat.ts` | Konstanta `chat` (timeout, nama folder sesi, prompt, perintah keluar). |
+| `src/ai/constants/commands/chat.ts` | Konstanta `chat` (timeout, jumlah retry timeout, nama folder sesi, prompt, perintah keluar, teks indikator `Loading ...,..,.`). |
 | `src/ai/types/commands/chat.ts` | `AiChatRole`, `AiChatMessage`, `AiChatSession`. |
 | `src/ai/constants/shared/command-flag-matrix.ts` | Entry `chat`: deskripsi sesi interaktif, `flags: {}` (tanpa flag). |
 | `src/cli/functions/shared/uuid.ts` | `createId()` — UUID v4 via `node:crypto`. |
