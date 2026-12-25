@@ -1,237 +1,177 @@
 # Proposal: `zhi-cli create-command` — Scaffold Subcommand Baru
 
-> Status: **PROPOSAL** — belum diimplementasikan.
-> Dibuat: 2026-12-22.
+> Status: **TERIMPLEMENTASI** (2026-12-25) —
+> `zhi-cli create-command --name <n> --domain <cli|ai>`.
+> Dibuat: 2026-12-22. Diperbarui: 2026-12-25 (diselaraskan dengan implementasi
+> aktual pasca `--name`, `--domain`, Fix #39, Fix #45, Fix #46).
+>
+> Proposal awal (2026-12-22) masih menggambarkan argumen posisi `<name>`,
+> auto-scaffold flag, `--force`, dan `REMOVED_FLAGS`. Semua itu sudah
+> digantikan oleh keputusan arsitektur berikutnya; dokumen ini sekarang
+> mengikuti perilaku kode yang berjalan.
 
 ## 1. Ringkasan
 
-`zhi-cli create-command <nama>` membuat seluruh kerangka subcommand baru dalam satu
-perintah: file placeholder di tiga kategori (`functions/`, `constants/`,
-`types/`), update `COMMAND_BASE_NAMES`, `COMMAND_HANDLER_EXPORTS`, dan
-`COMMAND_FLAG_MATRIX` di `src/constants/shared/commands.ts`, serta update
-`IMPLEMENTED_FLAGS` di `src/constants/shared/flags.ts` bila flag baru
-diperlukan.
+```bash
+zhi-cli create-command --name <n> --domain <cli|ai> [--print] [--json] [--save]
+```
 
-Command ini menghilangkan step manual (Fix #24) yang dulu dilakukan satu per
-satu — cukup satu invocation, struktur langsung lengkap.
+`create-command` membuat kerangka command baru di domain target dalam satu
+invocation:
 
-**Argument wajib:** nama command (kebab-case), mis. `test`, `vcs-status`.
+- 3 modul placeholder: `functions/`, `constants/`, `types/commands/<name>.ts`
+- stub proposal `docs/id/<domain>/proposals/commands/<name>.md`
+- update registry domain:
+  - `src/<domain>/constants/shared/commands.ts`
+  - `src/<domain>/constants/shared/command-handler-exports.ts`
+  - `src/<domain>/constants/shared/command-flag-matrix.ts`
 
-**Flags (opsional):** setiap flag yang diberikan dicek terhadap
-`src/constants/shared/flags.ts`:
-- **Sudah di `IMPLEMENTED_FLAGS`** → langsung ditambahkan ke `COMMAND_FLAG_MATRIX`
-- **Belum ada** → scaffold otomatis: buat 3 placeholder file flag + update
-  `IMPLEMENTED_FLAGS`, persis seperti `zhi-cli create-flag <name>`
-  (`docs/id/proposals/commands/create-flag.md` §5)
-- **Ada di `REMOVED_FLAGS`** → exit 2 (flag terhapus, jangan pakai lagi)
-
-> **Catatan:** `zhi-cli create-command` dan `zhi-cli create-flag` adalah proposal
-> scaffold command/flag baru di luar struktur per-command yang sudah
-> terdokumentasi (`docs/id/proposals/commands/doctor.md`, `docs/id/proposals/flags/health.md`,
-> `docs/id/proposals/commands/init.md`, `docs/id/proposals/commands/log.md`,
-> `docs/id/proposals/commands/vcs.md`). Proposal ini tidak mengubah proposal yang
-> sudah ada; ia hanya menyediakan cara cepat untuk menambah command/flag
-> baru setelah scaffold selesai.
+Flag `--name` dan `--domain` **wajib** dan berupa value flag. `--help` / `-h`
+ditangani sebagai flag global (`flags/help.md` v2), bukan flag command.
 
 Contoh:
+
 ```bash
-zhi-cli create-command test --help        # --help sudah di IMPLEMENTED_FLAGS → langsung masuk matriks
-zhi-cli create-command test --verbose     # --verbose belum ada → scaffold flag verbose + masuk matriks
-zhi-cli create-command vcs-status         # tanpa flag
+zhi-cli create-command --name test --domain cli
+zhi-cli create-command --name chat --domain ai
+zhi-cli create-command --name vcs-status --domain cli --json
 ```
+
+Flag baru **tidak** di-scaffold oleh command ini. Gunakan
+`zhi-cli create-flag --name <flag> --domain <domain>` (Fix #39, #46).
 
 ## 2. Keputusan Desain
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Nama command apa yang valid? | Kebab-case, huruf kecil + `-`, 1–64 char, tidak boleh mengandung angka di posisi pertama. Validasi: regex `^[a-z][a-z0-9-]{0,63}$`. |
-| 2 | Bagaimana flag opsional di-handle? | (a) Flag sudah di `IMPLEMENTED_FLAGS` → langsung ditambahkan ke `COMMAND_FLAG_MATRIX` command baru. (b) Flag belum ada → scaffold: buat 3 placeholder (`functions/flags/`, `constants/flags/`, `types/flags/`), update `IMPLEMENTED_FLAGS`, lalu tambah ke `COMMAND_FLAG_MATRIX` — persis seperti `zhi-cli create-flag <name>` (§3.3 flag.md). Flag di `REMOVED_FLAGS` → exit 2 (jangan pakai lagi). |
-| 3 | File apa yang dibuat? | 3 file placeholder + update `commands.ts` + update `flags.ts` (bila flag baru). Detail di §3. |
-| 4 | Apakah `create-command` mengubah state? | **Ya** — menulis file. Ini adalah command mutasi (bukan read-only). Exit 1 bila gagal menulis. |
-| 5 | Apakah tercatat di `.zhi/log.json`? | **Ya** — auto-append log berlaku (mekanisme global). |
-| 6 | Output default? | **Teks** — daftar file yang dibuat + baris update di `commands.ts`/`flags.ts`. |
-| 7 | `--print`? | **Ya** — JSON: `{ created: string[], updated: string[], flags: string[] }`. |
-| 8 | `--save`? | **Ya** — hasil di-save ke `.output/create-command.json`. |
-| 9 | `--force`? | **Ya** — override bila file sudah ada (tanpa `--force` → exit 1 bila file target sudah ada). |
-| 10 | Nama command sudah ada di `COMMAND_BASE_NAMES`? | **Exit 1** (FAIL) — command sudah terdaftar, scaffold tidak perlu. |
-| 11 | Export name default? | `<command>Handle` — mis. `test` → `testHandle`, `vcs-status` → `vcsStatusHandle` (hyphen dihapus, camelCase). Handler export name di `COMMAND_HANDLER_EXPORTS`. |
-| 12 | Description di `COMMAND_FLAG_MATRIX`? | `<TODO>` — placeholder; user mengisi sendiri setelah scaffold. |
-| 13 | Function di folder `constants/`/`types/`? | **Tidak boleh** (aturan kategori `src-structure.md` §1). Bila terdeteksi (regex `function`/arrow constant di file placeholder `constants/`/`types/`), `create-command` & `create-flag` mencetak peringatan `warn` (bukan error, exit code tidak berubah) agar user memindahkan function ke `src/functions/` (§3.1a). |
+| 1 | Nama command apa yang valid? | Regex `^[a-z][a-z0-9-]{0,63}$` — kebab-case, 1–64 karakter, diawali huruf. Tidak valid → exit 2 (USAGE). |
+| 2 | Apakah command menerima flag arbitrer? | **Tidak.** Hanya flag yang dikenal `resolverFlags`; flag/token tak dikenal → exit 2 (USAGE). Auto-scaffold flag dihapus di Fix #39. |
+| 3 | File apa yang dibuat? | 3 placeholder command + stub proposal doc; lihat §3. |
+| 4 | Apakah mengubah state? | **Ya** — menulis file dan registry. Gagal tulis → exit 1. |
+| 5 | Tercatat di `.zhi/log.json`? | **Ya** — auto-append log global `src/cli/index.ts`. |
+| 6 | Output default? | Teks — baris `[created]`, `[skip]`, `[updated]`, ringkasan, dan pesan selesai. |
+| 7 | `--print`? | Teks P1 fokus LLM (`formatCreateCommandText`). |
+| 8 | `--json`? | JSON compact `{ "command": "<name>", "created": [...], "updated": [...] }`. Bila digabung `--print --json`, JSON menang (Fix #35). |
+| 9 | `--save`? | Simpan ke `.output/create-command.txt` (default/`--print`) atau `.output/create-command.json` (`--json`). |
+| 10 | `--force`? | **Tidak ada** (dihapus di `2cbfb68`). File target yang sudah ada → exit 1; proposal doc yang sudah ada di-skip. |
+| 11 | Command sudah terdaftar? | **Exit 1 (FAIL)** — tidak ada scaffold. Cek registry di disk + konstanta compile-time `COMMAND_BASE_NAMES` untuk domain `cli`. |
+| 12 | Export name default? | `<name>` camelCase + `Handle`: `test` → `testHandle`, `vcs-status` → `vcsStatusHandle`, `foo-` → `fooHandle`. |
+| 13 | Isi baris `COMMAND_FLAG_MATRIX`? | `description: "<TODO>"`, flag default `print`, `json`, `save` (semua `<TODO>`). User mengisi flag sebenarnya setelah scaffold. |
+| 14 | Domain wajib? | **Ya** — `--domain <cli\|ai>` divalidasi terhadap `DOMAINS` (`src/cli/functions/flags/health.ts`). Missing/invalid → exit 2. |
+| 15 | Function di `constants/`/`types/`? | Tidak dicek inline. Audit `zhi-cli ts-functions` punya rule `fn-in-const-types` untuk itu. |
+| 16 | Apakah command baru langsung bisa dijalankan? | Belum — `src/<domain>/constants/shared/modules.ts` adalah tabel import statis dan tidak diupdate otomatis. Tambahkan import + entri `MODULES` manual lalu rebuild. |
 
 ## 3. File yang Dibuat & Diperbarui
 
-### 3.1 Placeholder modules command (baru dibuat)
+### 3.1 Placeholder command
+
+Path relatif terhadap project root (`findProjectRoot()`):
 
 | File | Isian awal |
 |---|---|
-| `src/functions/commands/<name>.ts` | JSDoc placeholder + `export async function <name>Handle(): Promise<void>` |
-| `src/constants/commands/<name>.ts` | JSDoc placeholder + `export {};` |
-| `src/types/commands/<name>.ts` | JSDoc placeholder + `export {};` |
+| `src/<domain>/functions/commands/<name>.ts` | JSDoc + import `ExitCode` + `export async function <exportName>(argv: readonly string[]): Promise<ExitCode> { return ExitCode.OK; }` |
+| `src/<domain>/constants/commands/<name>.ts` | JSDoc placeholder + `export {};` |
+| `src/<domain>/types/commands/<name>.ts` | JSDoc placeholder + `export {};` |
 
-JSDoc template command:
-```
-/**
- * <name> — see docs/id/proposals/commands/<name>.md.
- *
- * Reserved placeholder. Implementation currently lives in
- * src/functions/commands/<name>.ts. Split out into a dedicated
- * module when this command needs its own behaviour beyond
- * inline handling.
- */
-```
+Path dan template disimpan sebagai data di
+`CREATE_COMMAND_SCAFFOLD` (`src/cli/constants/commands/create-command.ts`),
+dengan token `__NAME__`, `__DOMAIN__`, `__EXPORT_NAME__`,
+`__EXIT_CODE_PATH__`, dan `__BIN__`. Import `ExitCode` menyesuaikan domain:
 
-### 3.1a Peringatan: function di folder `{constants,types}` → pindahkan ke `functions/`
+- `cli` → `../../constants/shared/exit-codes.js`
+- `ai` → `../../../cli/constants/shared/exit-codes.js`
 
-`src/constants/` dan `src/types/` **bukan** tempat function. Sesuai aturan
-kategori di `docs/id/proposals/src-structure.md` §1:
+### 3.2 Stub proposal doc
 
-| Folder | Boleh berisi | **Tidak boleh** |
-|---|---|---|
-| `src/constants/**` | konstanta & variable (`const`, `as const` object) | `function` / arrow function |
-| `src/types/**` | `type` & `interface` (type-only, tanpa runtime code) | `function` / arrow function / `const` runtime |
-| `src/functions/**` | `function` & arrow function (eksekusi/logika) | — |
+`docs/id/<domain>/proposals/commands/<name>.md` dibuat bila belum ada:
 
-**Jika ditemukan `function` (declaration atau arrow function) di file
-`src/constants/commands/<name>.ts`, `src/constants/flags/<flag>.ts`,
-`src/types/commands/<name>.ts`, atau `src/types/flags/<flag>.ts`:**
+```markdown
+# Proposal: `zhi-cli <name>`
 
-> ⚠️ **PERINGATAN** — function di folder `{constants,types}` harus
-> **dipindahkan ke `src/functions/`**:
-> - function milik command `<name>` → `src/functions/commands/<name>.ts`
-> - function milik flag `<flag>` → `src/functions/flags/<flag>.ts`
-> - function yang dipakai ≥2 command/flag → `src/functions/shared/<base>.ts`
->
-> `constants/` hanya untuk konstanta & variable; `types/` hanya untuk
-> `type` & `interface` (type-only, tanpa runtime code). Lihat
-> `docs/id/proposals/src-structure.md` §1 butir 1 & 5.
-
-Peringatan ini relevan untuk hasil scaffold `create-command` maupun file
-yang sudah ada sebelumnya — placeholder `constants/`/`types/` dibuat dengan
-`export {};` (tanpa function), tapi user bisa saja menambah function di
-sana saat mengisi implementasi.
-
-Cara mendeteksinya (v1, regex):
-
-```bash
-grep -nE '^(export\s+)?(async\s+)?function\s+|^(export\s+)?const\s+\w+\s*=\s*(async\s+)?\(' \
-  src/constants/commands/<name>.ts src/types/commands/<name>.ts \
-  src/constants/flags/<flag>.ts  src/types/flags/<flag>.ts
+> Status: **PROPOSAL** — belum diimplementasikan.
 ```
 
-Bila ada match → tampilkan peringatan di output `create-command` (dan
-`create-flag`), mis.:
+Untuk domain `ai`, judul memakai `zhi-ai`. Doc yang sudah ada **tidak**
+di-overwrite (status `[skip]`), berbeda dari file kode yang sudah ada
+(exit 1).
 
-```
-  [warn]  src/types/commands/test.ts · doThing
-          function di folder types/ — pindahkan ke src/functions/commands/test.ts
-```
+### 3.3 Registry domain (diperbarui)
 
-Exit code **tidak** berubah karena peringatan ini (tetap `0` bila scaffold
-sukses; `warn` bukan `error` — aturan kategori di `src-structure.md` adalah
-konvensi, bukan hard rule). Peringatan ini juga bisa muncul di `zhi-cli health`
-sebagai check `fn-in-const-types` (kategori salah) bila ditambahkan di sana.
+Semua target mengikuti domain yang dipilih:
 
-### 3.2 Placeholder modules flag (baru dibuat, hanya untuk flag yang belum di `IMPLEMENTED_FLAGS`)
-
-Persis seperti `zhi-cli create-flag <name>` — lihat `docs/id/proposals/commands/create-flag.md` §3.1:
-
-| File | Isian awal |
+| File | Perubahan |
 |---|---|
-| `src/functions/flags/<flag-name>.ts` | JSDoc placeholder + `export {};` |
-| `src/constants/flags/<flag-name>.ts` | JSDoc placeholder + `export {};` |
-| `src/types/flags/<flag-name>.ts` | JSDoc placeholder + `export {};` |
+| `src/<domain>/constants/shared/commands.ts` | Tambah `"<name>"` ke `COMMAND_BASE_NAMES` (`cli`) atau `AI_COMMAND_BASE_NAMES` (`ai`). |
+| `src/<domain>/constants/shared/command-handler-exports.ts` | Tambah `"<name>": "<exportName>",` ke `COMMAND_HANDLER_EXPORTS` / `AI_COMMAND_HANDLER_EXPORTS`. |
+| `src/<domain>/constants/shared/command-flag-matrix.ts` | Tambah baris `"<name>": { description: "<TODO>", flags: { print, json, save } }`. |
 
-### 3.3 `src/constants/shared/commands.ts` (diperbarui)
+Registry `flags.ts` **tidak** disentuh. Untuk command di domain `ai`, registry
+tetap berada di `src/ai/constants/shared/*` (sudah terpisah sejak Fix #45).
 
-Tiga perubahan per command baru:
+Pre-check: ketiga file placeholder diperiksa sebelum ada penulisan. Bila salah
+satu sudah ada, command keluar 1 tanpa meninggalkan scaffold parsial.
 
-```ts
-// 1. Tambah ke COMMAND_BASE_NAMES:
-export const COMMAND_BASE_NAMES = [
-  // …existing…
-  "<name>",
-] as const;
-
-// 2. Tambah ke COMMAND_HANDLER_EXPORTS:
-export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
-  // …existing…
-  "<name>": "<name>Handle",
-};
-
-// 3. Tambah satu baris ke COMMAND_FLAG_MATRIX:
-{
-  command: "<name>",
-  description: "<TODO>",
-  flags: [
-    // flags yang diberikan di CLI, atau:
-    // [{ flag: "print" }, { flag: "save" }]  (default minimum)
-  ],
-},
-```
-
-### 3.4 `src/constants/shared/flags.ts` (diperbarui, bila ada flag baru)
-
-Bila user memberikan flag yang **belum ada** di `IMPLEMENTED_FLAGS`:
-
-```ts
-export const IMPLEMENTED_FLAGS = [
-  // …existing…
-  "<new-flag>",
-] as const;
-```
-
-> Flag sudah ada di `IMPLEMENTED_FLAGS` → tidak ada perubahan di `flags.ts`.
-> Flag baru → update `IMPLEMENTED_FLAGS` + scaffold 3 placeholder flag (§3.2).
-> Perilaku identik dengan `zhi-cli create-flag <name>` (flag.md §5, alur check-first).
-
-## 4. Dukungan Flag `--print` & `--save`
+## 4. Flag & Output
 
 | Flag | Perilaku |
 |---|---|
-| (default) | Teks: satu baris per file dibuat/diperbarui, prefix status (`[ok]`, `[skip]`, `[error]`), mirip pola `zhi-cli init`. Peringatan `[warn]` ditambahkan bila function terdeteksi di file `constants/`/`types/` placeholder (§3.1a, keputusan #13) — peringatan saja, exit code tetap 0. |
-| `--print` | JSON: `{ command, created: string[], updated: string[], flags: string[] }`. |
-| `--save` | Hasil di-save ke `.output/create-command.json` (suffix `_<folder>` bila ada). |
-| `--force` | Override file yang sudah ada (tanpa → exit 1). |
+| (default) | Teks: daftar `[created]` / `[skip]` / `[updated]`, ringkasan hitungan, pesan selesai. |
+| `--print` | Teks P1 yang sama, ditulis ke stdout. |
+| `--json` | JSON compact `{ command, created, updated }` ke stdout. |
+| `--print --json` | JSON menang. |
+| `--save` | Simpan output ke `.output/create-command.txt` atau `.output/create-command.json` bila `--json`. |
+| `--help`, `-h` | Ditangani `src/cli/index.ts` sebelum handler; mencetak help dari `COMMAND_FLAG_MATRIX`, exit 0. |
 
 Exit code:
-- `0` — semua file dibuat/diperbarui sukses
-- `1` — file target sudah ada (tanpa `--force`), atau error tulis
-- `2` — nama command tidak valid, flag tidak dikenal, atau command sudah terdaftar
 
-## 5. Integrasi dengan `zhi-cli health`
+- `0` — scaffold sukses (termasuk bila proposal doc sudah ada dan di-skip)
+- `1` — command sudah terdaftar, file target sudah ada, gagal tulis, atau no project root
+- `2` — `--name`/`--domain` missing atau invalid, argumen posisi, atau opsi tak dikenal
 
-Setelah `create-command` dijalankan:
-- `COMMAND_BASE_NAMES` bertambah → `cmd-1to1-fn/const/types` tetap `ok`
-  (placeholder sudah dibuat oleh command)
-- `COMMAND_FLAG_MATRIX` baris baru → check flag-combination tetap valid
-- `--fix` (Fix #12) tak perlu lagi dijalankan untuk command ini
+## 5. Integrasi dengan `doctor --health`
+
+Setelah `create-command` sukses:
+
+- `cmd-1to1-fn/const/types` dan `cmd-missing-*` tetap hijau karena ketiga
+  placeholder command sudah dibuat.
+- Baris baru di `COMMAND_FLAG_MATRIX` memakai bentuk yang valid.
+- `modules.ts` belum memuat command baru; dispatch baru bekerja setelah
+  import + entri `MODULES` ditambahkan manual dan build ulang.
 
 ## 6. Keterbatasan v1
 
-- Proposal doc yang dibuat hanya stub minimal (`# Proposal: …` + baris
-  status) — `docs/id/proposals/commands/<name>.md` dan `docs/id/proposals/flags/<flag>.md`
-  dibuat kosong agar `zhi-cli health` (`flag-1to1-*`) tetap hijau; isi
-  proposal ditulis manual oleh user. Doc yang sudah ada tidak
-  di-overwrite (skip).
-- Tidak mendeteksi konflik nama modul (mis. `types/commands/<name>.ts`
-  sudah ada di kategori lain) — exit 1 dengan pesan eksplisit
+- Tidak ada `--force`; file target yang sudah ada → exit 1.
+- Tidak scaffold flag; gunakan `create-flag`.
+- Tidak update `src/<domain>/constants/shared/modules.ts`.
+- Tidak mendaftarkan domain baru; `DOMAINS` adalah keputusan arsitektur manual
+  (lihat proposal `create-domain.md`).
+- Tidak memeriksa function di `constants/`/`types/` secara inline; gunakan
+  `ts-functions` (`fn-in-const-types`).
+- Stub proposal doc hanya minimal; isi ditulis manual.
+- Nama domain harus sudah ada di `DOMAINS`; command ini tidak membuat folder domain.
 
 ## 7. Verifikasi (Definition of Done)
 
 | # | Kriteria | Verifikasi |
 |---|---|---|
-| 1 | `zhi-cli create-command test --help` membuat 3 placeholder + update `commands.ts` + update `flags.ts` | `git diff` menunjukkan 3 file baru + 2 file termodifikasi |
-| 2 | `zhi-cli create-command test` (tanpa flag) membuat placeholder + update `commands.ts` | `git diff` menunjukkan 3 file baru + 1 file termodifikasi |
-| 3 | `zhi-cli create-command test --unknown-flag` (flag tidak di `IMPLEMENTED_FLAGS`, tidak di `REMOVED_FLAGS`) → scaffold flag unknown-flag + update `IMPLEMENTED_FLAGS` | `git diff` menunjukkan 3 file placeholder flag baru + `flags.ts` termodifikasi |
-| 4 | `zhi-cli create-command test` dijalankan dua kali tanpa `--force` → exit 1 | `node dist/cli/index.js create-command test; echo $?` → 1 (run ke-2) |
-| 5 | `zhi-cli create-command 123` → exit 2 (nama tidak valid) | `node dist/cli/index.js create-command 123; echo $?` → 2 |
-| 6 | `zhi-cli create-command doctor` → exit 1 (sudah terdaftar) | `node dist/cli/index.js create-command doctor; echo $?` → 1 |
-| 7 | `npm run typecheck` + `npm run build` hijau | build output |
-| 8 | `zhi-cli health` exit 0 setelah scaffold | `node dist/cli/index.js health; echo $?` → 0 |
+| 1 | `create-command --name test --domain cli` membuat 3 placeholder + stub doc + update 3 registry | exit 0; `git status` menunjukkan 4 file baru + 3 file registry termodifikasi |
+| 2 | Run kedua untuk command yang sama → exit 1 | `node dist/cli/index.js create-command --name test --domain cli` → 1 |
+| 3 | `create-command --name doctor --domain cli` → exit 1 | command sudah terdaftar |
+| 4 | `create-command --name 123 --domain cli` → exit 2 | pesan `Invalid --name` |
+| 5 | `create-command` tanpa `--name` / `--domain` → exit 2 | pesan `Missing required flag` |
+| 6 | `create-command --name probe --domain core` → exit 2 | pesan `Invalid --domain` |
+| 7 | `create-command test --domain cli` / `--verbose` → exit 2 | pesan `Unknown option(s)` |
+| 8 | `create-command --name test --domain ai` membuat file di `src/ai/*` dan registry `ai` | 3 placeholder + doc + update registry `ai` |
+| 9 | `create-command --help` menampilkan help dari matriks, exit 0 | tidak men-scaffold apa pun |
+| 10 | `npm run typecheck`, `npm run build`, `npm test`, `doctor --health` hijau | build/test/health output |
 
-## 8. Pelajaran dari Fix #24 (yang diatasi proposal ini)
+## 8. Riwayat Implementasi
 
-Fix #24 menunjukkan bahwa menambah command baru memerlukan 4+ perubahan manual
-di `constants/shared/commands.ts` dan `constants/shared/flags.ts`, plus 3 file
-placeholder. `create-command` mengotomatiskan seluruh langkah tersebut dalam
-satu invocation.
+- `6f4597c` — implementasi awal (posisi `<name>`, auto-scaffold flag, `--force`, `REMOVED_FLAGS`).
+- `02d9f7e` — `--name` wajib menggantikan argumen posisi.
+- `0c24bc3` / `5f4a5cf` — `--domain` wajib; scaffold per domain.
+- `aa45d64` (Fix #39) — migrasi ke `resolverFlags`; `extraFlags` dan auto-scaffold flag dihapus.
+- `2cbfb68` — `COMMAND_FLAG_MATRIX` dipisah ke modul sendiri; `--force` dan `REMOVED_FLAGS` dihapus.
+- `c5d5370` — pre-check semua target sebelum menulis.
+- `9a9f625` (Fix #46) — `create-flag` tidak lagi menyentuh matriks; baris command dimiliki `create-command`.
+- `c0d5d3f` — path/template dipindah ke `CREATE_COMMAND_SCAFFOLD`.

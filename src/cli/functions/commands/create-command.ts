@@ -3,9 +3,9 @@
  * See docs/id/cli/proposals/commands/create-command.md for the full design.
  *
  * Creates three placeholder modules (functions/constants/types commands/),
- * registers the new name in COMMAND_BASE_NAMES + COMMAND_HANDLER_EXPORTS,
- * adds a COMMAND_FLAG_MATRIX row, and scaffolds any new flags requested
- * on the command line (same behaviour as `zhi-cli create-flag`, flag.md §5).
+ * registers the new name in the domain's base-name list + handler-export
+ * record, creates a stub proposal doc, and adds a command-flag-matrix row.
+ * Flag scaffolding belongs to `zhi-cli create-flag` (Fix #39, #46).
  */
 
 import fs from "node:fs";
@@ -42,10 +42,10 @@ import type {
 const NAME_RE = /^[a-z][a-z0-9-]{0,63}$/;
 
 function toExportName(name: string): string {
-  // "vcs-status" → "vcsStatus" ; "test" → "test"
-  const camel = name.replace(/-([a-z0-9])/g, (_, c: string) =>
-    c.toUpperCase(),
-  );
+  // "vcs-status" → "vcsStatus"; "foo-" → "foo" (trailing hyphen is valid in NAME_RE).
+  const camel = name
+    .replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase())
+    .replace(/-+$/, "");
   return `${camel}Handle`;
 }
 
@@ -123,7 +123,7 @@ function findIndent(content: string, start: number, end: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Registry updates (commands.ts / flags.ts)
+// Registry updates (commands.ts / command-handler-exports.ts)
 // ---------------------------------------------------------------------------
 
 /**
@@ -324,7 +324,7 @@ function updateCommandsTs(
   // 2. Handler-export record — insert the handler export just before
   //    the closing `};`, matching the indentation of the last entry.
   //    Lives in `handlerExportsRelPath(domain)` (its own module for
-  //    `cli`, inside `commands.ts` for `ai`).
+  //    both domains, Fix #45).
   const exportName = toExportName(name);
   const exportsRel = handlerExportsRelPath(domain);
   if (
@@ -540,7 +540,7 @@ export async function handleCreateCommand(
     }
   }
 
-  // 3. Update shared/commands.ts (+ handler-exports module for `cli`)
+  // 3. Update the domain's base-name list (+ its handler-exports module).
   if (error === undefined) {
     for (const rel of updateCommandsTs(root, name, [], domain)) {
       updated.push(rel);
