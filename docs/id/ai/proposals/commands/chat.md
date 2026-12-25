@@ -16,7 +16,7 @@
 > sebelumnya dan beralih ke **mode fokus/fullscreen** lewat **Alternate Screen
 > Buffer** (`\x1b[?1049h` oleh Ink `alternateScreen: true`; keluar via
 > `\x1b[?1049l`), lalu buffer terminal utama dipulihkan utuh saat sesi
-> selesai — masih **PENDING implementasi**.
+> selesai.
 > Domain: `zhi-ai` (`src/ai/*`, `@zhisystem/zhi-ai`) — CLI terpisah, **bukan**
 > subcommand `zhi-cli ai`.
 > Bentuk CLI: `zhi-ai chat` — 1 argumen posisi (`chat`), tanpa subcommand
