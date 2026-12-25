@@ -1,29 +1,39 @@
 /**
- * `zhi-ai` domain — handler for `zhi-ai chat` (one-shot LLM chat).
+ * `zhi-ai` domain — handler for `zhi-ai chat` (interactive session chat).
  *
  * Proposal: docs/id/ai/proposals/commands/chat.md
  *
- * Sends one `--text` prompt to the OpenAI-compatible endpoint configured
- * by `zhi-ai init` (`.zhi.json` ai.{baseUrl,model} + `.env` AI_API_KEY)
- * and prints the assistant response. Read-only: no state is written.
+ * Starts a new session, reads prompts from stdin until `exit`/`quit`/EOF,
+ * sends the full conversation to the OpenAI-compatible endpoint configured
+ * by `zhi-ai init`, and persists every turn to
+ * `.zhi/ai-chat-sessions/<id>.json` (id from `createId()`).
  */
 
 import fs from "node:fs";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import OpenAI from "openai";
 import { config as loadDotenv } from "dotenv";
 
 import { ExitCode } from "../../../cli/constants/shared/exit-codes.js";
 import { AI_API_KEY_ENV } from "../../constants/commands/init.js";
-import { AI_CHAT_TIMEOUT_MS } from "../../constants/commands/chat.js";
-import { findProjectRoot } from "../../../cli/functions/shared/ensure-zhi-dir.js";
-import { resolverFlags } from "../../../cli/functions/shared/resolvers.js";
+import {
+  AI_CHAT_EXIT_COMMANDS,
+  AI_CHAT_PROMPT,
+  AI_CHAT_SESSIONS_DIR,
+  AI_CHAT_TIMEOUT_MS,
+} from "../../constants/commands/chat.js";
+import {
+  ensureZhiDir,
+  findProjectRoot,
+} from "../../../cli/functions/shared/ensure-zhi-dir.js";
+import { createId } from "../../../cli/functions/shared/uuid.js";
 import type { ZhiManifest } from "../../../cli/types/shared/manifest.js";
-
-interface ChatFlags {
-  readonly text: string | undefined;
-  readonly unknown: readonly string[];
-}
+import type {
+  AiChatMessage,
+  AiChatRole,
+  AiChatSession,
+} from "../../types/commands/chat.js";
 
 /**
  * Reads `.zhi.json` from the project root (null when unreadable).
@@ -41,28 +51,51 @@ function chatReadManifest(projectRoot: string): ZhiManifest | null {
 }
 
 /**
- * Handler for `zhi-ai chat` — one-shot prompt → one assistant response
+ * Writes one session atomically to `.zhi/ai-chat-sessions/<id>.json`.
+ *
+ * @param zhiDir - absolute `.zhi/` directory
+ * @param session - session to persist
+ * @returns the project-relative path written
+ */
+function chatWriteSession(zhiDir: string, session: AiChatSession): string {
+  const dir = path.join(zhiDir, AI_CHAT_SESSIONS_DIR);
+  fs.mkdirSync(dir, { recursive: true });
+  const filePath = path.join(dir, `${session.id}.json`);
+  const tmpPath = `${filePath}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(session, null, 2) + "\n", "utf8");
+  fs.renameSync(tmpPath, filePath);
+  return path
+    .join(".zhi", AI_CHAT_SESSIONS_DIR, `${session.id}.json`)
+    .split(path.sep)
+    .join("/");
+}
+
+/**
+ * Maps persisted messages to the `role`/`content` shape `openai` expects.
+ *
+ * @param messages - persisted session messages
+ * @returns chat completion messages in order
+ */
+function chatLlmMessages(
+  messages: readonly AiChatMessage[],
+): Array<{ role: AiChatRole; content: string }> {
+  return messages.map((m) => ({ role: m.role, content: m.content }));
+}
+
+/**
+ * Handler for `zhi-ai chat` — interactive prompt ↔ response session
  * (chat.md §3: exit 0 ok, 1 LLM fail/empty, 2 bad args, 3 env not ready).
  *
- * @param argv - arguments after the `chat` action
+ * @param argv - arguments after the `chat` action (none are accepted)
  * @returns the exit code for the run
  */
 export async function chatHandle(
   argv: readonly string[],
 ): Promise<ExitCode> {
-  const parsed = chatParseArgs(argv);
-  if (parsed.unknown.length > 0) {
+  if (argv.length > 0) {
     console.error(
-      `[zhi-ai chat] Unknown option(s): ${parsed.unknown.join(", ")}` +
-        `\n  Usage: zhi-ai chat --text "<prompt>"`,
-    );
-    return ExitCode.USAGE;
-  }
-  const text = parsed.text;
-  if (text === undefined || text === "") {
-    console.error(
-      `[zhi-ai chat] --text is required.` +
-        `\n  Usage: zhi-ai chat --text "<prompt>"`,
+      `[zhi-ai chat] Unknown option(s): ${argv.join(", ")}` +
+        `\n  Usage: zhi-ai chat`,
     );
     return ExitCode.USAGE;
   }
@@ -100,41 +133,105 @@ export async function chatHandle(
   }
   const { baseUrl, model } = manifest.ai;
 
-  try {
-    const client = new OpenAI({
-      baseURL: baseUrl,
-      apiKey,
-      timeout: AI_CHAT_TIMEOUT_MS,
-      maxRetries: 0,
-    });
-    const response = await client.chat.completions.create({
-      model,
-      messages: [{ role: "user", content: text }],
-    });
-    const content = response.choices[0]?.message?.content ?? "";
-    if (content.trim() === "") {
-      console.error(`[zhi-ai chat] empty response from ${model}`);
-      return ExitCode.FAIL;
-    }
-    console.log(content);
-    return ExitCode.OK;
-  } catch (err) {
-    const reason = err instanceof Error ? err.message : String(err);
-    console.error(`[zhi-ai chat] LLM request failed: ${reason}`);
-    return ExitCode.FAIL;
+  const zhiDir = ensureZhiDir(process.cwd());
+  if (zhiDir === undefined) {
+    console.error("[zhi-ai chat] no project root found for .zhi/");
+    return ExitCode.ENV_GUARD;
   }
-}
 
-/**
- * Parses `zhi-ai chat --text "<prompt>"` via the shared `resolverFlags`.
- *
- * @param argv - arguments after the `chat` action
- * @returns the parsed `--text` value and unknown tokens
- */
-export function chatParseArgs(argv: readonly string[]): ChatFlags {
-  const parsed = resolverFlags(argv);
-  return {
-    text: parsed.values.text,
-    unknown: parsed.unknown,
+  const now = new Date().toISOString();
+  let session: AiChatSession = {
+    id: createId(),
+    model,
+    createdAt: now,
+    updatedAt: now,
+    messages: [],
   };
+  let sessionPath: string | undefined;
+
+  const client = new OpenAI({
+    baseURL: baseUrl,
+    apiKey,
+    timeout: AI_CHAT_TIMEOUT_MS,
+    maxRetries: 0,
+  });
+
+  const isTty = process.stdin.isTTY === true;
+  const rl = createInterface({
+    input: process.stdin,
+    output: process.stdout,
+    terminal: isTty,
+  });
+  if (isTty) {
+    rl.setPrompt(AI_CHAT_PROMPT);
+    rl.prompt();
+  } else {
+    console.error(`[zhi-ai chat] session ${session.id} — type exit or quit to end`);
+  }
+
+  let exitCode: ExitCode = ExitCode.OK;
+  try {
+    for await (const rawLine of rl) {
+      const text = rawLine.trim();
+      if (text === "") {
+        if (isTty) rl.prompt();
+        continue;
+      }
+      if (
+        (AI_CHAT_EXIT_COMMANDS as readonly string[]).includes(
+          text.toLowerCase(),
+        )
+      ) {
+        break;
+      }
+
+      const userTs = new Date().toISOString();
+      session = {
+        ...session,
+        updatedAt: userTs,
+        messages: [
+          ...session.messages,
+          { role: "user", content: text, ts: userTs },
+        ],
+      };
+      sessionPath = chatWriteSession(zhiDir, session);
+
+      try {
+        const response = await client.chat.completions.create({
+          model,
+          messages: chatLlmMessages(session.messages),
+        });
+        const content = response.choices[0]?.message?.content ?? "";
+        if (content.trim() === "") {
+          console.error(`[zhi-ai chat] empty response from ${model}`);
+          exitCode = ExitCode.FAIL;
+        } else {
+          const assistantTs = new Date().toISOString();
+          session = {
+            ...session,
+            updatedAt: assistantTs,
+            messages: [
+              ...session.messages,
+              { role: "assistant", content, ts: assistantTs },
+            ],
+          };
+          sessionPath = chatWriteSession(zhiDir, session);
+          console.log(content);
+        }
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err);
+        console.error(`[zhi-ai chat] LLM request failed: ${reason}`);
+        exitCode = ExitCode.FAIL;
+      }
+
+      if (isTty) rl.prompt();
+    }
+  } finally {
+    rl.close();
+  }
+
+  if (sessionPath !== undefined) {
+    console.error(`[zhi-ai chat] session saved: ${sessionPath}`);
+  }
+  return exitCode;
 }

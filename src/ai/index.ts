@@ -7,7 +7,7 @@
  *
  *   zhi-ai init [--folder <dir>] [--print] [--json] [--save]
  *   zhi-ai test [--print] [--json] [--save]
- *   zhi-ai chat --text "<prompt>"
+ *   zhi-ai chat
  *
  * Dispatch strategy (mirror of `src/cli/index.ts`, Fix #42):
  *   1. Find the first positional arg (the action name, if any).

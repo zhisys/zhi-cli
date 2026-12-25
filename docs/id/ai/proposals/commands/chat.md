@@ -1,13 +1,16 @@
-# Proposal: `zhi-ai chat` — Chat Bot Dasar dengan AI yang Sudah Di-init
+# Proposal: `zhi-ai chat` — Sesi Percakapan dengan AI yang Sudah Di-init
 
 > Status: **TERIMPLEMENTASI** (2026-12-25, `src/ai/functions/commands/chat.ts`).
 > Domain: `zhi-ai` (`src/ai/*`, `@zhisystem/zhi-ai`) — CLI terpisah, **bukan**
 > subcommand `zhi-cli ai`.
-> Bentuk CLI: `zhi-ai chat --text "<prompt>"` — 1 argumen posisi (`chat`),
-> tanpa subcommand nested.
+> Bentuk CLI: `zhi-ai chat` — 1 argumen posisi (`chat`), tanpa subcommand
+> nested dan tanpa flag.
 > Terkait: `docs/id/ai/proposals/commands/init.md` (penyiapan config & state),
 > `docs/id/ai/proposals/commands/test.md` (`llm-echo` — pola call `openai` yang
-> sama), `docs/id/ai/proposals/flags/text.md` (flag wajib `--text`).
+> sama), `src/cli/functions/shared/uuid.ts` (`createId`).
+> Catatan: proposal flag `--text` (`docs/id/ai/proposals/flags/text.md`)
+> **dihapus** — flag `text` dihapus dari domain `ai` karena `chat` kini
+> berjalan sebagai sesi percakapan, bukan satu prompt lewat flag.
 
 ## 1. Konteks & Masalah
 
@@ -16,53 +19,71 @@
 `.output/ai-context.json`. `zhi-ai test` memvalidasi lingkungan itu, termasuk
 satu call LLM `llm-echo`.
 
-Setelah lingkungan AI siap, user belum punya cara cepat untuk **mengobrol
-dengan AI memakai konfigurasi yang sudah di-init** — tanpa membuka tool lain,
-tanpa menyalin ulang `baseUrl`/`model`/`apiKey` ke command manual. `zhi-ai chat`
-mengisi celah itu: satu prompt masuk → satu jawaban assistant keluar, memakai
-`ai.baseUrl` + `ai.model` dari `.zhi.json` dan `AI_API_KEY` dari `.env`.
+Setelah lingkungan AI siap, user belum punya cara cepat untuk **bercakap-cakap
+multi-turn dengan AI memakai konfigurasi yang sudah di-init** — tanpa membuka
+tool lain dan tanpa menyalin ulang `baseUrl`/`model`/`apiKey`. Versi awal
+`zhi-ai chat --text "<prompt>"` hanya satu-shot dan tidak menyimpan riwayat.
+
+`zhi-ai chat` kini menjadi **sesi percakapan**:
+
+- user mengetik pesan berulang kali di terminal yang sama;
+- setiap giliran mengirim seluruh riwayat percakapan ke LLM;
+- percakapan disimpan ke `.zhi/ai-chat-sessions/<uuid>.json`;
+- user keluar dengan `exit`, `quit`, atau EOF (`Ctrl+D`).
 
 ## 2. Ringkasan
 
-`zhi-ai chat --text "<prompt>"` adalah **chat bot dasar satu-shot**:
+`zhi-ai chat` adalah **REPL percakapan multi-turn**:
 
-1. Validasi argumen: `--text` **wajib** (lihat `flags/text.md`).
+1. Validasi argumen: tidak ada flag/argumen yang diterima; argumen apa pun →
+   `USAGE` (2).
 2. Cek prekondisi: project root, AI sudah di-init, config + key tersedia.
-3. Kirim satu pesan `role: "user"` ke endpoint OpenAI-compatible via `openai`.
-4. Cetak satu respons assistant ke stdout, selesai.
-
-Bukan REPL, bukan streaming, bukan multi-turn di v1 — tidak ada sesi yang
-disimpan dan tidak ada riwayat percakapan.
+3. Buat sesi baru dengan id dari `createId()` lalu buka `.zhi/ai-chat-sessions/`.
+4. Baca input user per baris dari stdin (TTY menampilkan prompt `> `).
+5. Setiap input non-kosong:
+   - tambahkan pesan `role: "user"` ke sesi;
+   - simpan sesi ke `.zhi/ai-chat-sessions/<id>.json`;
+   - kirim **seluruh** `messages` sesi ke endpoint OpenAI-compatible via `openai`;
+   - tambahkan respons assistant ke sesi dan simpan lagi;
+   - cetak respons ke stdout.
+6. Input `exit`/`quit`/`/exit` (case-insensitive) atau EOF mengakhiri loop.
 
 ## 3. Keputusan Desain
 
 | # | Pertanyaan | Keputusan |
 |---|---|---|
-| 1 | Bentuk CLI? | `zhi-ai chat --text "<prompt>"` — 1 argumen posisi (`chat`), tanpa subcommand nested. Konsisten dengan `zhi-ai <init\|test\|chat> [flags]`. |
-| 2 | Apakah `--text` wajib? | **Ya** — tanpa `--text` / nilai kosong (`--text ""` atau `--text=`) → `USAGE` (2). Detail: `flags/text.md`. |
-| 3 | Mode interaksi? | **Satu-shot** — satu prompt, satu respons, exit. Bukan REPL / streaming / multi-turn di v1. |
-| 4 | Memakai konfigurasi apa? | Yang di-init: `ai.baseUrl` + `ai.model` dari `.zhi.json`, `AI_API_KEY` dari `.env` (via `dotenv`). Sama persis dengan `zhi-ai test` (`llm-echo`). |
-| 5 | Apakah memanggil LLM? | **Ya** — satu call `chat.completions.create` via package `openai`. Ini *tujuan* command (beda dengan `init` yang deterministik). |
-| 6 | Apakah AI harus sudah di-init? | **Ya** — cek `.zhi/ai.json` (marker state init) + `ai.{baseUrl,model}` di `.zhi.json` + `AI_API_KEY` di `.env`. Belum siap → `ENV_GUARD` (3) dengan arahan `zhi-ai init`. |
-| 7 | Apakah menyuntikkan `.output/ai-context.json` ke prompt? | **Tidak di v1** — basic chat saja (`messages: [{ role: "user", content: text }]`). Context injection / prompt sistem adalah arah v2. |
-| 8 | Flag selain `--text`? | **Tidak ada di v1** — hanya `--text`. `--print`/`--json`/`--save` yang masih placeholder di matrix `chat` **tidak dipakai** dan dibersihkan saat implementasi. |
-| 9 | Bentuk output? | Respons assistant mentah ke stdout (`choices[0].message.content`), satu blok teks. Error API / respons kosong → stderr, exit `FAIL` (1). |
-| 10 | Exit code? | `0` sukses · `1` call LLM gagal / respons kosong · `2` argumen salah (`--text` absent/empty/unknown) · `3` env belum siap (no project root, AI belum di-init, config/key hilang). |
-| 11 | Mengubah state? | **Tidak** — read-only terhadap project. Tidak menulis `.zhi/ai.json`, `.output/*`, atau riwayat chat. |
-| 12 | Tercatat di log? | **Ya** — auto-append `.zhi/log.json` (mekanisme global `zhi-cli`). Nilai `AI_API_KEY` tidak pernah dicetak/di-log. |
-| 13 | Dependensi baru? | **Tidak** — memakai `openai` + `dotenv` yang sudah ada (`init.md` §6, `test.md` §2). |
+| 1 | Bentuk CLI? | `zhi-ai chat` — 1 argumen posisi (`chat`), tanpa subcommand nested. Konsisten dengan `zhi-ai <init\|test\|chat> [flags]`. |
+| 2 | Apakah `--text` masih ada? | **Tidak** — flag `text` dihapus dari domain `ai` (registry, resolver, matrix, modul, proposal). Input berasal dari stdin sesi. |
+| 3 | Mode interaksi? | **Sesi percakapan (REPL)** — input berulang sampai `exit`/`quit`/EOF. Bukan satu-shot. |
+| 4 | Apakah memanggil LLM? | **Ya** — tiap giliran memanggil `chat.completions.create` via package `openai`. |
+| 5 | Apa yang dikirim ke LLM? | **Seluruh riwayat sesi** (`messages` berurutan `user`/`assistant`) — sehingga percakapan benar-benar multi-turn. |
+| 6 | Memakai konfigurasi apa? | Yang di-init: `ai.baseUrl` + `ai.model` dari `.zhi.json`, `AI_API_KEY` dari `.env` (via `dotenv`). Sama persis dengan `zhi-ai test`. |
+| 7 | Apakah AI harus sudah di-init? | **Ya** — cek `.zhi/ai.json` (marker state init) + `ai.{baseUrl,model}` di `.zhi.json` + `AI_API_KEY` di `.env`. Belum siap → `ENV_GUARD` (3) dengan arahan `zhi-ai init`. |
+| 8 | Apakah menyimpan percakapan? | **Ya** — setiap giliran ditulis atomik ke `.zhi/ai-chat-sessions/<uuid>.json`. `.zhi/` sudah gitignored (`GITIGNORE_MANDATORY`), jadi sesi bersifat privat per-project. |
+| 9 | Bagaimana id sesi dibuat? | `createId()` di `src/cli/functions/shared/uuid.ts` — UUID v4 via `randomUUID()` (`node:crypto`), lowercase. Satu sesi per pemanggilan `zhi-ai chat`. |
+| 10 | Kapan sesi ditulis? | Setiap giliran: setelah pesan user ditambahkan, lalu setelah respons assistant ditambahkan. Tulis via file `.tmp` + `rename` (atomik). |
+| 11 | Bagaimana mengakhiri sesi? | `exit`, `quit`, `/exit` (case-insensitive), atau EOF (`Ctrl+D`). Input kosong diabaikan. |
+| 12 | Apakah menyuntikkan `.output/ai-context.json` ke prompt? | **Tidak** — sesi murni percakapan. Context injection adalah arah v2. |
+| 13 | Flag selain tidak ada? | **Tidak ada flag di v1** — matrix `chat` kosong (`flags: {}`). Argumen/flag apa pun → `USAGE` (2). |
+| 14 | Bentuk output? | Respons assistant mentah ke stdout per giliran. Prompt interaktif `> ` hanya saat stdin TTY. Ringkasan `session saved: ...` ke stderr saat sesi berakhir. |
+| 15 | Exit code? | `0` sesi selesai tanpa kegagalan LLM · `1` ada call LLM gagal / respons kosong · `2` argumen/flag tak dikenal · `3` env belum siap (no project root, AI belum di-init, config/key hilang). |
+| 16 | Tercatat di log? | Ya — auto-append `.zhi/log.json` (mekanisme global). Nilai `AI_API_KEY` tidak pernah dicetak/di-log. |
+| 17 | Dependensi baru? | **Tidak** — memakai `openai`, `dotenv`, `node:readline`, `node:crypto` yang sudah tersedia di runtime. |
 
 ## 4. Alur Eksekusi
 
 ```
-zhi-ai chat --text "<prompt>"
+zhi-ai chat
         │
-        ├─ parse argumen (parseAiChatArgs)
-        │    ├─ unknown flag / posisi ekstra  → USAGE (2)
-        │    └─ --text absen atau kosong      → USAGE (2)
+        ├─ parse argumen
+        │    └─ ada argumen/flag apa pun       → USAGE (2)
         │
         ├─ findProjectRoot(cwd)
-        │    └─ tidak ditemukan               → ENV_GUARD (3)
+        │    └─ tidak ditemukan                → ENV_GUARD (3)
+        │
+        ├─ cek marker init .zhi/ai.json
+        │    └─ tidak ada                      → ENV_GUARD (3)
+        │         arahan: jalankan `zhi-ai init`
         │
         ├─ load .env (dotenv, quiet)
         │    └─ AI_API_KEY absen/kosong        → ENV_GUARD (3)
@@ -70,21 +91,31 @@ zhi-ai chat --text "<prompt>"
         ├─ baca .zhi.json → ai.{baseUrl,model}
         │    └─ blok/field kosong              → ENV_GUARD (3)
         │
-        ├─ cek marker init .zhi/ai.json
-        │    └─ tidak ada                      → ENV_GUARD (3)
-        │         arahan: jalankan `zhi-ai init`
+        ├─ ensureZhiDir → .zhi/
+        ├─ session = { id: createId(), model, createdAt, updatedAt, messages: [] }
+        ├─ new OpenAI({ baseURL, apiKey, timeout, maxRetries: 0 })
         │
-        ├─ new OpenAI({ baseURL: ai.baseUrl, apiKey, timeout, maxRetries: 0 })
-        │    └─ chat.completions.create({
-        │         model: ai.model,
-        │         messages: [{ role: "user", content: text }],
-        │       })
-        │
-        ├─ content === choices[0]?.message?.content ?? ""
-        │    ├─ kosong                         → FAIL (1)
-        │    └─ error API                      → FAIL (1)
-        │
-        └─ cetak content ke stdout             → OK (0)
+        └─ loop stdin (readline):
+             ├─ input kosong                   → skip
+             ├─ exit | quit | /exit (case-insensitive) → break
+             │
+             ├─ append { role: "user", content, ts }
+             ├─ tulis .zhi/ai-chat-sessions/<id>.json (atomic)
+             │
+             ├─ chat.completions.create({
+             │      model,
+             │      messages: seluruh riwayat sesi,
+             │  })
+             │
+             ├─ content === choices[0]?.message?.content ?? ""
+             │    ├─ kosong                     → stderr + exit FAIL (1), lanjut loop
+             │    └─ error API                  → stderr + exit FAIL (1), lanjut loop
+             │
+             ├─ append { role: "assistant", content, ts }
+             ├─ tulis .zhi/ai-chat-sessions/<id>.json (atomic)
+             └─ cetak content ke stdout
+
+        └─ selesai → stderr `session saved: ...` → exit code (0 / 1)
 ```
 
 **Prekondisi "AI sudah di-init"** dicek berlapis agar pesannya jelas:
@@ -95,53 +126,107 @@ zhi-ai chat --text "<prompt>"
 | `.zhi/ai.json` tidak ada | `[zhi-ai chat] AI not initialized — run \`zhi-ai init\` first` | 3 |
 | `AI_API_KEY` absen/kosong | `[zhi-ai chat] AI_API_KEY missing in .env — run \`zhi-ai init\`` | 3 |
 | `ai.baseUrl`/`ai.model` kosong | `[zhi-ai chat] ai config missing in .zhi.json — run \`zhi-ai init\` first` | 3 |
+| Argumen/flag tak dikenal | `[zhi-ai chat] Unknown option(s): <args>` + usage | 2 |
 | Call LLM error | `[zhi-ai chat] LLM request failed: <reason>` (tanpa key) | 1 |
 | Respons kosong | `[zhi-ai chat] empty response from <model>` | 1 |
 
-Urutan cek: project root → marker `.zhi/ai.json` → `.env`/`AI_API_KEY` →
-`.zhi.json` `ai.{baseUrl,model}`. Semua kegagalan prekondisi memakai
-`ENV_GUARD` (3) karena environment/config belum siap, selaras dengan
-prekondisi `zhi-ai init` (§3 #8 `init.md`).
+Urutan cek: argumen → project root → marker `.zhi/ai.json` →
+`.env`/`AI_API_KEY` → `.zhi.json` `ai.{baseUrl,model}`.
 
-## 5. Bentuk Output
+## 5. Format Sesi
 
-### 5.1 stdout (sukses)
-
-Respons assistant apa adanya — **tanpa** header, prefix, atau label:
+### 5.1 Lokasi & penamaan
 
 ```
-$ zhi-ai chat --text "Jelaskan apa itu ESM di Node.js dalam satu kalimat."
-ESM (ECMAScript Modules) adalah format modul standar JavaScript dengan
-import/export statis yang dipakai Node.js lewat "type": "module".
+.zhi/ai-chat-sessions/<uuid>.json
 ```
 
-### 5.2 stderr (error)
+- `<uuid>` = hasil `createId()` (`src/cli/functions/shared/uuid.ts`).
+- Satu file per sesi; tidak ada file sesi yang ditimpa sesi lain.
+- `.zhi/` sudah masuk `GITIGNORE_MANDATORY` → sesi tidak ikut commit.
+
+### 5.2 Struktur dokumen
+
+```json
+{
+  "id": "0f8fad5b-d9cb-469f-a165-70867728950e",
+  "model": "gpt-4o-mini",
+  "createdAt": "2026-12-25T04:00:00.000Z",
+  "updatedAt": "2026-12-25T04:00:12.000Z",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Apa itu ESM di Node.js?",
+      "ts": "2026-12-25T04:00:00.000Z"
+    },
+    {
+      "role": "assistant",
+      "content": "ESM adalah format modul standar JavaScript...",
+      "ts": "2026-12-25T04:00:02.000Z"
+    }
+  ]
+}
+```
+
+```ts
+export type AiChatRole = "user" | "assistant";
+
+export interface AiChatMessage {
+  readonly role: AiChatRole;
+  readonly content: string;
+  readonly ts: string;
+}
+
+export interface AiChatSession {
+  readonly id: string;
+  readonly model: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly messages: readonly AiChatMessage[];
+}
+```
+
+### 5.3 Penulisan atomik
+
+Setiap giliran menulis ke file sementara `${id}.json.tmp` lalu `rename` ke
+`${id}.json`. Rename atomik di NTFS/ext4 mencegah file setengah-tulis bila
+proses berhenti di tengah.
+
+## 6. Bentuk Output
+
+### 6.1 stdout (sukses, TTY)
+
+```
+$ zhi-ai chat
+> Apa itu ESM di Node.js?
+ESM (ECMAScript Modules) adalah format modul standar JavaScript...
+> Berikan contoh singkat.
+Contoh: import fs from "node:fs";
+> exit
+[zhi-ai chat] session saved: .zhi/ai-chat-sessions/0f8fad5b-d9cb-469f-a165-70867728950e.json
+```
+
+Prompt `> ` hanya ditampilkan saat `stdin` TTY. Saat input dipipe (non-TTY),
+prompt tidak ditulis ke stdout agar output tetap bersih — hanya respons
+assistant yang dicetak.
+
+### 6.2 stderr (error)
 
 ```
 $ zhi-ai chat --text "halo"
-[zhi-ai chat] AI not initialized — run `zhi-ai init` first
+[zhi-ai chat] Unknown option(s): --text
+  Usage: zhi-ai chat
 ```
 
-### 5.3 Tipe (implementasi)
+### 6.3 Ringkasan sesi
 
-Tidak ada envelope JSON di v1 (tidak ada `--print`/`--json`). Bila nanti
-output terstruktur dibutuhkan, tipe berikut dapat ditambahkan di
-`src/ai/types/commands/chat.ts`:
+Di akhir loop, bila setidaknya satu giliran tersimpan, stderr menampilkan:
 
-```ts
-export interface AiChatResult {
-  readonly model: string;
-  readonly prompt: string;
-  readonly content: string;
-}
-
-export interface AiChatFlags {
-  readonly text: string | undefined; // --text (wajib)
-  readonly unknown: readonly string[];
-}
+```
+[zhi-ai chat] session saved: .zhi/ai-chat-sessions/<uuid>.json
 ```
 
-## 6. Integrasi & Dependensi
+## 7. Integrasi & Dependensi
 
 - **Konfigurasi** — sama dengan `zhi-ai test` (`test.md` §4.2):
   - `.zhi.json` → `ai.baseUrl`, `ai.model` (metadata, committed).
@@ -149,67 +234,69 @@ export interface AiChatFlags {
   - `.zhi/ai.json` → marker state yang ditulis `zhi-ai init`.
 - **SDK** — `openai` (`new OpenAI({ baseURL: ai.baseUrl, apiKey, timeout, maxRetries: 0 })`),
   kompatibel dengan endpoint OpenAI-compatible apa pun via `baseURL`.
-- **Tidak ada modul baru yang menduplikasi `src/cli/*`** — memakai
-  `ExitCode`, `findProjectRoot`, `resolverFlags` dari `src/cli/*`.
-- **Timeout & retry** — timeout wajar (mis. 30s, konstanta `chat` sendiri),
-  `maxRetries: 0` agar kegagalan langsung terlihat dan tidak menggantung.
+- **Modul bersama** — memakai `ExitCode`, `findProjectRoot`, `ensureZhiDir`,
+  `createId` dari `src/cli/*`; tidak menduplikasi.
+- **UUID** — `createId()` di `src/cli/functions/shared/uuid.ts` membungkus
+  `randomUUID()` dari `node:crypto`.
+- **Timeout & retry** — `AI_CHAT_TIMEOUT_MS` (30s), `maxRetries: 0` agar
+  kegagalan langsung terlihat dan tidak menggantung.
 - **Keamanan** — `AI_API_KEY` tidak pernah muncul di stdout, stderr, pesan
-  error, `.zhi/log.json`, atau `.output/*`; pesan error hanya menyertakan
-  alasan singkat (mis. status HTTP) dari SDK.
+  error, `.zhi/log.json`, `.output/*`, atau file sesi; pesan error hanya
+  menyertakan alasan singkat (mis. status HTTP) dari SDK.
 
-## 7. Definition of Done
+## 8. Definition of Done
 
 | # | Kriteria | Verifikasi |
 |---|---|---|
-| 1 | `zhi-ai chat --text "halo"` mengirim prompt ke `ai.model` dan mencetak respons assistant, exit 0 | stdout non-kosong = `choices[0].message.content` |
-| 2 | Tanpa `--text` → exit 2 (`USAGE`) + pesan bahwa `--text` wajib | `zhi-ai chat` → exit 2 |
-| 3 | `--text ""` / `--text=` → exit 2 (`USAGE`) | exit 2 |
-| 4 | `--text "halo"` + flag tak dikenal (mis. `--foo`) → exit 2 (`USAGE`) | exit 2 |
-| 5 | AI belum di-init (`.zhi/ai.json` tak ada) → exit 3 (`ENV_GUARD`), pesan mengarahkan ke `zhi-ai init` | exit 3 |
-| 6 | `AI_API_KEY` tidak ada / kosong → exit 3 (`ENV_GUARD`) | exit 3 |
-| 7 | `ai.baseUrl`/`ai.model` kosong/tak ada di `.zhi.json` → exit 3 (`ENV_GUARD`) | exit 3 |
-| 8 | Error API atau respons kosong → stderr + exit 1 (`FAIL`); `AI_API_KEY` tidak pernah dicetak | exit 1, grep key di output → kosong |
-| 9 | Tidak mengubah state project (tidak menulis `.zhi/ai.json`, `.output/*`, riwayat) | `git status` bersih setelah chat |
-| 10 | Dependensi AI tetap hanya `openai` + `dotenv` | `zhi-ai test` check `no-llm-dep` pass |
-| 11 | `tsc --noEmit` + `npm run build` hijau | build output |
+| 1 | `zhi-ai chat` membuka sesi dan menerima input berulang dari stdin | input 2 giliran → 2 respons assistant, exit 0 |
+| 2 | Setiap giliran ditulis ke `.zhi/ai-chat-sessions/<uuid>.json` | file sesi ada, `messages[]` berisi pasangan `user`/`assistant` |
+| 3 | Giliran berikutnya mengirim **seluruh** riwayat sesi ke LLM | `messages` call ke-2 memuat pesan user/assistant giliran ke-1 |
+| 4 | File sesi memakai id dari `createId()` (UUID v4) | nama file cocok pola UUID; `id` di dalam JSON sama dengan nama file |
+| 5 | Input `exit` / `quit` / `/exit` mengakhiri sesi | proses berhenti dan mencetak `session saved: ...`, exit 0 |
+| 6 | Input kosong diabaikan, tidak menghasilkan call LLM atau pesan sesi | `messages[]` tidak bertambah |
+| 7 | `zhi-ai chat --text "halo"` atau flag lain → exit 2 (`USAGE`) | exit 2 + usage |
+| 8 | AI belum di-init (`.zhi/ai.json` tak ada) → exit 3 (`ENV_GUARD`) | exit 3 |
+| 9 | `AI_API_KEY` tidak ada / kosong → exit 3 (`ENV_GUARD`) | exit 3 |
+| 10 | `ai.baseUrl`/`ai.model` kosong/tak ada di `.zhi.json` → exit 3 (`ENV_GUARD`) | exit 3 |
+| 11 | Error API atau respons kosong → stderr + exit 1 (`FAIL`); `AI_API_KEY` tidak pernah dicetak | exit 1, grep key di output → kosong |
+| 12 | Flag `text` tidak lagi ada di registry domain `ai` maupun `cli` | `AI_IMPLEMENTED_FLAGS`/`AI_VALUE_FLAGS` tanpa `text`; modul `*/flags/text.ts` & proposal `flags/text.md` sudah dihapus |
+| 13 | Dependensi AI tetap hanya `openai` + `dotenv` | `zhi-ai test` check `no-llm-dep` pass |
+| 14 | `tsc --noEmit` + `npm run build` hijau | build output |
 
-## 8. Keterbatasan v1
+## 9. Keterbatasan v1
 
-- **Satu-shot** — tidak ada riwayat percakapan; tiap panggilan independen.
+- **Satu sesi per pemanggilan** — belum ada flag untuk melanjutkan sesi lama
+  (`--session <id>` / `--resume`) atau menampilkan daftar sesi.
 - **Tidak ada context repo** — `.output/ai-context.json` tidak disuntikkan;
-  prompt dikirim apa adanya.
-- **Tidak ada mode output terstruktur** — tidak ada `--print`/`--json`/`--save`.
+  hanya riwayat percakapan yang dikirim.
+- **Riwayat tumbuh tanpa batas** — seluruh `messages` dikirim ke LLM; belum
+  ada pemangkasan otomatis / ringkasan.
 - **Tidak ada override** — model/baseUrl selalu dari `.zhi.json`; tidak ada
   `--model`/`--provider`/`--base-url`.
-- **Tidak membaca stdin** — prompt hanya lewat `--text`.
 - **Tidak streaming** — respons dicetak setelah selesai.
+- **Satu baris satu pesan** — input multi-baris belum didukung.
 
-## 9. Arah v2
+## 10. Arah v2
 
+- **Resume sesi** — `--session <id>` / `--continue` untuk melanjutkan file
+  `.zhi/ai-chat-sessions/<id>.json` yang sudah ada.
+- **Daftar sesi** — perintah untuk melihat riwayat sesi yang tersimpan.
 - **Context injection** — sertakan ringkasan `.output/ai-context.json`
-  (struktur/audit/health/git) sebagai system prompt atau pesan tambahan.
-- **Multi-turn / REPL** — sesi interaktif dengan riwayat dalam memori.
+  sebagai system prompt atau pesan tambahan.
 - **Streaming** — cetak token bertahap (`stream: true`).
 - **Override config** — `--model`, `--base-url`, `--temperature`, `--max-tokens`.
-- **Output terstruktur** — `--print`/`--json`/`--save` (envelope `AiChatResult`).
-- **Prompt dari stdin/file** — `--file <path>` untuk prompt panjang.
+- **Manajemen riwayat** — batas token/ringkasan agar percakapan panjang tetap
+  dalam context window.
 
-## 10. File & Modul (rencana implementasi)
-
-Scaffold mengikuti struktur domain `zhi-ai` (`src/ai/*`) dan sudah tersedia
-sebagai placeholder:
+## 11. File & Modul
 
 | File | Peran |
 |---|---|
-| `src/ai/functions/commands/chat.ts` | Handler `chatHandle(argv)` + `parseAiChatArgs(argv)`. |
-| `src/ai/constants/commands/chat.ts` | Konstanta milik `chat` (mis. timeout). |
-| `src/ai/types/commands/chat.ts` | `AiChatResult`, `AiChatFlags` (bila diperlukan). |
-| `src/ai/constants/shared/commands.ts` | `AI_COMMAND_BASE_NAMES` + `AI_COMMAND_HANDLER_EXPORTS.chat`. |
-| `src/ai/constants/shared/command-flag-matrix.ts` | Entry `chat`: `description` nyata, flag `text` (wajib). |
-| `src/ai/constants/shared/flags.ts` | `text` di `AI_IMPLEMENTED_FLAGS` dan `AI_VALUE_FLAGS`. |
-| `src/cli/constants/shared/flags.ts` | `text` di `IMPLEMENTED_FLAGS` **dan** `VALUE_FLAGS` (saat ini baru di `IMPLEMENTED_FLAGS`). |
-
-> Catatan: pada matrix `chat` saat ini `text` belum tercantum dan
-> `print/json/save` masih `<TODO>`. Saat implementasi, ganti entry `chat`
-> dengan `text` sebagai satu-satunya flag (required), dan hapus `print`/`json`/`save`
-> karena tidak termasuk v1.
+| `src/ai/functions/commands/chat.ts` | Handler `chatHandle(argv)` — loop sesi, panggil LLM, simpan sesi. |
+| `src/ai/constants/commands/chat.ts` | Konstanta `chat` (timeout, nama folder sesi, prompt, perintah keluar). |
+| `src/ai/types/commands/chat.ts` | `AiChatRole`, `AiChatMessage`, `AiChatSession`. |
+| `src/ai/constants/shared/command-flag-matrix.ts` | Entry `chat`: deskripsi sesi interaktif, `flags: {}` (tanpa flag). |
+| `src/cli/functions/shared/uuid.ts` | `createId()` — UUID v4 via `node:crypto`. |
+| `src/ai/constants/shared/flags.ts` | `text` dihapus dari `AI_IMPLEMENTED_FLAGS` / `AI_VALUE_FLAGS`. |
+| `src/cli/constants/shared/flags.ts`, `src/cli/functions/shared/resolvers.ts` | `text` dihapus dari registry & default resolver. |
+| `src/ai/{constants,functions,types}/flags/text.ts`, `docs/id/ai/proposals/flags/text.md` | **Dihapus** — flag `text` tidak lagi dipakai. |

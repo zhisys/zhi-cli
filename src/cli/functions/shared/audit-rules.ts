@@ -92,6 +92,7 @@ const STATUS_RANK: Record<AuditStatus, number> = {
  * `functions/shared/ensure-zhi-dir.ts` creates `.zhi/` on demand.
  */
 const IO_WRITE_EXCEPTIONS = new Set([
+  "chat.ts",
   "log.ts",
   "save.ts",
   "ensure-zhi-dir.ts",

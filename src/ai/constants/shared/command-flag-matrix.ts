@@ -64,11 +64,7 @@ export const AI_COMMAND_FLAG_MATRIX: CommandFlagMatrix<
     },
   },
   "chat": {
-    description: "Chat with the initialized AI (one-shot, requires --text)",
-    flags: {
-      text: {
-        description: "Prompt text to send to the AI (required)",
-      },
-    },
+    description: "Start an interactive chat session with the initialized AI",
+    flags: {},
   },
 };
