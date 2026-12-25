@@ -341,4 +341,18 @@ export const COMMAND_FLAG_MATRIX: CommandFlagMatrix<CommandBaseName, FlagBaseNam
       },
     },
   },
+  "create-domain": {
+    description: "<TODO>",
+    flags: {
+      "print": {
+        description: "<TODO>",
+      },
+      "json": {
+        description: "<TODO>",
+      },
+      "save": {
+        description: "<TODO>",
+      },
+    },
+  },
 };

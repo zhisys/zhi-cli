@@ -21,4 +21,5 @@ export const COMMAND_HANDLER_EXPORTS: Record<CommandBaseName, string> = {
   log: "handleLog",
   "ts-functions": "handleAuditFunctions",
   "ts-scan": "handleScanFile",
+  "create-domain": "createDomainHandle",
 };

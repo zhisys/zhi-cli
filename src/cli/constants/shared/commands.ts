@@ -18,6 +18,7 @@ export const COMMAND_BASE_NAMES = [
   "log",
   "ts-functions",
   "ts-scan",
+  "create-domain",
 ] as const;
 
 export type CommandBaseName = (typeof COMMAND_BASE_NAMES)[number];
