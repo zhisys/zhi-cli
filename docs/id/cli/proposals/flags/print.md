@@ -33,7 +33,7 @@
 **belum memiliki perilaku terdefinisi** — ia hanya dikenali, tidak
 dilakukan apa-apa. Dua subcommand (`zhi log`, `zhi ts-scan`) sudah
 mengimplementasikan `--print` secara *lokal* di parser-nya masing-masing
-(§5 `docs/id/proposals/commands/log.md`, §5 `docs/id/proposals/commands/ts/scan.md`), tanpa
+(§5 `docs/id/proposals/commands/log.md`, §5 `docs/id/proposals/commands/ts-scan.md`), tanpa
 mengacu ke flag global — sehingga perilaku `--print` saat ini **berbeda-beda
 per subcommand** dan belum ada kontrak terpusat.
 
@@ -141,7 +141,8 @@ error (flag tidak dikenal di level global), yang *tepat*, karena
   mesin/CI.
 
 > **Catatan:** Bila `zhi create-command` atau `zhi create-flag`
-> (`docs/id/proposals/commands/create/`) me-scaffold command/flag baru yang
+> (`docs/id/proposals/commands/create-command.md`,
+> `docs/id/proposals/commands/create-flag.md`) me-scaffold command/flag baru yang
 > mendukung `--print`, perilaku flag-nya mengikuti aturan §4 dokumen ini
 > (default teks, JSON saat `--print`, stdout 100% `JSON.parse()`-able,
 > exit code tidak terpengaruh). Proposal ini adalah sumber kontrak

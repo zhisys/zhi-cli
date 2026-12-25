@@ -8,7 +8,7 @@
 > output `ts-scan`, nama file save basis detail = `scan-file`).
 > `--folder` flag (auto-scan sebelum audit) didokumentasikan di §4a.
 > Update 2026-12-22 (migrasi): dokumen pindah ke
-> `docs/id/proposals/commands/ts/functions.md`; `ts-scan` kini memakai set
+> `docs/id/proposals/commands/ts-functions.md`; `ts-scan` kini memakai set
 > extension hardcode `{ts,tsx,mts}` — flag `--ext` dihapus.
 > Update 2026-12-22 (Fix #23): jalur lama `.output/ts-scan-paths.json`
 > dihapus; `--folder` kini wajib (tanpa `--folder` → exit 2 USAGE);
@@ -344,7 +344,7 @@ Konsekuensi & cakupan:
   function yang salah kategori di `src/constants/` atau `src/types/` ikut
   tampil di report dengan slug `fn-in-const-types`.
 - Aturan ini juga relevan untuk hasil scaffold `zhi create-command` /
-  `zhi create-flag` (lihat `docs/id/proposals/commands/create/command.md` §3.1a) —
+  `zhi create-flag` (lihat `docs/id/proposals/commands/create-command.md` §3.1a) —
   placeholder `constants/`/`types/` dibuat dengan `export {};` (tanpa
   function), tapi function bisa saja ditambahkan manual saat implementasi.
 

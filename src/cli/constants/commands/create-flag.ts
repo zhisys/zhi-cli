@@ -1,6 +1,6 @@
 /**
  * Constants for `zhi-cli create-flag` — scaffold paths and placeholder
- * templates. See docs/id/cli/proposals/commands/create/flag.md.
+ * templates. See docs/id/cli/proposals/commands/create-flag.md.
  *
  * Every path/content template in `CREATE_FLAG_SCAFFOLD` is rendered by the
  * handler with `CREATE_FLAG_NAME_TOKEN` and `CREATE_FLAG_DOMAIN_TOKEN`

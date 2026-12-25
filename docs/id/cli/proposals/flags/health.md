@@ -72,7 +72,7 @@ menjawab satu pertanyaan: **"apakah `src/` mematuhi
 Pemeriksaan v1 **statis**: `node:fs` (readdir, readFile) + regex
 terhadap import statement + parse `tsconfig.json`. Tanpa parsing AST,
 tanpa eksekusi `tsc` — pola sama dengan `ts-functions` v1
-(§1 `docs/id/cli/proposals/commands/ts/functions.md`).
+(§1 `docs/id/cli/proposals/commands/ts-functions.md`).
 
 ## 2. Keputusan Desain
 

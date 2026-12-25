@@ -1,5 +1,5 @@
 /**
- * Constants for `zhi-cli ts-functions --fix` (docs/id/cli/proposals/commands/ts/functions.md §4b).
+ * Constants for `zhi-cli ts-functions --fix` (docs/id/cli/proposals/commands/ts-functions.md §4b).
  */
 
 /**
@@ -10,7 +10,7 @@ export const TS_FIX_PLAN_BASE: string = "ts-functions-fix";
 
 /**
  * Tabel lookup slug → saran fix statis (dari tabel §5 proposal `ai.md`;
- * knowledge dari `docs/id/cli/proposals/commands/ts/functions.md` §3 —
+ * knowledge dari `docs/id/cli/proposals/commands/ts-functions.md` §3 —
  * **bukan** output LLM, jadi plan 100% deterministik).
  * Dipakai oleh `--fix` pipeline apply untuk mengisi `FixApplyResult.note`.
  */
@@ -34,4 +34,4 @@ export const FIX_PLAN_RULE_ADVICE: Readonly<Record<string, string>> = {
 
 /** Placeholder untuk slug di luar tabel (tak dikenal / baru). */
 export const FIX_PLAN_UNKNOWN_RULE_ADVICE: string =
-  "(rule belum punya saran fix di tabel §5 — periksa docs/id/cli/proposals/commands/ts/functions.md §3)";
+  "(rule belum punya saran fix di tabel §5 — periksa docs/id/cli/proposals/commands/ts-functions.md §3)";

@@ -4,8 +4,8 @@
 > `zhi create-flag --name`.
 > Dibuat: 2026-12-24.
 > Domain: `create-command` & `create-flag` (scaffold command/flag baru).
-> Terkait: `docs/id/cli/proposals/commands/create/command.md`,
-> `docs/id/cli/proposals/commands/create/flag.md`.
+> Terkait: `docs/id/cli/proposals/commands/create-command.md`,
+> `docs/id/cli/proposals/commands/create-flag.md`.
 
 ## 1. Konteks
 
@@ -158,8 +158,8 @@ Artinya: scaffold flag `verbose` dan daftarkan di
 | `src/cli/types/commands/create-flag.ts` | `CreateFlagFlags.name` tetap `string \| undefined` (sudah ada) — tidak berubah secara tipe. |
 | `src/cli/constants/shared/flags.ts` | Tambah `"name"` ke `IMPLEMENTED_FLAGS` (flag sudah di-parse oleh 2 subcommand). |
 | `src/cli/constants/shared/commands.ts` | `COMMAND_FLAG_MATRIX`: tambah `{ flag: "name" }` ke baris `create-command` dan `create-flag`. |
-| `docs/id/cli/proposals/commands/create/command.md` | Update §1 (contoh pemakaian), §2 #1 (nama command via `--name`), §3 (file yang dibuat), §5/§7 (DoD). |
-| `docs/id/cli/proposals/commands/create/flag.md` | Update §1 (contoh pemakaian), §2 #1 (nama flag via `--name`), §3 (file yang dibuat), §5/§7 (DoD). |
+| `docs/id/cli/proposals/commands/create-command.md` | Update §1 (contoh pemakaian), §2 #1 (nama command via `--name`), §3 (file yang dibuat), §5/§7 (DoD). |
+| `docs/id/cli/proposals/commands/create-flag.md` | Update §1 (contoh pemakaian), §2 #1 (nama flag via `--name`), §3 (file yang dibuat), §5/§7 (DoD). |
 | `docs/id/cli/proposals/flags/name.md` | Proposal ini. |
 
 ## 5. Keterbatasan v1

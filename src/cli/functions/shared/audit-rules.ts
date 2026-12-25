@@ -1,6 +1,6 @@
 /**
  * Rule engine for `zhi ts-functions` — see
- * docs/id/cli/proposals/commands/ts/functions.md §3 (Daftar Aturan).
+ * docs/id/cli/proposals/commands/ts-functions.md §3 (Daftar Aturan).
  *
  * Granularity is **per-function, not per-file** (§1 "Granularitas").
  * Each function declaration found in a file is the unit of audit:
@@ -186,7 +186,7 @@ export function extractFunctions(content: string): FunctionScope[] {
   // function expressions and the word "function" appearing inside string
   // literals (which are always indented, e.g. inside a regex or doc).
   //
-  // Two shapes are captured (docs/id/cli/proposals/commands/ts/functions.md §4 `--print`):
+  // Two shapes are captured (docs/id/cli/proposals/commands/ts-functions.md §4 `--print`):
   //   - function declaration: `[export] [async] function name(`
   //   - arrow constant:       `[export] [async] const name = (…) =>` /
   //                           `[export] const name = async (…) =>`

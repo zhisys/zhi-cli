@@ -1,6 +1,6 @@
 /**
  * Handler for `zhi-cli ts-functions` — function quality audit.
- * See docs/id/cli/proposals/commands/ts/functions.md for the full design.
+ * See docs/id/cli/proposals/commands/ts-functions.md for the full design.
  * `--folder` — see §4a (Fix #9).
  * `--fix`    — see §4b (2026-12-23, replaces `zhi-cli ai fix-ts-functions`).
  */
@@ -220,7 +220,7 @@ function formatAuditText(
 }
 
 // ---------------------------------------------------------------------------
-// `--fix` pipeline (docs/id/cli/proposals/commands/ts/functions.md §4b)
+// `--fix` pipeline (docs/id/cli/proposals/commands/ts-functions.md §4b)
 //
 // Two-stage apply:
 //   Stage (a) — deterministic rewriters:

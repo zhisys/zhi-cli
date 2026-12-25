@@ -11,7 +11,7 @@
 > Implementasi: `src/ai/functions/commands/test.ts` (`handleAiTest`),
 > `src/ai/constants/commands/test.ts`, `src/ai/types/commands/test.ts`.
 > Terkait: `docs/id/ai/proposals/commands/init.md` (operasi init),
-> `docs/id/cli/proposals/commands/ts/functions.md` §4b (`--fix` pipeline),
+> `docs/id/cli/proposals/commands/ts-functions.md` §4b (`--fix` pipeline),
 > `docs/id/cli/proposals/flags/print.md`, `docs/id/cli/proposals/flags/save.md`.
 
 ## 1. Konteks & Masalah
@@ -115,7 +115,7 @@ export interface AiTestCheck {
 > Tabel ini dipakai oleh `zhi-ai summarize` di **v2** (`init.md` §8);
 > dipertahankan di sini sebagai knowledge rujukan agar kontrak
 > `AiSuggestion` tidak hilang saat `summarize` diimplementasikan.
-> Sumber: `docs/id/cli/proposals/commands/ts/functions.md` §3.
+> Sumber: `docs/id/cli/proposals/commands/ts-functions.md` §3.
 
 `AiSuggestion.fix` diambil dari tabel statis berikut (bukan output LLM):
 

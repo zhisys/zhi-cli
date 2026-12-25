@@ -11,7 +11,7 @@
 > Implementasi: `src/ai/functions/commands/init.ts` (`handleAiInit`),
 > `src/ai/constants/commands/init.ts`, `src/ai/types/commands/init.ts`.
 > Terkait: `docs/id/ai/proposals/commands/test.md` (operasi test),
-> `docs/id/cli/proposals/commands/ts/functions.md` §4b (`--fix` pipeline),
+> `docs/id/cli/proposals/commands/ts-functions.md` §4b (`--fix` pipeline),
 > `docs/id/cli/proposals/flags/print.md`, `docs/id/cli/proposals/flags/save.md`.
 
 ## 1. Konteks & Masalah

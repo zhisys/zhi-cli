@@ -1,5 +1,5 @@
 /**
- * File scanner for `zhi-cli ts-scan` — see docs/id/cli/proposals/commands/ts/scan.md.
+ * File scanner for `zhi-cli ts-scan` — see docs/id/cli/proposals/commands/ts-scan.md.
  *
  * Iterative DFS (no recursion), prunes ignored directories, matches
  * extensions case-insensitively, returns alphabetically-sorted relative
@@ -107,7 +107,7 @@ export async function scanFilesWithTotal(
     }
     // Normalize backslashes (Windows) → forward slashes so the prefix
     // composes correctly with the posix-join path segments produced by
-    // the DFS walk below (docs/id/cli/proposals/commands/ts/scan.md §4 rule 2).
+    // the DFS walk below (docs/id/cli/proposals/commands/ts-scan.md §4 rule 2).
     folderPrefix = path.relative(projectRoot, root).split(path.sep).join("/"); // e.g. "src" or "src/functions"
     // A result path "." (i.e. the folder itself, which is a directory and
     // therefore never pushed onto the stack) is not reachable in practice;
@@ -412,7 +412,7 @@ export function extractSymbols(
 // ==========================================================================
 
 /**
- * Handler for `zhi-cli ts-scan` — see docs/id/cli/proposals/commands/ts/scan.md.
+ * Handler for `zhi-cli ts-scan` — see docs/id/cli/proposals/commands/ts-scan.md.
  * `--folder` — see docs/id/cli/proposals/flags/folder.md.
  * `--root` & `--paths` were removed 2026-12-22 (Fix #23, non-standard
  * flags): both now land in `unknown` → USAGE (2). Detail symbol mode is
@@ -423,7 +423,7 @@ export function extractSymbols(
 /**
  * Parsed arguments specific to `zhi-cli ts-scan`.
  * `--ext` was removed on 2026-12-22 (extension set `{ts,tsx,mts}` is
- * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/cli/proposals/commands/ts/scan.md §2
+ * hardcoded in `DEFAULT_SCAN_EXTS`, docs/id/cli/proposals/commands/ts-scan.md §2
  * decision #2–3); any `--ext` occurrence is an unknown flag → USAGE.
  * `--root` & `--paths` were removed 2026-12-22 (Fix #23) — legacy
  * flags, now both land in `unknown` → USAGE (2).

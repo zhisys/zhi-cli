@@ -13,7 +13,7 @@
 > symbol (`ScanFileJsonOutput`) kini satu-satunya bentuk output
 > `ts-scan`. Flag `--root` (scan base flat, jalur lama) juga tak lagi
 > tersedia — batasi scan dengan `--folder`.
-> Update 2026-12-22 (migrasi): dokumen pindah ke `docs/id/proposals/commands/ts/scan.md`;
+> Update 2026-12-22 (migrasi): dokumen pindah ke `docs/id/proposals/commands/ts-scan.md`;
 > scope fix `{ts,tsx,mts}` — flag `--ext` **dihapus** (set extension
 > di-hardcode, tanpa override).
 > Dibuat: 2026-12-21. Update: 2026-12-22 (Fix #8 `--folder`,
@@ -40,7 +40,7 @@ merujuk pada bentuk teks vs JSON, bukan dua mode output.)
   `ScanFileJsonOutput` (objek JSON envelope: `root`, `ext`, `total`,
   `truncated`, `files: ScannedFileSymbols[]`) atau teks blok per file
   (header path + `[fn]`/`[ty]`/`[ct]` + nama + range baris). Dipakai
-  oleh `docs/id/proposals/commands/ts/functions.md` §1a sebagai data
+  oleh `docs/id/proposals/commands/ts-functions.md` §1a sebagai data
   *independen* untuk menghitung call-site tiap function di seluruh
   `src/`, tanpa bergantung `ts-functions` untuk mengisi angka itu
   (lihat §7 v2).
@@ -577,7 +577,7 @@ lagi kebutuhan parser nilai + repeatable di subcommand ini.
 - **Call-site analysis** — `ts-scan` (mode detail, default) saat ini
   hanya inventaris *nama & metadata*; menghitung call-site tiap
   function di seluruh `src/` (angka kolom "Dipakai di" di
-  `docs/id/proposals/commands/ts/functions.md` §1a) masih dilakukan oleh
+  `docs/id/proposals/commands/ts-functions.md` §1a) masih dilakukan oleh
   `zhi ts-functions` (v1, grep-based, §7 v2 di audit.md). Target
   v2: `ts-scan` mengambil alih itu, dan `ts-functions` hanya
   mengonsumsi `ScannedFileSymbols[]` (satu sumber kebenaran, tanpa

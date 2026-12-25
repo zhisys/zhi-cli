@@ -108,7 +108,7 @@ Alternatif desain v2: tiap handler memuat help string sendiri
 - `zhi help --json` → output help dalam format JSON (untuk agen).
 
 > **Catatan:** Command baru yang di-scaffold via `zhi create-command`
-> (`docs/id/proposals/commands/create/command.md`) mengikuti kontrak help dokumen
+> (`docs/id/proposals/commands/create-command.md`) mengikuti kontrak help dokumen
 > ini: bila command baru mendukung `--help`/`-h` (flag terdaftar di
 > `COMMAND_FLAG_MATRIX`), perilaku help-nya mengikuti v1 (global-only)
 > atau v2 (per-subcommand, tergantung state implementasi saat itu).

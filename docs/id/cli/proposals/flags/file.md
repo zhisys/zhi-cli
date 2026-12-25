@@ -260,8 +260,8 @@ $ zhi ts-functions --file src/functions/commands/ts-scan.ts --save
 | `src/functions/commands/ts-scan.ts` | `ScanFileFlags`: tambah `file: string \| undefined`. `parseScanFileArgs()`: tambah `--file` ke parser. `handleScanFile()`: bila `--file` → jalur direct single-file scan (tanpa `scanFiles`); `scanFileSaveName()`: nama file `--save` dari basename. Validasi eksklusivitas `--file`/`--folder`. |
 | `src/constants/commands/ts-functions.ts` | (Tidak berubah — tidak ada konstanta baru.) |
 | `src/cli/index.ts` | **Tidak berubah** — `--file` tidak global. |
-| `docs/id/proposals/commands/ts/functions.md` | Update §3 Interface CLI (tambah `--file`), §4 Aturan (tambah rule untuk `--file`), §5 (update `AuditFunctionsFlags`). |
-| `docs/id/proposals/commands/ts/scan.md` | Update §3 Interface CLI (tambah `--file`), §4 Aturan (tambah rule untuk `--file`), §5 (update `ScanFileFlags`). |
+| `docs/id/proposals/commands/ts-functions.md` | Update §3 Interface CLI (tambah `--file`), §4 Aturan (tambah rule untuk `--file`), §5 (update `AuditFunctionsFlags`). |
+| `docs/id/proposals/commands/ts-scan.md` | Update §3 Interface CLI (tambah `--file`), §4 Aturan (tambah rule untuk `--file`), §5 (update `ScanFileFlags`). |
 
 ## 7. Keterbatasan v1
 

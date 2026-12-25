@@ -207,7 +207,7 @@ entri setelah limit (bukan total pre-limit).
 | `src/functions/commands/ts-scan.ts` | `scanFiles()`: setelah filter + sort, bila `options.limit !== undefined` → potong `result` ke `options.limit` entri pertama. Return `ScanFileJsonOutput` (mode detail — satu-satunya output mode sejak Fix #23; mode `--paths` dihapus). Di mode detail: set `total` = pre-limit count, `truncated` = `(limit !== undefined && total > limit)`. |
 | `src/functions/commands/ts-scan.ts` | Tambah `limit: number | undefined` ke `ScanFileFlags` + parser (validasi integer ≥ 1). Teruskan ke `ScanOptions`. Update usage string: `[--limit <n>]`. (Sejak Fix #19: handler di `functions/`, bukan `cli/`.) |
 | `src/cli/index.ts` | **Tidak berubah** — `--limit` tidak global. |
-| `docs/id/proposals/commands/ts/scan.md` | Update §3 (tambah `--limit` di Options), §2 (keputusan #7 sudah ada), §4.2 (tambah `truncated` di `ScanFileJsonOutput` bila belum), §8 DoD. |
+| `docs/id/proposals/commands/ts-scan.md` | Update §3 (tambah `--limit` di Options), §2 (keputusan #7 sudah ada), §4.2 (tambah `truncated` di `ScanFileJsonOutput` bila belum), §8 DoD. |
 
 ## 6. Keterbatasan v1
 

@@ -7,7 +7,7 @@
 >   `ts-functions`: rewriter deterministik (`function-prefix` rename +
 >   `jsdoc-tags` JSDoc insert, tanpa LLM) + LLM untuk sisa temuan `warn`
 >   (skip bila `AI_API_KEY` absen). Detail di
->   `docs/id/proposals/commands/ts/functions.md` §4b. **Menggantikan
+>   `docs/id/proposals/commands/ts-functions.md` §4b. **Menggantikan
 >   subcommand `zhi ai fix-ts-functions` yang sudah dihapus**
 >   (domain `zhi-ai`, `docs/id/ai/proposals/commands/test.md`; subcommand lama `zhi-cli ai fix-ts-functions` dihapus 2026-12-23).
 >
@@ -285,7 +285,8 @@ ber-prefix `_` tidak di-rename ulang.
   kebab-case) — ini by design, sinyal bahwa file itu belum
   di-resolve.
 - `zhi create-flag` / `zhi create-command` (proposal di
-  `docs/id/proposals/commands/create/`) me-scaffold file placeholder secara
+  `docs/id/proposals/commands/create-command.md`,
+  `docs/id/proposals/commands/create-flag.md`) me-scaffold file placeholder secara
   langsung — `--fix` tidak perlu dijalankan lagi untuk command/flag
   yang di-scaffold oleh command tersebut. `--fix` tetap berguna
   untuk gap-fill base name yang sudah ada di `COMMAND_BASE_NAMES`

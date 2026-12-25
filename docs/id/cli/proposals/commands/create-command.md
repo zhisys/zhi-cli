@@ -22,7 +22,7 @@ satu — cukup satu invocation, struktur langsung lengkap.
 - **Sudah di `IMPLEMENTED_FLAGS`** → langsung ditambahkan ke `COMMAND_FLAG_MATRIX`
 - **Belum ada** → scaffold otomatis: buat 3 placeholder file flag + update
   `IMPLEMENTED_FLAGS`, persis seperti `zhi-cli create-flag <name>`
-  (`docs/id/proposals/commands/create/flag.md` §5)
+  (`docs/id/proposals/commands/create-flag.md` §5)
 - **Ada di `REMOVED_FLAGS`** → exit 2 (flag terhapus, jangan pakai lagi)
 
 > **Catatan:** `zhi-cli create-command` dan `zhi-cli create-flag` adalah proposal
@@ -133,7 +133,7 @@ sebagai check `fn-in-const-types` (kategori salah) bila ditambahkan di sana.
 
 ### 3.2 Placeholder modules flag (baru dibuat, hanya untuk flag yang belum di `IMPLEMENTED_FLAGS`)
 
-Persis seperti `zhi-cli create-flag <name>` — lihat `docs/id/proposals/commands/create/flag.md` §3.1:
+Persis seperti `zhi-cli create-flag <name>` — lihat `docs/id/proposals/commands/create-flag.md` §3.1:
 
 | File | Isian awal |
 |---|---|

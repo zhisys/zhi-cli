@@ -237,7 +237,8 @@ diganti nama command). File tanpa `--folder` tetap
   `print.md`, kontrak stabil untuk agen).
 
 > **Catatan:** Bila `zhi create-command` atau `zhi create-flag`
-> (`docs/id/proposals/commands/create/`) me-scaffold command/flag baru yang
+> (`docs/id/proposals/commands/create-command.md`,
+> `docs/id/proposals/commands/create-flag.md`) me-scaffold command/flag baru yang
 > mendukung `--save`, perilaku flag-nya mengikuti aturan §4 dokumen ini
 > (JSON = bentuk `--print`, overwrite, stderr untuk pesan sukses, exit
 > code tidak terpengaruh). Proposal ini adalah sumber kontrak untuk

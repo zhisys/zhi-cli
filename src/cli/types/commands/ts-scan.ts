@@ -1,5 +1,5 @@
 /**
- * Types for `zhi ts-scan` — see docs/id/cli/proposals/commands/ts/scan.md.
+ * Types for `zhi ts-scan` — see docs/id/cli/proposals/commands/ts-scan.md.
  * Type-only module: no runtime values.
  */
 
@@ -23,7 +23,7 @@ export type ScanResult = readonly string[];
 
 // ---------------------------------------------------------------------------
 // Detail symbol mode (the only output mode, §4.2) — see
-// docs/id/cli/proposals/commands/ts/scan.md §4.2
+// docs/id/cli/proposals/commands/ts-scan.md §4.2
 // `--paths` was removed 2026-12-22 (Fix #23).
 // ---------------------------------------------------------------------------
 

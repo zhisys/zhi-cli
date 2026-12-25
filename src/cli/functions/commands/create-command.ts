@@ -1,6 +1,6 @@
 /**
  * Handler for `zhi-cli create-command` — scaffold a new subcommand.
- * See docs/id/cli/proposals/commands/create/command.md for the full design.
+ * See docs/id/cli/proposals/commands/create-command.md for the full design.
  *
  * Creates three placeholder modules (functions/constants/types commands/),
  * registers the new name in COMMAND_BASE_NAMES + COMMAND_HANDLER_EXPORTS,

@@ -1,6 +1,6 @@
 /**
  * Constants for `zhi-cli create-command` — scaffold paths and placeholder
- * templates. See docs/id/cli/proposals/commands/create/command.md.
+ * templates. See docs/id/cli/proposals/commands/create-command.md.
  *
  * Every path/content template in `CREATE_COMMAND_SCAFFOLD` is rendered by
  * the handler with the tokens below replaced by the `--name`/`--domain`

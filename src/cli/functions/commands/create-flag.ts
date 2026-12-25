@@ -1,6 +1,6 @@
 /**
  * Handler for `zhi-cli create-flag` — scaffold a new flag.
- * See docs/id/cli/proposals/commands/create/flag.md for the full design.
+ * See docs/id/cli/proposals/commands/create-flag.md for the full design.
  *
  * Creates three placeholder modules (functions/constants/types flags/),
  * a minimal proposal doc at `docs/id/<domain>/proposals/flags/<name>.md`

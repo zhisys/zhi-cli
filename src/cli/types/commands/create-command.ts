@@ -1,7 +1,7 @@
 /**
  * Types for `zhi create-command` — scaffold a new subcommand.
  * Type-only module: no runtime values.
- * See docs/id/cli/proposals/commands/create/command.md §7.
+ * See docs/id/cli/proposals/commands/create-command.md §7.
  */
 
 /**

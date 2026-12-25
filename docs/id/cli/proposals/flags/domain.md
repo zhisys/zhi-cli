@@ -148,8 +148,8 @@ zhi create-flag --name verbose --domain core
 | `src/cli/types/commands/create-flag.ts` | Tambah `domain: string \| undefined` ke `CreateFlagFlags`. |
 | `src/cli/functions/commands/create-command.ts` | `parseCreateCommandArgs`: ambil `values.domain`. Validasi membership `DOMAINS`. Substitusi `cli` → `{domain}` pada `files[]` (4 path) — registry update **tidak** berubah. |
 | `src/cli/functions/commands/create-flag.ts` | Sama untuk `parseCreateFlagArgs` + 4 path scaffold. |
-| `docs/id/cli/proposals/commands/create/command.md` | Update §3 (path scaffold per domain) + contoh pemakaian §1. |
-| `docs/id/cli/proposals/commands/create/flag.md` | Update §3 (path scaffold per domain) + contoh pemakaian §1. |
+| `docs/id/cli/proposals/commands/create-command.md` | Update §3 (path scaffold per domain) + contoh pemakaian §1. |
+| `docs/id/cli/proposals/commands/create-flag.md` | Update §3 (path scaffold per domain) + contoh pemakaian §1. |
 | Proposal ini | `docs/id/cli/proposals/flags/domain.md`. |
 
 `DOMAINS` diimpor dari `src/cli/functions/flags/health.ts`

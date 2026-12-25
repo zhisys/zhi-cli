@@ -1,7 +1,7 @@
 /**
  * Types for `zhi ts-functions` — function quality audit.
  * Type-only module: no runtime values.
- * See docs/id/cli/proposals/commands/ts/functions.md §4 "--print (JSON)".
+ * See docs/id/cli/proposals/commands/ts-functions.md §4 "--print (JSON)".
  */
 
 /** Status kepatuhan aturan audit. */
@@ -84,7 +84,7 @@ export interface AuditFunctionsFlags {
   readonly save: boolean;
   /**
    * Subdirectory to auto-scan before auditing
-   * (docs/id/cli/proposals/commands/ts/functions.md §4a).
+   * (docs/id/cli/proposals/commands/ts-functions.md §4a).
    * `undefined` = flag tidak diberikan → USAGE (Fix #23).
    * `--folder` tanpa nilai default `"src"` (DEFAULT_SCAN_FOLDER).
    */
@@ -96,7 +96,7 @@ export interface AuditFunctionsFlags {
    */
   readonly file: string | undefined;
   /**
-   * `--fix` (docs/id/cli/proposals/commands/ts/functions.md §4b):
+   * `--fix` (docs/id/cli/proposals/commands/ts-functions.md §4b):
    * run the 2-stage apply pipeline on the audit result (deterministic
    * rewriters + LLM pass), then write back only the files that changed.
    */
@@ -104,7 +104,7 @@ export interface AuditFunctionsFlags {
 }
 
 // ---------------------------------------------------------------------------
-// `--fix` apply pipeline types (docs/id/cli/proposals/commands/ts/functions.md §4b)
+// `--fix` apply pipeline types (docs/id/cli/proposals/commands/ts-functions.md §4b)
 // ---------------------------------------------------------------------------
 
 /** Hasil apply satu rule pada satu function (§4b "AI dapat mengupdate real code"). */
