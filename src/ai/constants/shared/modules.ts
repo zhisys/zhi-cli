@@ -1,6 +1,7 @@
 import type { AiCommandBaseName } from "./commands.js";
 import * as aiInitModule from "../../functions/commands/init.js";
 import * as aiTestModule from "../../functions/commands/test.js";
+import * as aiChatModule from "../../functions/commands/chat.js";
 
 /**
  * Static import table: AI command base name → its module.
@@ -20,4 +21,5 @@ import * as aiTestModule from "../../functions/commands/test.js";
 export const AI_MODULES: Partial<Record<AiCommandBaseName, unknown>> = {
   init: aiInitModule,
   test: aiTestModule,
+  chat: aiChatModule,
 };

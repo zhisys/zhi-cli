@@ -1,6 +1,6 @@
 # Proposal: `zhi-ai chat` — Chat Bot Dasar dengan AI yang Sudah Di-init
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** (2026-12-25, `src/ai/functions/commands/chat.ts`).
 > Domain: `zhi-ai` (`src/ai/*`, `@zhisystem/zhi-ai`) — CLI terpisah, **bukan**
 > subcommand `zhi-cli ai`.
 > Bentuk CLI: `zhi-ai chat --text "<prompt>"` — 1 argumen posisi (`chat`),

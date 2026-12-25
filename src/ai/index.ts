@@ -3,10 +3,11 @@
  * zhi-ai — CLI entry point (domain `@zhisystem/zhi-ai`).
  *
  * Usage:
- *   zhi-ai <init|test> [flags]
+ *   zhi-ai <init|test|chat> [flags]
  *
  *   zhi-ai init [--folder <dir>] [--print] [--json] [--save]
  *   zhi-ai test [--print] [--json] [--save]
+ *   zhi-ai chat --text "<prompt>"
  *
  * Dispatch strategy (mirror of `src/cli/index.ts`, Fix #42):
  *   1. Find the first positional arg (the action name, if any).

@@ -21,6 +21,7 @@
 export const AI_COMMAND_BASE_NAMES = [
   "init",
   "test",
+  "chat",
 ] as const;
 
 export type AiCommandBaseName = (typeof AI_COMMAND_BASE_NAMES)[number];
@@ -36,4 +37,5 @@ export type AiCommandBaseName = (typeof AI_COMMAND_BASE_NAMES)[number];
 export const AI_COMMAND_HANDLER_EXPORTS: Record<AiCommandBaseName, string> = {
   init: "handleAiInit",
   test: "handleAiTest",
+  "chat": "chatHandle",
 };

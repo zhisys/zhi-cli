@@ -1,6 +1,6 @@
 # Proposal: `--text` — Prompt Wajib untuk `zhi-ai chat`
 
-> Status: **PROPOSAL** — belum diimplementasikan.
+> Status: **TERIMPLEMENTASI** (2026-12-25, `src/ai/functions/commands/chat.ts`).
 > Domain: `zhi-ai` (`src/ai/*`, `@zhisystem/zhi-ai`) — CLI terpisah, **bukan**
 > flag global `zhi-cli`.
 > Flag: `--text <string>` — **value flag**, **wajib** untuk `zhi-ai chat`.
